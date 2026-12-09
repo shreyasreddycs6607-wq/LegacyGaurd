@@ -46,3 +46,9 @@ def test_table_has_no_source_and_marks_compile_not_run(tmp_path):
     f.write_text(BATCH)
     out = ac.table([f], [], False)
     assert "| B1 |" in out and "not run" in out and "PROCEDURE" not in out
+
+
+def test_accept_from_environment_on_next_line_is_not_keyboard():
+    multi = BATCH.replace("ACCEPT WS-D FROM DATE.", "ACCEPT WS-D FROM ENVIRONMENT 'X'.")
+    multi = multi.replace("WS-D FROM", "WS-D\n               FROM")
+    assert ac.assess(multi)["static"] == "candidate"

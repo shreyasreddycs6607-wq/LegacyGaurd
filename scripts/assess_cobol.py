@@ -34,11 +34,22 @@ def code_lines(text: str) -> list[str]:
     return out
 
 
+_SYS = {"DATE", "TIME", "DAY", "DAY-OF-WEEK", "ARGUMENT-NUMBER", "ARGUMENT-VALUE", "COMMAND-LINE", "ENVIRONMENT", "ENVIRONMENT-NAME", "ENVIRONMENT-VALUE"}
+
+
+def _accepts_from_system(after: str) -> bool:
+    """ACCEPT x FROM DATE/ENVIRONMENT/... (FROM within the next few tokens, possibly on the next line)."""
+    t = [w.upper().strip(".") for w in after.split()[:5]]
+    return "FROM" in t[:-1] and t[t.index("FROM") + 1] in _SYS
+
+
 def assess(text: str) -> dict:
     code = "\n".join(code_lines(text))
     status, reason = classify(code)
     execs = sorted({m.upper() for m in re.findall(r"(?<![-\w])EXEC\s+(CICS|SQL|SQLIMS|DLI)(?![\w-])", code, re.I)})
-    accept_kbd = re.search(r"\bACCEPT\s+(?!.*\bFROM\s+(DATE|TIME|DAY|DAY-OF-WEEK|ARGUMENT|COMMAND-LINE|ENVIRONMENT))", code, re.I)
+    accept_kbd = any(
+        not _accepts_from_system(code[m.end(): m.end() + 200]) for m in re.finditer(r"(?<![-\w'\"])ACCEPT(?![-\w'\"])", code, re.I)
+    )
     screen = bool(re.search(r"SCREEN\s+SECTION", code, re.I)) or bool(re.search(r"\bFROM\s+CRT\b", code, re.I))
     if not code_lines(text):
         status, reason = "unsupported", "Empty file."
