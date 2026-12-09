@@ -12,7 +12,7 @@ CPY = Path(__file__).resolve().parent.parent / "samples" / "cpy"
 
 
 def run(files: dict) -> dict:
-    from runner.codec import decode, fmt
+    from runner.codec import decode, fmt_display as fmt
     from runner.copybook import parse
     from runner.paths import DATA
 

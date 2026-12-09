@@ -247,3 +247,10 @@ def fmt(field, value) -> str:
     if field.kind != "X" and field.decimals:
         return f"{Decimal(value):.{field.decimals}f}"
     return str(value)
+
+
+def fmt_display(field, value) -> str:
+    """Text as COBOL DISPLAY prints it: unsigned integer fields keep their leading zeros (9(11) -> 00000000007)."""
+    if field.kind == "9" and not field.decimals:
+        return str(int(value)).zfill(field.length)
+    return fmt(field, value)

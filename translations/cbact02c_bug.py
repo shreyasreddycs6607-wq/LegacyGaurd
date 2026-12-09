@@ -19,7 +19,7 @@ def _card_layout():
 
 
 def run(files: dict) -> dict:
-    from runner.codec import decode, fmt
+    from runner.codec import decode, fmt_display as fmt
     from runner.paths import DATA
 
     records = files.get("CARDFILE") if files else None

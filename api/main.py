@@ -281,7 +281,7 @@ def _translation(body: dict) -> str:
 @app.post("/api/modules/{mid}/parity")
 def parity(mid: str, body: dict):
     _module(mid)
-    return check(_translation(body), _parity_cases(mid))
+    return check(_translation(body), _parity_cases(mid), mod=mid)
 
 
 @app.post("/api/modules/{mid}/parity/suggest-fix")
