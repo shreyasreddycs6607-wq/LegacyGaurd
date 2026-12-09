@@ -1,7 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, ApiError, type Analysis, type Health, type Job, type ParityReport } from './api'
+import { api, ApiError, moduleRef, type Analysis, type Health, type Job, type ModuleInfo, type ParityReport } from './api'
+
+type Snap = { source: string | null; moduleLoaded: boolean; analysis: Analysis | null; jobId: string | null
+  job: Job | null; accepted: number; parity: ParityReport | null; reportReady: boolean }
 
 type Store = {
+  modules: ModuleInfo[]
+  modulesError: ApiError | null
+  refreshModules: () => void
+  currentId: string
+  selectModule: (id: string) => void
   health: Health | null
   healthError: ApiError | null
   refreshHealth: () => void
@@ -30,10 +38,18 @@ const asApiError = (e: unknown) => (e instanceof ApiError ? e : new ApiError('ne
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [health, setHealth] = useState<Health | null>(null)
   const [healthError, setHealthError] = useState<ApiError | null>(null)
+  const [currentId, setCurrentId] = useState(() => {
+    const id = localStorage.getItem('lg.current') || moduleRef.id
+    moduleRef.id = id
+    return id
+  })
+  const [modules, setModules] = useState<ModuleInfo[]>([])
+  const [modulesError, setModulesError] = useState<ApiError | null>(null)
+  const saved = useRef<Record<string, Snap>>({})
   const [source, setSource] = useState<string | null>(null)
-  const [moduleLoaded, setModuleLoaded] = useState(localStorage.getItem('lg.module') === '1')
+  const [moduleLoaded, setModuleLoaded] = useState(localStorage.getItem('lg.module.' + currentId) === '1')
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
-  const [jobId, setJobId] = useState<string | null>(localStorage.getItem('lg.job'))
+  const [jobId, setJobId] = useState<string | null>(localStorage.getItem('lg.job.' + currentId))
   const [job, setJob] = useState<Job | null>(null)
   const [jobError, setJobError] = useState<ApiError | null>(null)
   const [accepted, setAccepted] = useState(0)
@@ -43,12 +59,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refreshHealth = useCallback(() => {
     api.health().then((h) => { setHealth(h); setHealthError(null) }).catch((e) => setHealthError(asApiError(e)))
   }, [])
+  const refreshModules = useCallback(() => {
+    api.modules().then((m) => { setModules(m); setModulesError(null) }).catch((e) => setModulesError(asApiError(e)))
+  }, [])
+  useEffect(() => { refreshModules() }, [refreshModules])
+
+  const selectModule = (id: string) => {
+    if (id === currentId) return
+    saved.current[currentId] = { source, moduleLoaded, analysis, jobId, job, accepted, parity, reportReady }
+    const snap = saved.current[id]
+    moduleRef.id = id
+    localStorage.setItem('lg.current', id)
+    setCurrentId(id)
+    setSource(snap?.source ?? null)
+    setModuleLoaded(snap?.moduleLoaded ?? localStorage.getItem('lg.module.' + id) === '1')
+    setAnalysis(snap?.analysis ?? null)
+    setJobId(snap ? snap.jobId : localStorage.getItem('lg.job.' + id))
+    setJob(snap?.job ?? null); setJobError(null)
+    setAccepted(snap?.accepted ?? 0)
+    setParity(snap?.parity ?? null)
+    setReportReady(snap?.reportReady ?? false)
+  }
+
   useEffect(() => { refreshHealth(); const t = setInterval(refreshHealth, 10_000); return () => clearInterval(t) }, [refreshHealth])
 
   // Restore the loaded module's source after a reload.
   useEffect(() => {
-    if (moduleLoaded && !source) api.source().then((s) => setSource(s.source)).catch(() => { setModuleLoaded(false); localStorage.removeItem('lg.module') })
-  }, [moduleLoaded, source])
+    if (moduleLoaded && !source) api.source().then((s) => setSource(s.source)).catch(() => { setModuleLoaded(false); localStorage.removeItem('lg.module.' + currentId) })
+  }, [moduleLoaded, source, currentId])
 
   // Poll the current job every second until it reaches a terminal status.
   const pollGen = useRef(0)
@@ -67,20 +105,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         const err = asApiError(e)
         setJobError(err)
-        if (err.code === 'not_found') { setJobId(null); localStorage.removeItem('lg.job'); return }
+        if (err.code === 'not_found') { setJobId(null); localStorage.removeItem('lg.job.' + currentId); return }
         if (++fails < 30) setTimeout(tick, 2000) // bounded: never an endless spinner
       }
     }
     tick()
     return () => { pollGen.current++ }
-  }, [jobId, refreshHealth])
+  }, [jobId, refreshHealth, currentId])
 
   const value: Store = {
+    modules, modulesError, refreshModules, currentId, selectModule,
     health, healthError, refreshHealth, source, moduleLoaded,
-    setLoaded: (s) => { setSource(s); setModuleLoaded(true); localStorage.setItem('lg.module', '1') },
+    setLoaded: (s) => { setSource(s); setModuleLoaded(true); localStorage.setItem('lg.module.' + currentId, '1') },
     analysis, setAnalysis,
     job, jobId, jobError,
-    startJob: (id) => { setJob(null); setJobId(id); localStorage.setItem('lg.job', id) },
+    startJob: (id) => { setJob(null); setJobId(id); localStorage.setItem('lg.job.' + currentId, id) },
     accepted, setAccepted, parity, setParity, reportReady, setReportReady,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
