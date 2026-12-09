@@ -20,7 +20,8 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 | Method | Path | Returns |
 | --- | --- | --- |
 | GET | /api/health | `{gemini_key_loaded: bool, cobc_version, replay_mode: bool, gemini_calls_today}` |
-| POST | /api/modules | `{module_id}`. Body: `{"sample": "CBACT04C"}`, or a multipart upload of a .cbl file |
+| GET | /api/modules | `{modules: [{id, name, status, reason}]}`. `status` is `ready`, `unsupported` (uses CICS or SQL, or has no test harness yet) or `failed` (cobc rejects it); `reason` is plain English, empty when ready (added 9 Dec) |
+| POST | /api/modules | `{module_id, status}`. Body: `{"sample": "CBACT04C"}`, or a multipart upload: form field `file` (.cbl/.cob) plus optional repeated field `copybooks`. The program is registered under its PROGRAM-ID. If it is not `ready` the response is a 400 (`invalid_input` or `compile_error`) with the reason, and it still appears in GET /api/modules |
 | POST | /api/modules/{id}/analyze | Analysis |
 | POST | /api/modules/{id}/generate | `{job_id}`. Starts the repair loop in the background |
 | GET | /api/jobs/{job_id} | `{status, round, max_rounds, line_pct, arm_pct, stop_reason, log: [str]}` |
@@ -32,6 +33,8 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 | GET | /api/modules/{id}/report | Report (from eval/results.json plus the run log). `?format=html` for an HTML export |
 | GET | /api/modules/{id}/source | `{module, source}`: the COBOL text for the code viewer (added 8 Dec) |
 | POST | /api/settings | Health. Body: `{"replay_mode": true}`; the About panel's replay toggle (added 8 Dec) |
+
+Every endpoint under `/api/modules/{id}/...` except `/source` returns 400 `invalid_input` or `compile_error` ("cannot run here: <reason>") when the module is not `ready`, and 404 `not_found` when the id is unknown.
 
 ## Error format
 Every error response: `{"error": "<code>", "message": "<plain English>"}`.

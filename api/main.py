@@ -21,12 +21,12 @@ from runner.build import CompileError, build, cobc_version
 from runner.paths import CPY, ROOT, SOURCE
 from runner.parity import check
 from engine.suggest_fix import suggest_fix
+from engine import modules as registry
 
 app = FastAPI(title="LegacyGuard API")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 JOBS: dict[str, dict] = {}
-MODULES = {"CBACT04C"}
 
 
 class ApiError(Exception):
@@ -59,9 +59,15 @@ async def bad_body(_: Request, e):
     return JSONResponse(status_code=400, content={"error": "invalid_input", "message": "Invalid request body: send JSON as described in docs/contracts.md."})
 
 
-def _module(mid: str):
-    if mid not in MODULES:
-        raise ApiError(404, "not_found", f"Module {mid} is not loaded. Load the CBACT04C sample first.")
+def _module(mid: str, ready: bool = True) -> dict:
+    """Registry row for mid. With ready=True the module must be able to run, else a plain-English error."""
+    m = registry.get(mid)
+    if not m:
+        raise ApiError(404, "not_found", f"Module {mid} is not loaded. Load the CBACT04C sample or upload a program first.")
+    if ready and m["status"] != "ready":
+        code = "compile_error" if m["status"] == "failed" else "invalid_input"
+        raise ApiError(400, code, f"{mid} cannot run here: {m['reason']}")
+    return m
 
 
 @app.get("/api/health")
@@ -80,25 +86,16 @@ def settings(body: dict):
     return health()
 
 
-def _validate_upload(name: str, text: str) -> None:
-    if not name.lower().endswith((".cbl", ".cob")):
-        raise ApiError(400, "invalid_input", f"{name} is not a COBOL file. Upload a .cbl or .cob source file.")
-    if not re.search(r"PROCEDURE\s+DIVISION", text, re.I) or not re.search(r"IDENTIFICATION\s+DIVISION|ID\s+DIVISION", text, re.I):
-        raise ApiError(400, "invalid_input", f"{name} does not look like a COBOL program "
-                       "(no IDENTIFICATION DIVISION or PROCEDURE DIVISION).")
-    with tempfile.TemporaryDirectory() as tmp:
-        src = Path(tmp) / Path(name).name
-        src.write_text(text)
-        p = subprocess.run(["cobc", "-fsyntax-only", "-std=ibm", "-I", str(CPY), str(src)],
-                           capture_output=True, text=True)
-        if p.returncode != 0:
-            msg = (p.stderr or p.stdout).replace(str(src.parent) + "/", "").strip()
-            raise ApiError(400, "compile_error", f"cobc could not compile {name}:\n{msg}")
-    m = re.search(r"PROGRAM-ID\.\s*([\w-]+)", text, re.I)
-    pid = m.group(1).upper() if m else "?"
-    if pid != "CBACT04C":
-        raise ApiError(400, "invalid_input", f"{name} ({pid}) compiles, but only CBACT04C's test harness "
-                       "(driver, IBM stubs and file layouts) is set up in this prototype.")
+def _read_text(raw: bytes, label: str) -> str:
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ApiError(400, "invalid_input", f"{label} is not a text COBOL source file.")
+
+
+@app.get("/api/modules")
+def list_modules():
+    return {"modules": registry.list_modules()}
 
 
 @app.post("/api/modules")
@@ -109,13 +106,21 @@ async def load_module(request: Request):
         f = form.get("file")
         if not isinstance(f, UploadFile) and not hasattr(f, "read"):
             raise ApiError(400, "invalid_input", "Attach the program as form field 'file'.")
-        raw = await f.read()
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            raise ApiError(400, "invalid_input", f"{f.filename} is not a text COBOL source file.")
-        _validate_upload(f.filename or "upload", text)
-        return {"module_id": "CBACT04C"}
+        name = f.filename or "upload"
+        if not name.lower().endswith((".cbl", ".cob")):
+            raise ApiError(400, "invalid_input", f"{name} is not a COBOL file. Upload a .cbl or .cob source file.")
+        text = _read_text(await f.read(), name)
+        if not re.search(r"PROCEDURE\s+DIVISION", text, re.I) or not re.search(r"IDENTIFICATION\s+DIVISION|ID\s+DIVISION", text, re.I):
+            raise ApiError(400, "invalid_input", f"{name} does not look like a COBOL program "
+                           "(no IDENTIFICATION DIVISION or PROCEDURE DIVISION).")
+        cpys = {}
+        for c in form.getlist("copybooks"):
+            if hasattr(c, "read"):
+                cpys[c.filename or "copy.cpy"] = _read_text(await c.read(), c.filename or "copybook")
+        m = registry.register_upload(name, text, cpys)
+        if m["status"] != "ready":
+            raise ApiError(400, "compile_error" if m["status"] == "failed" else "invalid_input", m["reason"])
+        return {"module_id": m["id"], "status": m["status"]}
     try:
         body = await request.json()
     except Exception:
@@ -126,13 +131,13 @@ async def load_module(request: Request):
         build()
     except CompileError as e:
         raise ApiError(500, "compile_error", str(e))
-    return {"module_id": "CBACT04C"}
+    return {"module_id": "CBACT04C", "status": "ready"}
 
 
 @app.get("/api/modules/{mid}/source")
 def source(mid: str):
-    _module(mid)
-    return {"module": mid, "source": SOURCE.read_text().replace("\r\n", "\n")}
+    m = _module(mid, ready=False)
+    return {"module": mid, "source": Path(m["source_path"]).read_text(errors="replace").replace("\r\n", "\n")}
 
 
 @app.post("/api/modules/{mid}/analyze")
