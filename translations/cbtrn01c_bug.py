@@ -1,9 +1,8 @@
-"""Buggy translation of CBTRN01C: XREF lookup uses wrong key (strips no spaces).
+"""Buggy translation of CBTRN01C: the XREF table is keyed on card numbers with leading zeros dropped.
 
-BUG: The correct lookup strips trailing spaces from DALYTRAN-CARD-NUM before
-looking up in the xref map (which is keyed on stripped card numbers).
-This version does NOT strip the transaction card number, so valid card
-numbers with trailing spaces are reported as INVALID.
+BUG: the correct version keys the xref table on the full 16-character card number.
+This version drops leading zeros from the key (`lstrip("0")`) but looks transactions up by
+the full number, so every card whose number starts with 0 is reported as INVALID.
 """
 from pathlib import Path
 
@@ -11,7 +10,7 @@ CPY = Path(__file__).resolve().parent.parent / "samples" / "cpy"
 
 
 def run(files: dict) -> dict:
-    from runner.codec import decode, fmt
+    from runner.codec import decode, fmt_display as fmt
     from runner.copybook import parse
     from runner.paths import DATA
 
@@ -23,7 +22,7 @@ def run(files: dict) -> dict:
     xref_map = {}
     for rec in xref_records:
         vals = decode(xref_layout, rec.ljust(50)[:50])
-        xref_map[str(vals["XREF-CARD-NUM"]).strip()] = vals["XREF-ACCT-ID"]
+        xref_map[str(vals["XREF-CARD-NUM"]).strip().lstrip("0")] = vals["XREF-ACCT-ID"]  # BUG: leading zeros dropped from key
 
     tran_records = files.get("DALYTRAN") if files else None
     if tran_records is None:
@@ -38,7 +37,7 @@ def run(files: dict) -> dict:
         acct_id = xref_map.get(card_num)
         if acct_id is not None:
             output_lines.append(f"CARD NUMBER: {card_num}")
-            output_lines.append(f"ACCOUNT ID : {acct_id}")
+            output_lines.append(f"ACCOUNT ID : {int(acct_id):011d}")
         else:
             output_lines.append(f"INVALID CARD NUMBER FOR XREF: {card_num}")
 

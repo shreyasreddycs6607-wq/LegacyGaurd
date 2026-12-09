@@ -5,7 +5,7 @@ CPY = Path(__file__).resolve().parent.parent / "samples" / "cpy"
 
 
 def run(files: dict) -> dict:
-    from runner.codec import decode, fmt
+    from runner.codec import decode, fmt_display as fmt
     from runner.copybook import parse
     from runner.paths import DATA
 
@@ -34,7 +34,7 @@ def run(files: dict) -> dict:
         acct_id = xref_map.get(card_num)
         if acct_id is not None:
             output_lines.append(f"CARD NUMBER: {card_num}")
-            output_lines.append(f"ACCOUNT ID : {acct_id}")
+            output_lines.append(f"ACCOUNT ID : {int(acct_id):011d}")
         else:
             output_lines.append(f"INVALID CARD NUMBER FOR XREF: {card_num}")
 

@@ -20,7 +20,7 @@ def _card_layout():
 
 def run(files: dict) -> dict:
     """files: {'CARDFILE': [record_strings]} or None to use sample data."""
-    from runner.codec import decode, fmt
+    from runner.codec import decode, fmt_display as fmt
     from runner.paths import DATA
 
     records = files.get("CARDFILE") if files else None
