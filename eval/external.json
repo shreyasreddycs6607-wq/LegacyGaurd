@@ -1,0 +1,1542 @@
+{
+  "note": "Canonical COBOL from each benchmark compiled with the LegacyGuard flags and checked with the benchmark's own tests; not a measure of test generation.",
+  "cobc_version": "cobc (GnuCOBOL) 3.2.0",
+  "suites": {
+    "COBOL-JavaTrans": [
+      {
+        "task": "has_close_elements",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "separate_paren_groups",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "truncate_number",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "below_zero",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "intersperse",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "parse_nested_parens",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "filter_by_substring",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 2,
+        "first_error": ""
+      },
+      {
+        "task": "sum_product",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "rolling_max",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "string_xor",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "longest",
+        "tests_total": 2,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "greatest_common_divisor",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "all_prefixes",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "string_sequence",
+        "tests_total": 3,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 2,
+        "first_error": ""
+      },
+      {
+        "task": "count_distinct_characters",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "parse_music",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "how_many_times",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "sort_numbers",
+        "tests_total": 5,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 5,
+        "first_error": ""
+      },
+      {
+        "task": "find_closest_elements",
+        "tests_total": 5,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 5,
+        "first_error": ""
+      },
+      {
+        "task": "rescale_to_unit",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "strlen",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "largest_divisor",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "factorize",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "remove_duplicates",
+        "tests_total": 2,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "flip_case",
+        "tests_total": 3,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "concatenate",
+        "tests_total": 2,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 2,
+        "first_error": ""
+      },
+      {
+        "task": "filter_by_prefix",
+        "tests_total": 2,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 2,
+        "first_error": ""
+      },
+      {
+        "task": "get_positive",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "is_prime",
+        "tests_total": 10,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 10,
+        "first_error": ""
+      },
+      {
+        "task": "unique",
+        "tests_total": 3,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "max_element",
+        "tests_total": 2,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "fizz_buzz",
+        "tests_total": 8,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "prime_fib",
+        "tests_total": 10,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "triples_sum_to_zero",
+        "tests_total": 7,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 7,
+        "first_error": ""
+      },
+      {
+        "task": "car_race_collision",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "incr_list",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "pairs_sum_to_zero",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "change_base",
+        "tests_total": 6,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 6,
+        "first_error": ""
+      },
+      {
+        "task": "triangle_area",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "fib4",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "median",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "is_palindrome",
+        "tests_total": 7,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 7,
+        "first_error": ""
+      },
+      {
+        "task": "modp",
+        "tests_total": 7,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "remove_vowels",
+        "tests_total": 7,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 5,
+        "first_error": ""
+      },
+      {
+        "task": "below_threshold",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "add",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "same_chars",
+        "tests_total": 7,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 7,
+        "first_error": ""
+      },
+      {
+        "task": "fib",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "correct_bracketing",
+        "tests_total": 12,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 12,
+        "first_error": ""
+      },
+      {
+        "task": "monotonic",
+        "tests_total": 6,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 6,
+        "first_error": ""
+      },
+      {
+        "task": "common",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "largest_prime_factor",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "sum_to_n",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "derivative",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "fibfib",
+        "tests_total": 7,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 7,
+        "first_error": ""
+      },
+      {
+        "task": "vowels_count",
+        "tests_total": 7,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "digitSum",
+        "tests_total": 8,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "fruit_distribution",
+        "tests_total": 7,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "pluck",
+        "tests_total": 7,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "search",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "strange_sort_list",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "triangle_area",
+        "tests_total": 9,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 9,
+        "first_error": ""
+      },
+      {
+        "task": "will_it_fly",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "smallest_change",
+        "tests_total": 2,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "total_match",
+        "tests_total": 2,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 2,
+        "first_error": ""
+      },
+      {
+        "task": "is_multiply_prime",
+        "tests_total": 5,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 5,
+        "first_error": ""
+      },
+      {
+        "task": "is_simple_power",
+        "tests_total": 10,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 10,
+        "first_error": ""
+      },
+      {
+        "task": "iscube",
+        "tests_total": 8,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 8,
+        "first_error": ""
+      },
+      {
+        "task": "hex_key",
+        "tests_total": 6,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "decimal_to_binary",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "is_happy",
+        "tests_total": 8,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 8,
+        "first_error": ""
+      },
+      {
+        "task": "numerical_letter_grade",
+        "tests_total": 2,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 2,
+        "first_error": ""
+      },
+      {
+        "task": "prime_length",
+        "tests_total": 16,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 16,
+        "first_error": ""
+      },
+      {
+        "task": "starts_one_ends",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "solve",
+        "tests_total": 5,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 5,
+        "first_error": ""
+      },
+      {
+        "task": "add",
+        "tests_total": 2,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "anti_shuffle",
+        "tests_total": 7,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 7,
+        "first_error": ""
+      },
+      {
+        "task": "sort_array",
+        "tests_total": 3,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "encrypt",
+        "tests_total": 8,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 8,
+        "first_error": ""
+      },
+      {
+        "task": "next_smallest",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "is_bored",
+        "tests_total": 6,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "any_int",
+        "tests_total": 10,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 9,
+        "first_error": ""
+      },
+      {
+        "task": "encode",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "skjkasdkd",
+        "tests_total": 3,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "count_up_to",
+        "tests_total": 10,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 10,
+        "first_error": ""
+      },
+      {
+        "task": "multiply",
+        "tests_total": 8,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "count_upper",
+        "tests_total": 7,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "closest_integer",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "make_a_pile",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "words_string",
+        "tests_total": 6,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 6,
+        "first_error": ""
+      },
+      {
+        "task": "choose_num",
+        "tests_total": 8,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "rounded_avg",
+        "tests_total": 12,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "unique_digits",
+        "tests_total": 3,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "by_length",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "f",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "even_odd_palindrome",
+        "tests_total": 8,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "count_nums",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "move_one_ball",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "exchange",
+        "tests_total": 3,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "odd_count",
+        "tests_total": 2,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "minSubArraySum",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "sort_array",
+        "tests_total": 3,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "select_words",
+        "tests_total": 7,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 7,
+        "first_error": ""
+      },
+      {
+        "task": "get_closest_vowel",
+        "tests_total": 13,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 13,
+        "first_error": ""
+      },
+      {
+        "task": "match_parens",
+        "tests_total": 12,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 12,
+        "first_error": ""
+      },
+      {
+        "task": "maximum",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "solution",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "add_elements",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "get_odd_collatz",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "valid_date",
+        "tests_total": 16,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 16,
+        "first_error": ""
+      },
+      {
+        "task": "is_sorted",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "intersection",
+        "tests_total": 8,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 8,
+        "first_error": ""
+      },
+      {
+        "task": "prod_signs",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "tri",
+        "tests_total": 10,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "digits",
+        "tests_total": 7,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "is_nested",
+        "tests_total": 13,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 13,
+        "first_error": ""
+      },
+      {
+        "task": "sum_squares",
+        "tests_total": 5,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "is_last_char_letter",
+        "tests_total": 10,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 8,
+        "first_error": ""
+      },
+      {
+        "task": "can_arrange",
+        "tests_total": 2,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "is_equal_to_sum_even",
+        "tests_total": 8,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 8,
+        "first_error": ""
+      },
+      {
+        "task": "special_factorial",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "file_name_check",
+        "tests_total": 26,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 26,
+        "first_error": ""
+      },
+      {
+        "task": "sum_squares",
+        "tests_total": 2,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "words_in_sentence",
+        "tests_total": 7,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 7,
+        "first_error": ""
+      },
+      {
+        "task": "simplify",
+        "tests_total": 13,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 13,
+        "first_error": ""
+      },
+      {
+        "task": "order_by_points",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "specialFilter",
+        "tests_total": 3,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "get_max_triples",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "bf",
+        "tests_total": 7,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 7,
+        "first_error": ""
+      },
+      {
+        "task": "sorted_list_sum",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "x_or_y",
+        "tests_total": 10,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 10,
+        "first_error": ""
+      },
+      {
+        "task": "double_the_difference",
+        "tests_total": 4,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "compare",
+        "tests_total": 2,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "strongest_extension",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 4,
+        "first_error": ""
+      },
+      {
+        "task": "cycpattern_check",
+        "tests_total": 6,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 6,
+        "first_error": ""
+      },
+      {
+        "task": "even_odd_count",
+        "tests_total": 8,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "int_to_mini_roman",
+        "tests_total": 14,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 14,
+        "first_error": ""
+      },
+      {
+        "task": "right_angle_triangle",
+        "tests_total": 11,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 11,
+        "first_error": ""
+      },
+      {
+        "task": "find_max",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 3,
+        "first_error": ""
+      },
+      {
+        "task": "eat",
+        "tests_total": 6,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "do_algebra",
+        "tests_total": 2,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "solve",
+        "tests_total": 8,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 8,
+        "first_error": ""
+      },
+      {
+        "task": "generate_integers",
+        "tests_total": 4,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 4,
+        "first_error": ""
+      }
+    ],
+    "CobolCodeBench": [
+      {
+        "task": "task_func_01",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_02",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_03",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_04",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_05",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_07",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_08",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_09",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_10",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_11",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_12",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_13",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_14",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_15",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_16",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_17",
+        "tests_total": 1,
+        "compiled_legacy": 0,
+        "compiled_any": 0,
+        "tests_passed": 0,
+        "first_error": "   71 |                    PERFORM 320-VALIDATE-PHONE"
+      },
+      {
+        "task": "task_func_18",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_19",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_20",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_21",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_22",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_23",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_24",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_25",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_26",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_27",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_28",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_29",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_30",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_31",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_32",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_33",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_34",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_35",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_36",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_37",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_38",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_39",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_40",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_43",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_44",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_45",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_47",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_48",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_49",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 0,
+        "first_error": ""
+      },
+      {
+        "task": "task_func_55",
+        "tests_total": 1,
+        "compiled_legacy": 1,
+        "compiled_any": 1,
+        "tests_passed": 1,
+        "first_error": ""
+      }
+    ]
+  },
+  "summaries": {
+    "COBOL-JavaTrans": {
+      "suite": "COBOL-JavaTrans",
+      "tasks": 143,
+      "compiled_with_legacy_flags": 101,
+      "compiled_with_any_flags": 101,
+      "tasks_fully_passed": 69,
+      "tests_total": 807,
+      "tests_passed": 486
+    },
+    "CobolCodeBench": {
+      "suite": "CobolCodeBench",
+      "tasks": 46,
+      "compiled_with_legacy_flags": 45,
+      "compiled_with_any_flags": 45,
+      "tasks_fully_passed": 29,
+      "tests_total": 46,
+      "tests_passed": 29
+    }
+  }
+}
