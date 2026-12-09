@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS runs (
 CREATE TABLE IF NOT EXISTS rounds (
   job_id TEXT, round INTEGER, targets TEXT, tests INTEGER, verified INTEGER,
   encode_errors INTEGER, line_pct REAL, arm_pct REAL, created_at TEXT DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS modules (
+  id TEXT PRIMARY KEY, name TEXT, source_path TEXT, copy_dir TEXT, status TEXT, reason TEXT,
+  created_at TEXT DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS jobs (
   job_id TEXT PRIMARY KEY, module TEXT, status TEXT, stop_reason TEXT, line_pct REAL,
   arm_pct REAL, rounds INTEGER, gemini_calls INTEGER, tokens_in INTEGER, tokens_out INTEGER,
