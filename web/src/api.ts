@@ -11,7 +11,10 @@ import sourceFx from '../../samples/CBACT04C.cbl?raw'
 
 export const API_BASE: string = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
 export const USE_FIXTURES = import.meta.env.VITE_USE_FIXTURES === '1'
-export const MODULE = 'CBACT04C'
+/** The module every call targets. Changed by the store when the engineer picks another module. */
+export const moduleRef = { id: 'CBACT04C' }
+export type ModuleStatus = 'ready' | 'unsupported' | 'failed'
+export type ModuleInfo = { id: string; name: string; status: ModuleStatus; reason: string }
 
 // ---------- shapes ----------
 export type ErrorCode = 'invalid_input' | 'compile_error' | 'gemini_unavailable' | 'replay_miss' | 'not_found' | 'network'
@@ -91,28 +94,35 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   health: () => call<Health>('GET', '/api/health'),
   setReplay: (on: boolean) => call<Health>('POST', '/api/settings', { replay_mode: on }),
-  loadSample: () => call<{ module_id: string }>('POST', '/api/modules', { sample: MODULE }),
+  modules: () => call<{ modules: ModuleInfo[] }>('GET', '/api/modules').then((r) => r.modules),
+  loadSample: (id = moduleRef.id) => call<{ module_id: string }>('POST', '/api/modules', { sample: id }),
   upload: (f: File) => { const fd = new FormData(); fd.append('file', f); return call<{ module_id: string }>('POST', '/api/modules', fd) },
-  source: () => call<{ module: string; source: string }>('GET', `/api/modules/${MODULE}/source`),
-  analyze: (refresh = false) => call<Analysis>('POST', `/api/modules/${MODULE}/analyze${refresh ? '?refresh=true' : ''}`),
-  generate: () => call<{ job_id: string }>('POST', `/api/modules/${MODULE}/generate`),
+  source: () => call<{ module: string; source: string }>('GET', `/api/modules/${moduleRef.id}/source`),
+  analyze: (refresh = false) => call<Analysis>('POST', `/api/modules/${moduleRef.id}/analyze${refresh ? '?refresh=true' : ''}`),
+  generate: () => call<{ job_id: string }>('POST', `/api/modules/${moduleRef.id}/generate`),
   job: (id: string) => call<Job>('GET', `/api/jobs/${id}`),
-  tests: () => call<TestCase[]>('GET', `/api/modules/${MODULE}/tests`),
+  tests: () => call<TestCase[]>('GET', `/api/modules/${moduleRef.id}/tests`),
   decide: (id: string, decision: 'accept' | 'reject') => call<TestCase>('PATCH', `/api/tests/${id}`, { decision }),
   edit: (id: string, inputs: TestCase['inputs']) => call<TestCase>('PATCH', `/api/tests/${id}`, { inputs }),
-  addTest: (inputs: TestCase['inputs'], target_arm: string, rationale: string) => call<TestCase>('POST', `/api/modules/${MODULE}/tests`, { inputs, target_arm, rationale }),
-  parity: (translation: 'correct' | 'bug') => call<ParityReport>('POST', `/api/modules/${MODULE}/parity`, { translation }),
-  suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${MODULE}/parity/suggest-fix`, { translation }),
-  report: () => call<Report>('GET', `/api/modules/${MODULE}/report`),
-  reportHtmlUrl: () => `${API_BASE}/api/modules/${MODULE}/report?format=html`,
+  addTest: (inputs: TestCase['inputs'], target_arm: string, rationale: string) => call<TestCase>('POST', `/api/modules/${moduleRef.id}/tests`, { inputs, target_arm, rationale }),
+  parity: (translation: 'correct' | 'bug') => call<ParityReport>('POST', `/api/modules/${moduleRef.id}/parity`, { translation }),
+  suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${moduleRef.id}/parity/suggest-fix`, { translation }),
+  report: () => call<Report>('GET', `/api/modules/${moduleRef.id}/report`),
+  reportHtmlUrl: () => `${API_BASE}/api/modules/${moduleRef.id}/report?format=html`,
 }
 
 // ---------- fixtures ----------
 const fx = {
   health: structuredClone(healthFx) as Health,
-  tests: structuredClone(testsFx) as unknown as TestCase[],
+  testsBy: {} as Record<string, TestCase[]>,
+  modules: [
+    { id: 'CBACT04C', name: 'CBACT04C', status: 'ready', reason: '' },
+    { id: 'COBTUPDT', name: 'COBTUPDT', status: 'unsupported', reason: 'It uses EXEC SQL (embedded database calls). GnuCOBOL cannot run those without a database setup this prototype does not have.' },
+    { id: 'BADSYNTAX', name: 'BADSYNTAX', status: 'failed', reason: 'cobc could not compile badsyntax.cbl:\nbadsyntax.cbl:14: error: syntax error, unexpected END-IF' },
+  ] as ModuleInfo[],
   jobPolls: 0,
 }
+const testsFor = () => (fx.testsBy[moduleRef.id] ??= structuredClone(testsFx) as unknown as TestCase[])
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 async function fixture<T>(method: string, path: string, body?: any): Promise<T> {
@@ -121,8 +131,14 @@ async function fixture<T>(method: string, path: string, body?: any): Promise<T> 
   const out = (x: unknown) => structuredClone(x) as T
   if (p === '/api/health') return out(fx.health)
   if (p === '/api/settings') { fx.health.replay_mode = body.replay_mode; return out(fx.health) }
-  if (p === '/api/modules') return out({ module_id: MODULE })
-  if (p.endsWith('/source')) return out({ module: MODULE, source: sourceFx.replace(/\r\n/g, '\n') })
+  if (p === '/api/modules' && method === 'GET') return out({ modules: fx.modules })
+  if (p === '/api/modules') return out({ module_id: body?.sample ?? moduleRef.id, status: 'ready' })
+  const owner = p.match(/^\/api\/modules\/([^/]+)\//)
+  const info = owner && fx.modules.find((m) => m.id === owner[1])
+  if (owner && !info) throw new ApiError('not_found', `Module ${owner[1]} is not loaded.`)
+  if (info && info.status !== 'ready' && !p.endsWith('/source'))
+    throw new ApiError(info.status === 'failed' ? 'compile_error' : 'invalid_input', `${info.id} cannot run here: ${info.reason}`)
+  if (p.endsWith('/source')) return out({ module: moduleRef.id, source: sourceFx.replace(/\r\n/g, '\n') })
   if (p.endsWith('/analyze')) return out(analysisFx)
   if (p.endsWith('/generate')) { fx.jobPolls = 0; return out({ job_id: 'J0001' }) }
   if (p.startsWith('/api/jobs/')) {
@@ -138,14 +154,14 @@ async function fixture<T>(method: string, path: string, body?: any): Promise<T> 
   }
   if (p.endsWith('/tests') && method === 'POST') {
     // Fixture mode cannot run GnuCOBOL: the new test is stored but has no run.
-    const t: TestCase = { id: `T${String(fx.tests.length + 1).padStart(3, '0')}`, module: MODULE, round: 0, target_arm: body.target_arm,
+    const t: TestCase = { id: `T${String(testsFor().length + 1).padStart(3, '0')}`, module: moduleRef.id, round: 0, target_arm: body.target_arm,
       rationale: body.rationale || 'Written by an engineer', inputs: body.inputs, status: 'unverified', decision: 'pending',
       provenance: { model: null, source: 'engineer', created_at: new Date().toISOString().slice(0, 19) }, edits: 0, run: null }
-    fx.tests.push(t); return out(t)
+    testsFor().push(t); return out(t)
   }
-  if (p.endsWith('/tests')) return out(fx.tests)
+  if (p.endsWith('/tests')) return out(testsFor())
   if (p.startsWith('/api/tests/')) {
-    const t = fx.tests.find((x) => x.id === p.split('/').pop())
+    const t = testsFor().find((x) => x.id === p.split('/').pop())
     if (!t) throw new ApiError('not_found', 'No such test.')
     if (body.inputs) { t.inputs = body.inputs; t.edits = (t.edits ?? 0) + 1; t.decision = 'pending'; t.run = null; t.status = 'unverified' }
     else t.decision = body.decision === 'accept' ? 'accepted' : 'rejected'
@@ -157,7 +173,7 @@ async function fixture<T>(method: string, path: string, body?: any): Promise<T> 
     replacement: '((balance * rate) / 1200).quantize(Decimal("0.01"), rounding=ROUND_DOWN)',
     verified: true, before: { passed: 0, run: 1 }, after: { passed: 1, run: 1 } })
   if (p.endsWith('/parity')) {
-    if (!fx.tests.some((t) => t.decision === 'accepted')) throw new ApiError('invalid_input', 'No accepted tests yet. Accept tests on the Review screen first.')
+    if (!testsFor().some((t) => t.decision === 'accepted')) throw new ApiError('invalid_input', 'No accepted tests yet. Accept tests on the Review screen first.')
     return out(body.translation === 'bug' ? parityBugFx : parityOkFx)
   }
   if (p.endsWith('/report')) return out(reportFx)
