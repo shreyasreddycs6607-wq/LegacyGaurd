@@ -27,7 +27,7 @@ python eval/external.py --n 10
 
 Needs `cobc` 3.1.2 on PATH (WSL Ubuntu or Linux: `sudo apt install gnucobol3 gcc`). It uses the first N tasks of each file, so reruns are identical, and works offline once fetched. Output goes to `eval/external.json` and `eval/external.md`: tasks run, compiled, and passed their own tests. Passed for JavaTrans means every test program for that task matched its expected value; for COBOLCodeBench it means every expected output file matched after ignoring trailing spaces and line endings.
 
-The flags are ours (`-std=ibm -fsign=EBCDIC`), not the benchmark authors' (their script uses plain `cobc -w -fformat=variable -x`), so a lower pass rate than theirs can come from the stricter dialect, not a wrong answer. Change `FLAGS` at the top of `eval/external.py` to compare.
+The flags are ours (`-std=ibm -fsign=EBCDIC`), not the benchmark authors' (the CobolEval script in that repo uses plain `cobc -w -fformat=variable -x`), so a lower pass rate than theirs can come from the stricter dialect, not a wrong answer. Change `FLAGS` at the top of `eval/external.py` to compare.
 
 ## Results
 
