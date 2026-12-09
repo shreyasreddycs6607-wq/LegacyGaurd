@@ -1,0 +1,14 @@
+.env
+cache/
+data/*.db
+build/
+eval/runs/
+__pycache__/
+.venv/
+node_modules/
+web/dist/
+*.gcda
+*.gcno
+*.gcov
+carddemo-src/
+.claude/settings.local.json

@@ -1,0 +1,76 @@
+"""Run CBACT04C on GnuCOBOL with given input records, in a fresh temp folder per call."""
+import os
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from runner import coverage
+from runner.build import build
+from runner.paths import BUILD, FILES, INPUT_KEYS, sample_records
+
+PARM_DATE = "2022071800"
+LOAD_ENV = {"TCATBALF": "TCATIN", "XREFFILE": "XREFIN", "DISCGRP": "DISCIN", "ACCTFILE": "ACCTIN"}
+_lock = threading.Lock()  # ponytail: one COBOL run at a time; per-run dirs would allow parallel
+
+
+def _env(work: Path) -> dict:
+    env = dict(os.environ)
+    env.update({
+        "COB_LIBRARY_PATH": str(BUILD),
+        "COB_CURRENT_DATE": "2022/07/18 00:00:00",
+        "GCOV_PREFIX": str(work),
+        "GCOV_PREFIX_STRIP": "99",
+        "DD_TRANSACT": str(work / "TRANSACT.dat"),
+        "DD_ACCTOUT": str(work / "acct_out.txt"),
+    })
+    for key, src in LOAD_ENV.items():
+        env[f"DD_{key}"] = str(work / f"{key}.idx")
+        env[f"DD_{src}"] = str(work / f"{key}.txt")
+    return env
+
+
+def run_test(files: dict[str, list[str]] | None = None, timeout: int = 30) -> dict:
+    files = files or {}
+    build()
+    with _lock, tempfile.TemporaryDirectory(prefix="lg-run-") as tmp:
+        work = Path(tmp)
+        env = _env(work)
+        for key in INPUT_KEYS:
+            recs = files.get(key)
+            if recs is None:
+                recs = sample_records(key)
+            reclen = FILES[key][1]
+            (work / f"{key}.txt").write_text("".join(r.ljust(reclen)[:reclen] + "\n" for r in recs))
+        t0 = time.perf_counter()
+        load = subprocess.run([str(BUILD / "LOADIDX")], cwd=work, env=env,
+                              capture_output=True, text=True, timeout=timeout)
+        # loader coverage is not ours; remove anything it wrote
+        for g in work.glob("*.gcda"):
+            g.unlink()
+        p = subprocess.run([str(BUILD / "RUNINT")], cwd=work, env=env,
+                           capture_output=True, text=True, timeout=timeout)
+        duration_ms = int((time.perf_counter() - t0) * 1000)
+        subprocess.run([str(BUILD / "UNLOADACCT")], cwd=work, env=env,
+                       capture_output=True, text=True, timeout=timeout)
+        raw = (work / "TRANSACT.dat").read_bytes().decode("latin-1") if (work / "TRANSACT.dat").exists() else ""
+        transact = [raw[i:i + 350] for i in range(0, len(raw), 350)]
+        acct_out = work / "acct_out.txt"
+        acct = [l.ljust(300) for l in acct_out.read_text().splitlines()] if acct_out.exists() else []
+        gcda = next(work.glob("*.gcda"), None)
+        counts = coverage.lines_from_gcda(gcda) if gcda else {}
+        if counts:
+            coverage.remember_executable(counts)
+        hit = {n for n, c in counts.items() if c > 0}
+        executable = set(counts)
+        return {
+            "rc": p.returncode,
+            "stdout": (load.stdout + p.stdout + p.stderr)[-20000:],
+            "TRANSACT": transact,
+            "ACCTFILE": acct,
+            "duration_ms": duration_ms,
+            "lines_hit": sorted(hit),
+            "executable": sorted(executable),
+            "arms_hit": coverage.arms_hit(hit, executable) if counts else [],
+        }

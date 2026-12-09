@@ -1,0 +1,105 @@
+import type { ReactNode } from 'react'
+import { ApiError, type ErrorCode } from './api'
+
+export function Button({ children, onClick, disabled, variant = 'primary', title }: {
+  children: ReactNode; onClick?: () => void; disabled?: boolean; variant?: 'primary' | 'secondary' | 'danger' | 'pass'; title?: string
+}) {
+  const v = {
+    primary: 'bg-ink text-white border-ink hover:bg-accent hover:border-accent',
+    secondary: 'bg-white text-ink border-rule hover:bg-page',
+    danger: 'bg-white text-fail border-red-300 hover:bg-red-50',
+    pass: 'bg-white text-pass border-green-300 hover:bg-green-50',
+  }[variant]
+  return (
+    <button title={title} disabled={disabled} onClick={onClick}
+      className={`h-9 px-4 rounded-[4px] border text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${v}`}>
+      {children}
+    </button>
+  )
+}
+
+/** Colour means status: pass (green), fail (red), warn (amber), neutral. */
+export function Chip({ tone, children, title }: { tone: 'pass' | 'fail' | 'warn' | 'neutral' | 'accent'; children: ReactNode; title?: string }) {
+  const t = {
+    pass: 'border-pass text-pass bg-green-50',
+    fail: 'border-fail text-fail bg-red-50',
+    warn: 'border-warn text-warn bg-amber-50',
+    neutral: 'border-line text-muted bg-white',
+    accent: 'border-accent text-accent bg-tint',
+  }[tone]
+  return <span title={title} className={`inline-block px-1.5 py-px border rounded-[3px] text-xs font-medium whitespace-nowrap ${t}`}>{children}</span>
+}
+
+export function Panel({ title, actions, children, className = '' }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`bg-white border-2 border-ink rounded-[6px] overflow-hidden ${className}`}>
+      {(title || actions) && (
+        <header className="flex items-center gap-3 px-4 py-2.5 border-b border-line">
+          <h2 className="text-lg font-bold flex-1">{title}</h2>{actions}
+        </header>
+      )}
+      <div>{children}</div>
+    </section>
+  )
+}
+
+export function SkeletonRows({ rows = 6, cols = 4 }: { rows?: number; cols?: number }) {
+  return (
+    <table className="data"><tbody>
+      {Array.from({ length: rows }, (_, i) => (
+        <tr key={i}>{Array.from({ length: cols }, (_, j) => <td key={j}><div className="skeleton" style={{ width: `${40 + ((i * 7 + j * 13) % 50)}%` }} /></td>)}</tr>
+      ))}
+    </tbody></table>
+  )
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="px-6 py-10 text-center text-muted text-sm max-w-prose mx-auto">{children}</div>
+}
+
+const ERROR_TITLE: Record<ErrorCode, string> = {
+  invalid_input: 'The request was rejected as invalid input',
+  compile_error: 'GnuCOBOL could not compile the program',
+  gemini_unavailable: 'Gemini is unavailable (quota reached or network down)',
+  replay_miss: 'Replay mode has no saved Gemini reply for this request',
+  not_found: 'Not found',
+  network: 'The LegacyGuard API is not reachable',
+}
+const ERROR_HINT: Partial<Record<ErrorCode, string>> = {
+  gemini_unavailable: 'Retries with backoff were used up. Try again later, or turn on replay mode in About to use saved replies.',
+  replay_miss: 'Turn replay mode off in About to call Gemini live, then try again.',
+  not_found: 'Load the CBACT04C sample on Home first.',
+  compile_error: 'The compiler message below names the file and line.',
+}
+
+export function ErrorPanel({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  if (!error) return null
+  const code: ErrorCode = error instanceof ApiError ? error.code : 'network'
+  const msg = error instanceof Error ? error.message : String(error)
+  return (
+    <div className="border border-fail border-l-4 rounded-[4px] bg-red-50 px-4 py-3 text-sm" role="alert">
+      <div className="flex items-start gap-3">
+        <div className="flex-1">
+          <div className="font-semibold text-fail">{ERROR_TITLE[code]} <span className="font-mono text-xs">[{code}]</span></div>
+          {ERROR_HINT[code] && <div className="text-ink mt-0.5">{ERROR_HINT[code]}</div>}
+          <pre className="font-mono text-[13px] whitespace-pre-wrap mt-1 text-ink">{msg}</pre>
+        </div>
+        {onRetry && <Button variant="secondary" onClick={onRetry}>Retry</Button>}
+      </div>
+    </div>
+  )
+}
+
+export function Meter({ label, pct, tone = 'pass' }: { label: string; pct: number; tone?: 'pass' | 'accent' }) {
+  return (
+    <div>
+      <div className="flex justify-between items-baseline mb-1.5"><span className="text-sm text-muted">{label}</span><span className="font-mono text-2xl font-semibold tnum">{pct.toFixed(1)}%</span></div>
+      <div className="h-2.5 bg-line rounded-[2px] overflow-hidden">
+        <div className={`h-full transition-[width] duration-700 ease-out ${tone === 'pass' ? 'bg-pass' : 'bg-accent'}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+      </div>
+    </div>
+  )
+}
+
+export const armLines = (a: { start: number | null; end: number | null }) =>
+  a.start == null ? 'no statements' : a.start === a.end ? `L${a.start}` : `L${a.start}-${a.end}`

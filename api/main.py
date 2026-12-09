@@ -1,0 +1,321 @@
+"""LegacyGuard REST API (shapes in docs/contracts.md)."""
+import json
+import os
+import re
+import subprocess
+import tempfile
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import FastAPI, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse
+
+from engine import config, db, gemini_client, loop
+from engine.analyze import OUT as ANALYSIS_PATH, analyze
+from engine.generate import encode_inputs
+from runner.branches import all_arms
+from runner.build import CompileError, build, cobc_version
+from runner.paths import CPY, ROOT, SOURCE
+from runner.parity import check
+from engine.suggest_fix import suggest_fix
+
+app = FastAPI(title="LegacyGuard API")
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+                   allow_methods=["*"], allow_headers=["*"])
+JOBS: dict[str, dict] = {}
+MODULES = {"CBACT04C"}
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, code: str, message: str):
+        self.status, self.code, self.message = status, code, message
+
+
+@app.exception_handler(ApiError)
+async def api_error(_: Request, e: ApiError):
+    return JSONResponse(status_code=e.status, content={"error": e.code, "message": e.message})
+
+
+@app.exception_handler(gemini_client.GeminiUnavailable)
+async def gemini_down(_: Request, e):
+    return JSONResponse(status_code=503, content={"error": "gemini_unavailable", "message": str(e)})
+
+
+@app.exception_handler(gemini_client.ReplayMiss)
+async def replay_miss(_: Request, e):
+    return JSONResponse(status_code=409, content={"error": "replay_miss", "message": str(e)})
+
+
+@app.exception_handler(404)
+async def not_found(_: Request, e):
+    return JSONResponse(status_code=404, content={"error": "not_found", "message": "No such endpoint."})
+
+
+@app.exception_handler(RequestValidationError)
+async def bad_body(_: Request, e):
+    return JSONResponse(status_code=400, content={"error": "invalid_input", "message": "Invalid request body: send JSON as described in docs/contracts.md."})
+
+
+def _module(mid: str):
+    if mid not in MODULES:
+        raise ApiError(404, "not_found", f"Module {mid} is not loaded. Load the CBACT04C sample first.")
+
+
+@app.get("/api/health")
+def health():
+    return {"gemini_key_loaded": gemini_client.key_loaded(), "cobc_version": cobc_version(),
+            "replay_mode": gemini_client.replay_mode(), "gemini_calls_today": gemini_client.calls_today(),
+            "simulate_429": os.getenv("LG_SIMULATE_429", "0") == "1",
+            "models": {"analysis": config.ANALYSIS_MODEL, "generation": config.GENERATION_MODEL}}
+
+
+@app.post("/api/settings")
+def settings(body: dict):
+    if "replay_mode" not in body or not isinstance(body["replay_mode"], bool):
+        raise ApiError(400, "invalid_input", 'Body must be {"replay_mode": true|false}.')
+    gemini_client.set_replay(body["replay_mode"])
+    return health()
+
+
+def _validate_upload(name: str, text: str) -> None:
+    if not name.lower().endswith((".cbl", ".cob")):
+        raise ApiError(400, "invalid_input", f"{name} is not a COBOL file. Upload a .cbl or .cob source file.")
+    if not re.search(r"PROCEDURE\s+DIVISION", text, re.I) or not re.search(r"IDENTIFICATION\s+DIVISION|ID\s+DIVISION", text, re.I):
+        raise ApiError(400, "invalid_input", f"{name} does not look like a COBOL program "
+                       "(no IDENTIFICATION DIVISION or PROCEDURE DIVISION).")
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / Path(name).name
+        src.write_text(text)
+        p = subprocess.run(["cobc", "-fsyntax-only", "-std=ibm", "-I", str(CPY), str(src)],
+                           capture_output=True, text=True)
+        if p.returncode != 0:
+            msg = (p.stderr or p.stdout).replace(str(src.parent) + "/", "").strip()
+            raise ApiError(400, "compile_error", f"cobc could not compile {name}:\n{msg}")
+    m = re.search(r"PROGRAM-ID\.\s*([\w-]+)", text, re.I)
+    pid = m.group(1).upper() if m else "?"
+    if pid != "CBACT04C":
+        raise ApiError(400, "invalid_input", f"{name} ({pid}) compiles, but only CBACT04C's test harness "
+                       "(driver, IBM stubs and file layouts) is set up in this prototype.")
+
+
+@app.post("/api/modules")
+async def load_module(request: Request):
+    ctype = request.headers.get("content-type", "")
+    if ctype.startswith("multipart/"):
+        form = await request.form()
+        f = form.get("file")
+        if not isinstance(f, UploadFile) and not hasattr(f, "read"):
+            raise ApiError(400, "invalid_input", "Attach the program as form field 'file'.")
+        raw = await f.read()
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ApiError(400, "invalid_input", f"{f.filename} is not a text COBOL source file.")
+        _validate_upload(f.filename or "upload", text)
+        return {"module_id": "CBACT04C"}
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if body.get("sample") != "CBACT04C":
+        raise ApiError(400, "invalid_input", 'Send {"sample": "CBACT04C"} or upload a .cbl file.')
+    try:
+        build()
+    except CompileError as e:
+        raise ApiError(500, "compile_error", str(e))
+    return {"module_id": "CBACT04C"}
+
+
+@app.get("/api/modules/{mid}/source")
+def source(mid: str):
+    _module(mid)
+    return {"module": mid, "source": SOURCE.read_text().replace("\r\n", "\n")}
+
+
+@app.post("/api/modules/{mid}/analyze")
+def do_analyze(mid: str, refresh: bool = False):
+    _module(mid)
+    if ANALYSIS_PATH.exists() and not refresh:
+        a = json.loads(ANALYSIS_PATH.read_text())
+        if not a.get("gemini_error"):
+            return a
+    return analyze()
+
+
+@app.post("/api/modules/{mid}/generate")
+def start_generate(mid: str):
+    _module(mid)
+    if any(j["status"] in ("queued", "running") for j in JOBS.values()):
+        raise ApiError(409, "invalid_input", "A generation job is already running.")
+    if not ANALYSIS_PATH.exists():
+        analyze()
+    job = loop.new_job(mid)
+    JOBS[job["job_id"]] = job
+    threading.Thread(target=loop.run, args=(job,), kwargs={"quiet": True}, daemon=True).start()
+    return {"job_id": job["job_id"]}
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job(job_id: str):
+    job = JOBS.get(job_id)
+    if not job:
+        row = db.query("SELECT * FROM jobs WHERE job_id=?", (job_id,))
+        if not row:
+            raise ApiError(404, "not_found", f"No job {job_id}.")
+        r = row[0]
+        return {**r, "round": r["rounds"], "max_rounds": config.MAX_ROUNDS, "log": [], "rounds": []}
+    keys = ("job_id", "status", "round", "max_rounds", "line_pct", "arm_pct", "stop_reason", "log",
+            "rounds", "model", "error", "lines_hit", "executable", "arms_covered", "gemini_calls")
+    return {k: job.get(k) for k in keys}
+
+
+def _test_out(t: dict) -> dict:
+    run = db.query("SELECT * FROM runs WHERE test_id=? ORDER BY run_id DESC LIMIT 1", (t["id"],))
+    rr = None
+    if run:
+        r = run[0]
+        outputs = json.loads(r["outputs"])
+        outputs.pop("_raw", None)
+        rr = {"test_id": t["id"], "run_id": r["run_id"], "rc": r["rc"], "duration_ms": r["duration_ms"],
+              "outputs": outputs, "lines_hit": json.loads(r["lines_hit"]), "arms_hit": json.loads(r["arms_hit"]),
+              "stdout": r["stdout"], "error": r["error"]}
+    inputs = json.loads(t["inputs"])
+    sensitive = any(rows for k, rows in inputs.items() if k in ("XREFFILE", "ACCTFILE"))
+    return {"id": t["id"], "module": t["module"], "round": t["round"], "target_arm": t["target_arm"],
+            "rationale": t["rationale"], "inputs": inputs, "status": t["status"], "decision": t["decision"],
+            "provenance": {**json.loads(t["provenance"] or "{}"), "run_id": rr and rr["run_id"]},
+            "edits": t["edits"], "review_seconds": t["review_seconds"], "sensitive": sensitive, "run": rr}
+
+
+@app.get("/api/modules/{mid}/tests")
+def tests(mid: str):
+    _module(mid)
+    rows = db.query("SELECT * FROM tests WHERE module=? ORDER BY id", (mid,))
+    now = datetime.now(timezone.utc).isoformat()
+    for t in rows:
+        if not t["shown_at"]:
+            db.execute("UPDATE tests SET shown_at=? WHERE id=?", (now, t["id"]))
+    return [_test_out(t) for t in rows]
+
+
+@app.post("/api/modules/{mid}/tests")
+def add_test(mid: str, body: dict):
+    """A test the engineer writes: their own inputs, run on GnuCOBOL like any generated test."""
+    _module(mid)
+    inputs, arm = body.get("inputs"), body.get("target_arm") or ""
+    if not isinstance(inputs, dict) or not inputs:
+        raise ApiError(400, "invalid_input", 'Body must include "inputs": {FILE: [records]}.')
+    if arm and arm not in {a["id"] for a in all_arms()}:
+        raise ApiError(400, "invalid_input", f"Unknown branch arm {arm}. Use an arm id from the analysis, e.g. B01.then.")
+    try:
+        encode_inputs(inputs)
+    except ValueError as e:
+        raise ApiError(400, "invalid_input", f"A value does not fit the record layout: {e}")
+    test_id = db.next_id("tests", "id", "T", 3)
+    prov = {"model": None, "source": "engineer", "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    db.execute("INSERT INTO tests (id, module, job_id, round, target_arm, rationale, inputs, status, provenance)"
+               " VALUES (?,?,?,?,?,?,?,?,?)",
+               (test_id, mid, None, 0, arm, body.get("rationale") or "Written by an engineer",
+                db.dumps(inputs), "unverified", db.dumps(prov)))
+    loop.execute_test(test_id, inputs, arm)
+    return _test_out(db.query("SELECT * FROM tests WHERE id=?", (test_id,))[0])
+
+
+@app.patch("/api/tests/{test_id}")
+def patch_test(test_id: str, body: dict):
+    rows = db.query("SELECT * FROM tests WHERE id=?", (test_id,))
+    if not rows:
+        raise ApiError(404, "not_found", f"No test {test_id}.")
+    t = rows[0]
+    if "decision" in body:
+        d = {"accept": "accepted", "reject": "rejected", "pending": "pending"}.get(body["decision"])
+        if not d:
+            raise ApiError(400, "invalid_input", "decision must be accept, reject or pending.")
+        secs = None
+        if t["shown_at"]:
+            secs = (datetime.now(timezone.utc) - datetime.fromisoformat(t["shown_at"])).total_seconds()
+        db.execute("UPDATE tests SET decision=?, decided_at=datetime('now'), review_seconds=? WHERE id=?",
+                   (d, secs, test_id))
+    elif "inputs" in body:
+        try:
+            encode_inputs(body["inputs"])
+        except ValueError as e:
+            raise ApiError(400, "invalid_input", f"Edited value does not fit the record layout: {e}")
+        db.execute("UPDATE tests SET inputs=?, edits=edits+1, decision='pending' WHERE id=?",
+                   (db.dumps(body["inputs"]), test_id))
+        loop.execute_test(test_id, body["inputs"], t["target_arm"])
+    else:
+        raise ApiError(400, "invalid_input", 'Body must be {"decision": ...} or {"inputs": {...}}.')
+    return _test_out(db.query("SELECT * FROM tests WHERE id=?", (test_id,))[0])
+
+
+def _parity_cases(mid: str) -> list[dict]:
+    cases = []
+    for t in db.query("SELECT * FROM tests WHERE module=? AND decision='accepted' ORDER BY id", (mid,)):
+        run = db.query("SELECT outputs, rc FROM runs WHERE test_id=? ORDER BY run_id DESC LIMIT 1", (t["id"],))
+        if not run:
+            continue
+        raw = json.loads(run[0]["outputs"]).get("_raw")
+        cases.append({"test_id": t["id"], "files": encode_inputs(json.loads(t["inputs"])),
+                      "golden": {**raw, "rc": run[0]["rc"]}})
+    if not cases:
+        raise ApiError(400, "invalid_input", "No accepted tests yet. Accept tests on the Review screen first.")
+    return cases
+
+
+def _translation(body: dict) -> str:
+    tr = body.get("translation")
+    if tr not in ("correct", "bug"):
+        raise ApiError(400, "invalid_input", 'translation must be "correct" or "bug".')
+    return tr
+
+
+@app.post("/api/modules/{mid}/parity")
+def parity(mid: str, body: dict):
+    _module(mid)
+    return check(_translation(body), _parity_cases(mid))
+
+
+@app.post("/api/modules/{mid}/parity/suggest-fix")
+def parity_suggest_fix(mid: str, body: dict):
+    _module(mid)
+    return suggest_fix(_translation(body), _parity_cases(mid))
+
+
+@app.get("/api/modules/{mid}/report")
+def report(mid: str, format: str = "json"):
+    _module(mid)
+    path = ROOT / "eval" / "results.json"
+    res = json.loads(path.read_text()) if path.exists() else {"rows": [], "runs": [], "assumptions": []}
+    res["run_log"] = db.query("SELECT run_id, test_id, source, rc, duration_ms, error, created_at FROM runs"
+                              " ORDER BY run_id DESC LIMIT 300")
+    res["jobs"] = db.query("SELECT * FROM jobs ORDER BY job_id DESC LIMIT 50")
+    rev = db.query("SELECT decision, COUNT(*) AS n, AVG(review_seconds) AS secs, SUM(edits) AS edits"
+                   " FROM tests WHERE module=? GROUP BY decision", (mid,))
+    res["review"] = {r["decision"]: {"count": r["n"], "avg_seconds": r["secs"], "edits": r["edits"]} for r in rev}
+    res["gemini_calls"] = db.query("SELECT task, model, COUNT(*) AS calls, SUM(cache_hit) AS cached,"
+                                   " SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out,"
+                                   " SUM(retries) AS retries, SUM(error IS NOT NULL) AS errors"
+                                   " FROM gemini_calls GROUP BY task, model")
+    res["available"] = path.exists()
+    if format == "html":
+        rows = "".join(f"<tr><td>{r['source']}</td><td>{r['line_pct']}</td><td>{r['arm_pct']}</td>"
+                       f"<td>{r.get('wrong_expected')}</td><td>{r['gemini_calls']}</td><td>{r['tokens_in']}/{r['tokens_out']}</td>"
+                       f"<td>{r['seconds']}</td><td>{r['cost_usd']}</td></tr>" for r in res["rows"])
+        return HTMLResponse(f"<html><body style='font-family:sans-serif'><h1>LegacyGuard report: {mid}</h1>"
+                            f"<table border=1 cellpadding=4><tr><th>Source</th><th>Line %</th><th>Arm %</th>"
+                            f"<th>Wrong expected %</th><th>Gemini calls</th><th>Tokens</th><th>Seconds</th><th>Cost USD</th></tr>"
+                            f"{rows}</table><h2>Assumptions</h2><ul>"
+                            + "".join(f"<li>{a}</li>" for a in res["assumptions"]) +
+                            "</ul><p>Evidence within the tested inputs, not a guarantee of equivalence.</p></body></html>")
+    return res
+
+
+# Serve the built web app (Docker/Render). Mounted last so /api routes win.
+_DIST = ROOT / "web" / "dist"
+if _DIST.is_dir():
+    from fastapi.staticfiles import StaticFiles
+    app.mount("/", StaticFiles(directory=_DIST, html=True), name="web")

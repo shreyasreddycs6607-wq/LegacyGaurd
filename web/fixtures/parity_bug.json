@@ -1,0 +1,4 @@
+{"translation": "bug", "tests_run": 3, "tests_passed": 2,
+ "diffs": [{"test_id": "T001", "file": "TRANSACT", "record": 0, "field": "TRAN-AMT", "expected": "12.50", "actual": "12.51"},
+           {"test_id": "T001", "file": "ACCTFILE", "record": 0, "field": "ACCT-CURR-BAL", "expected": "262.50", "actual": "262.51"}],
+ "note": "Evidence within the tested inputs, not a guarantee of equivalence."}

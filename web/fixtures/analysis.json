@@ -1,0 +1,1217 @@
+{
+ "module": "CBACT04C",
+ "paragraphs": [
+  {
+   "name": "0000-TCATBALF-OPEN",
+   "start": 234,
+   "end": 250,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "0100-XREFFILE-OPEN",
+   "start": 252,
+   "end": 268,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "0200-DISCGRP-OPEN",
+   "start": 270,
+   "end": 286,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "0300-ACCTFILE-OPEN",
+   "start": 289,
+   "end": 305,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "0400-TRANFILE-OPEN",
+   "start": 307,
+   "end": 323,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "1000-TCATBALF-GET-NEXT",
+   "start": 325,
+   "end": 348,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "1050-UPDATE-ACCOUNT",
+   "start": 350,
+   "end": 370,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "1100-GET-ACCT-DATA",
+   "start": 372,
+   "end": 391,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "1110-GET-XREF-DATA",
+   "start": 393,
+   "end": 413,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "1200-GET-INTEREST-RATE",
+   "start": 415,
+   "end": 440,
+   "purpose": "Reads the interest rate for the account's group",
+   "verified": true
+  },
+  {
+   "name": "1200-A-GET-DEFAULT-INT-RATE",
+   "start": 443,
+   "end": 460,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "1300-COMPUTE-INTEREST",
+   "start": 462,
+   "end": 470,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "1300-B-WRITE-TX",
+   "start": 473,
+   "end": 515,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "1400-COMPUTE-FEES",
+   "start": 518,
+   "end": 520,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "9000-TCATBALF-CLOSE",
+   "start": 522,
+   "end": 538,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "9100-XREFFILE-CLOSE",
+   "start": 541,
+   "end": 557,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "9200-DISCGRP-CLOSE",
+   "start": 559,
+   "end": 575,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "9300-ACCTFILE-CLOSE",
+   "start": 577,
+   "end": 593,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "9400-TRANFILE-CLOSE",
+   "start": 595,
+   "end": 611,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "Z-GET-DB2-FORMAT-TIMESTAMP",
+   "start": 613,
+   "end": 626,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "9999-ABEND-PROGRAM",
+   "start": 628,
+   "end": 632,
+   "purpose": "",
+   "verified": true
+  },
+  {
+   "name": "9910-DISPLAY-IO-STATUS",
+   "start": 635,
+   "end": 648,
+   "purpose": "",
+   "verified": true
+  }
+ ],
+ "branches": [
+  {
+   "id": "B01",
+   "kind": "IF",
+   "line": 189,
+   "condition": "END-OF-FILE = 'N'",
+   "arms": [
+    {
+     "id": "B01.then",
+     "start": 190,
+     "end": 216,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B01.else",
+     "start": 220,
+     "end": 220,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B02",
+   "kind": "IF",
+   "line": 191,
+   "condition": "END-OF-FILE = 'N'",
+   "arms": [
+    {
+     "id": "B02.then",
+     "start": 192,
+     "end": 216,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B02.else",
+     "start": null,
+     "end": null,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B03",
+   "kind": "IF",
+   "line": 194,
+   "condition": "TRANCAT-ACCT-ID NOT= WS-LAST-ACCT-NUM",
+   "arms": [
+    {
+     "id": "B03.then",
+     "start": 195,
+     "end": 205,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B03.else",
+     "start": null,
+     "end": null,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B04",
+   "kind": "IF",
+   "line": 195,
+   "condition": "WS-FIRST-TIME NOT = 'Y'",
+   "arms": [
+    {
+     "id": "B04.then",
+     "start": 196,
+     "end": 196,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B04.else",
+     "start": 198,
+     "end": 198,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B05",
+   "kind": "IF",
+   "line": 214,
+   "condition": "DIS-INT-RATE NOT = 0",
+   "arms": [
+    {
+     "id": "B05.then",
+     "start": 215,
+     "end": 216,
+     "rule": "Only balances in a category with a non-zero rate earn interest; the interest is posted as a transaction",
+     "verified": false
+    },
+    {
+     "id": "B05.else",
+     "start": null,
+     "end": null,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B06",
+   "kind": "IF",
+   "line": 237,
+   "condition": "TCATBALF-STATUS = '00'",
+   "arms": [
+    {
+     "id": "B06.then",
+     "start": 238,
+     "end": 238,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B06.else",
+     "start": 240,
+     "end": 240,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B07",
+   "kind": "IF",
+   "line": 242,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B07.then",
+     "start": 243,
+     "end": 243,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B07.else",
+     "start": 245,
+     "end": 248,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B08",
+   "kind": "IF",
+   "line": 255,
+   "condition": "XREFFILE-STATUS = '00'",
+   "arms": [
+    {
+     "id": "B08.then",
+     "start": 256,
+     "end": 256,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B08.else",
+     "start": 258,
+     "end": 258,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B09",
+   "kind": "IF",
+   "line": 260,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B09.then",
+     "start": 261,
+     "end": 261,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B09.else",
+     "start": 263,
+     "end": 266,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B10",
+   "kind": "IF",
+   "line": 273,
+   "condition": "DISCGRP-STATUS = '00'",
+   "arms": [
+    {
+     "id": "B10.then",
+     "start": 274,
+     "end": 274,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B10.else",
+     "start": 276,
+     "end": 276,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B11",
+   "kind": "IF",
+   "line": 278,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B11.then",
+     "start": 279,
+     "end": 279,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B11.else",
+     "start": 281,
+     "end": 284,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B12",
+   "kind": "IF",
+   "line": 292,
+   "condition": "ACCTFILE-STATUS = '00'",
+   "arms": [
+    {
+     "id": "B12.then",
+     "start": 293,
+     "end": 293,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B12.else",
+     "start": 295,
+     "end": 295,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B13",
+   "kind": "IF",
+   "line": 297,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B13.then",
+     "start": 298,
+     "end": 298,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B13.else",
+     "start": 300,
+     "end": 303,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B14",
+   "kind": "IF",
+   "line": 310,
+   "condition": "TRANFILE-STATUS = '00'",
+   "arms": [
+    {
+     "id": "B14.then",
+     "start": 311,
+     "end": 311,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B14.else",
+     "start": 313,
+     "end": 313,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B15",
+   "kind": "IF",
+   "line": 315,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B15.then",
+     "start": 316,
+     "end": 316,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B15.else",
+     "start": 318,
+     "end": 321,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B16",
+   "kind": "IF",
+   "line": 327,
+   "condition": "TCATBALF-STATUS  = '00'",
+   "arms": [
+    {
+     "id": "B16.then",
+     "start": 328,
+     "end": 328,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B16.else",
+     "start": 330,
+     "end": 333,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B17",
+   "kind": "IF",
+   "line": 330,
+   "condition": "TCATBALF-STATUS  = '10'",
+   "arms": [
+    {
+     "id": "B17.then",
+     "start": 331,
+     "end": 331,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B17.else",
+     "start": 333,
+     "end": 333,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B18",
+   "kind": "IF",
+   "line": 336,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B18.then",
+     "start": 337,
+     "end": 337,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B18.else",
+     "start": 339,
+     "end": 345,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B19",
+   "kind": "IF",
+   "line": 339,
+   "condition": "APPL-EOF",
+   "arms": [
+    {
+     "id": "B19.then",
+     "start": 340,
+     "end": 340,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B19.else",
+     "start": 342,
+     "end": 345,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B20",
+   "kind": "IF",
+   "line": 357,
+   "condition": "ACCTFILE-STATUS  = '00'",
+   "arms": [
+    {
+     "id": "B20.then",
+     "start": 358,
+     "end": 358,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B20.else",
+     "start": 360,
+     "end": 360,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B21",
+   "kind": "IF",
+   "line": 362,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B21.then",
+     "start": 363,
+     "end": 363,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B21.else",
+     "start": 365,
+     "end": 368,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B22",
+   "kind": "READ",
+   "line": 373,
+   "condition": "READ ACCOUNT-FILE INTO ACCOUNT-RECORD INVALID KEY",
+   "arms": [
+    {
+     "id": "B22.notfound",
+     "start": 375,
+     "end": 375,
+     "rule": "If the account in the balance file is missing from the account master, report it (the run then abends)",
+     "verified": true
+    },
+    {
+     "id": "B22.found",
+     "start": null,
+     "end": null,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B23",
+   "kind": "IF",
+   "line": 378,
+   "condition": "ACCTFILE-STATUS  = '00'",
+   "arms": [
+    {
+     "id": "B23.then",
+     "start": 379,
+     "end": 379,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B23.else",
+     "start": 381,
+     "end": 381,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B24",
+   "kind": "IF",
+   "line": 383,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B24.then",
+     "start": 384,
+     "end": 384,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B24.else",
+     "start": 386,
+     "end": 389,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B25",
+   "kind": "READ",
+   "line": 394,
+   "condition": "READ XREF-FILE INTO CARD-XREF-RECORD INVALID KEY",
+   "arms": [
+    {
+     "id": "B25.notfound",
+     "start": 397,
+     "end": 397,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B25.found",
+     "start": null,
+     "end": null,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B26",
+   "kind": "IF",
+   "line": 400,
+   "condition": "XREFFILE-STATUS   = '00'",
+   "arms": [
+    {
+     "id": "B26.then",
+     "start": 401,
+     "end": 401,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B26.else",
+     "start": 403,
+     "end": 403,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B27",
+   "kind": "IF",
+   "line": 405,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B27.then",
+     "start": 406,
+     "end": 406,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B27.else",
+     "start": 408,
+     "end": 411,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B28",
+   "kind": "READ",
+   "line": 416,
+   "condition": "READ DISCGRP-FILE INTO DIS-GROUP-RECORD INVALID KEY",
+   "arms": [
+    {
+     "id": "B28.notfound",
+     "start": 418,
+     "end": 419,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B28.found",
+     "start": null,
+     "end": null,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B29",
+   "kind": "IF",
+   "line": 422,
+   "condition": "DISCGRP-STATUS  = '00'  OR '23'",
+   "arms": [
+    {
+     "id": "B29.then",
+     "start": 423,
+     "end": 423,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B29.else",
+     "start": 425,
+     "end": 425,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B30",
+   "kind": "IF",
+   "line": 428,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B30.then",
+     "start": 429,
+     "end": 429,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B30.else",
+     "start": 431,
+     "end": 434,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B31",
+   "kind": "IF",
+   "line": 436,
+   "condition": "DISCGRP-STATUS  = '23'",
+   "arms": [
+    {
+     "id": "B31.then",
+     "start": 437,
+     "end": 438,
+     "rule": "If the account's group has no rate for this transaction type and category, use the DEFAULT group's rate",
+     "verified": true
+    },
+    {
+     "id": "B31.else",
+     "start": null,
+     "end": null,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B32",
+   "kind": "IF",
+   "line": 446,
+   "condition": "DISCGRP-STATUS  = '00'",
+   "arms": [
+    {
+     "id": "B32.then",
+     "start": 447,
+     "end": 447,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B32.else",
+     "start": 449,
+     "end": 449,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B33",
+   "kind": "IF",
+   "line": 452,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B33.then",
+     "start": 453,
+     "end": 453,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B33.else",
+     "start": 455,
+     "end": 458,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B34",
+   "kind": "IF",
+   "line": 501,
+   "condition": "TRANFILE-STATUS   = '00'",
+   "arms": [
+    {
+     "id": "B34.then",
+     "start": 502,
+     "end": 502,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B34.else",
+     "start": 504,
+     "end": 504,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B35",
+   "kind": "IF",
+   "line": 507,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B35.then",
+     "start": 508,
+     "end": 508,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B35.else",
+     "start": 510,
+     "end": 513,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B36",
+   "kind": "IF",
+   "line": 525,
+   "condition": "TCATBALF-STATUS = '00'",
+   "arms": [
+    {
+     "id": "B36.then",
+     "start": 526,
+     "end": 526,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B36.else",
+     "start": 528,
+     "end": 528,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B37",
+   "kind": "IF",
+   "line": 530,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B37.then",
+     "start": 531,
+     "end": 531,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B37.else",
+     "start": 533,
+     "end": 536,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B38",
+   "kind": "IF",
+   "line": 544,
+   "condition": "XREFFILE-STATUS = '00'",
+   "arms": [
+    {
+     "id": "B38.then",
+     "start": 545,
+     "end": 545,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B38.else",
+     "start": 547,
+     "end": 547,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B39",
+   "kind": "IF",
+   "line": 549,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B39.then",
+     "start": 550,
+     "end": 550,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B39.else",
+     "start": 552,
+     "end": 555,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B40",
+   "kind": "IF",
+   "line": 562,
+   "condition": "DISCGRP-STATUS = '00'",
+   "arms": [
+    {
+     "id": "B40.then",
+     "start": 563,
+     "end": 563,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B40.else",
+     "start": 565,
+     "end": 565,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B41",
+   "kind": "IF",
+   "line": 567,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B41.then",
+     "start": 568,
+     "end": 568,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B41.else",
+     "start": 570,
+     "end": 573,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B42",
+   "kind": "IF",
+   "line": 580,
+   "condition": "ACCTFILE-STATUS  = '00'",
+   "arms": [
+    {
+     "id": "B42.then",
+     "start": 581,
+     "end": 581,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B42.else",
+     "start": 583,
+     "end": 583,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B43",
+   "kind": "IF",
+   "line": 585,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B43.then",
+     "start": 586,
+     "end": 586,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B43.else",
+     "start": 588,
+     "end": 591,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B44",
+   "kind": "IF",
+   "line": 598,
+   "condition": "TRANFILE-STATUS  = '00'",
+   "arms": [
+    {
+     "id": "B44.then",
+     "start": 599,
+     "end": 599,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B44.else",
+     "start": 601,
+     "end": 601,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B45",
+   "kind": "IF",
+   "line": 603,
+   "condition": "APPL-AOK",
+   "arms": [
+    {
+     "id": "B45.then",
+     "start": 604,
+     "end": 604,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B45.else",
+     "start": 606,
+     "end": 609,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  },
+  {
+   "id": "B46",
+   "kind": "IF",
+   "line": 636,
+   "condition": "IO-STATUS NOT NUMERIC OR  IO-STAT1 = '9'",
+   "arms": [
+    {
+     "id": "B46.then",
+     "start": 638,
+     "end": 642,
+     "rule": "",
+     "verified": true
+    },
+    {
+     "id": "B46.else",
+     "start": 644,
+     "end": 646,
+     "rule": "",
+     "verified": true
+    }
+   ]
+  }
+ ],
+ "files": [
+  {
+   "key": "TCATBALF",
+   "copybook": "CVTRA01Y",
+   "org": "INDEXED",
+   "mode": "INPUT",
+   "record_length": 50,
+   "purpose": ""
+  },
+  {
+   "key": "XREFFILE",
+   "copybook": "CVACT03Y",
+   "org": "INDEXED",
+   "mode": "INPUT",
+   "record_length": 50,
+   "purpose": ""
+  },
+  {
+   "key": "ACCTFILE",
+   "copybook": "CVACT01Y",
+   "org": "INDEXED",
+   "mode": "I-O",
+   "record_length": 300,
+   "purpose": ""
+  },
+  {
+   "key": "DISCGRP",
+   "copybook": "CVTRA02Y",
+   "org": "INDEXED",
+   "mode": "INPUT",
+   "record_length": 50,
+   "purpose": ""
+  },
+  {
+   "key": "TRANSACT",
+   "copybook": "CVTRA05Y",
+   "org": "SEQUENTIAL",
+   "mode": "OUTPUT",
+   "record_length": 350,
+   "purpose": ""
+  }
+ ],
+ "model": "fixture",
+ "gemini_error": null
+}

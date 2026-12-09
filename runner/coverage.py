@@ -1,0 +1,79 @@
+"""Turn a run's .gcda into COBOL line hits and branch-arm coverage. No AI here."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+from runner.branches import all_arms
+from runner.paths import BUILD
+
+
+def lines_from_gcda(gcda: Path) -> dict[int, int]:
+    """{CBACT04C.cbl line: hit count} for every executable line."""
+    work = gcda.parent
+    shutil.copy(BUILD / "CBACT04C.so-CBACT04C.gcno", work / "CBACT04C.gcno")
+    gcda.rename(work / "CBACT04C.gcda")
+    p = subprocess.run(["gcov", "--json-format", "--stdout", "CBACT04C.gcda"],
+                       cwd=work, capture_output=True, text=True)
+    counts: dict[int, int] = {}
+    for doc in p.stdout.splitlines():
+        if not doc.startswith("{"):
+            continue
+        for f in json.loads(doc).get("files", []):
+            if not f["file"].upper().endswith("CBACT04C.CBL"):
+                continue
+            for ln in f["lines"]:
+                n = ln["line_number"]
+                counts[n] = max(counts.get(n, 0), ln["count"])
+    if not counts:
+        raise RuntimeError(f"gcov gave no line data: {p.stderr.strip()}")
+    return counts
+
+
+_executable: set[int] | None = None
+
+
+def executable_lines() -> set[int]:
+    if _executable is None:
+        raise RuntimeError("no run yet: executable lines come from the first gcov result")
+    return _executable
+
+
+def remember_executable(counts: dict[int, int]) -> None:
+    global _executable
+    _executable = set(counts)
+
+
+def arms_hit(hit: set[int], executable: set[int], arms=None) -> list[str]:
+    """An arm is hit when any of its executable lines ran. An arm with no executable
+    lines (IF without ELSE, CONTINUE) is hit when its branch line ran and no sibling arm did."""
+    arms = arms or all_arms()
+    by_branch: dict[str, list[dict]] = {}
+    for a in arms:
+        by_branch.setdefault(a["branch"], []).append(a)
+    out = []
+    for bid, group in by_branch.items():
+        lines_of = {a["id"]: [n for n in range(a["start"], a["end"] + 1) if n in executable]
+                    if a["start"] else [] for a in group}
+        direct = {aid for aid, ls in lines_of.items() if any(n in hit for n in ls)}
+        out += sorted(direct)
+        branch_ran = group[0]["line"] in hit
+        # ponytail: per-test deduction; an IF in a loop that takes both arms in one test
+        # still counts its empty arm only via another test.
+        if branch_ran and not direct:
+            out += [aid for aid, ls in lines_of.items() if not ls]
+    return out
+
+
+def summary(hit: set[int], arms_covered: set[str], executable: set[int], arms=None) -> dict:
+    arms = arms or all_arms()
+    ids = [a["id"] for a in arms]
+    return {
+        "lines_total": len(executable),
+        "lines_hit": len(hit & executable),
+        "line_pct": round(100 * len(hit & executable) / max(len(executable), 1), 1),
+        "arms_total": len(ids),
+        "arms_hit": len(set(ids) & arms_covered),
+        "arm_pct": round(100 * len(set(ids) & arms_covered) / max(len(ids), 1), 1),
+        "uncovered_arms": [a for a in ids if a not in arms_covered],
+    }

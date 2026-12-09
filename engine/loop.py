@@ -1,0 +1,171 @@
+"""Generate -> run on GnuCOBOL -> measure -> send uncovered arms back. Up to MAX_ROUNDS."""
+import time
+from datetime import datetime, timezone
+
+from engine import config, db
+from engine.analyze import load as load_analysis
+from engine.gemini_client import GeminiUnavailable, ReplayMiss
+from engine.generate import encode_inputs, generate
+from runner import coverage
+from runner.branches import all_arms
+from runner.codec import decode, fmt
+from runner.copybook import layout
+from runner.run import run_test
+
+MASKED = ("TRAN-ORIG-TS", "TRAN-PROC-TS")
+
+
+def decode_outputs(result: dict) -> dict:
+    out = {}
+    for key in ("TRANSACT", "ACCTFILE"):
+        L = layout(key)
+        recs = []
+        for raw in result[key]:
+            try:
+                vals = decode(L, raw)
+                row = {f.name: (int(vals[f.name]) if f.kind != "X" and not f.decimals else fmt(f, vals[f.name]))
+                       for f in L if not f.name.startswith("FILLER")}
+            except ValueError as e:
+                row = {"_undecodable": str(e)}
+            for m in MASKED:
+                if m in row:
+                    row[m] = "<masked>"
+            recs.append(row)
+        out[key] = recs
+    return out
+
+
+def record_run(test_id: str | None, source: str, result: dict, error: str | None = None) -> dict:
+    run_id = db.next_id("runs", "run_id", "R", 4)
+    outputs = decode_outputs(result) if result else {}
+    if result:
+        outputs["_raw"] = {"TRANSACT": result["TRANSACT"], "ACCTFILE": result["ACCTFILE"]}
+    db.execute("INSERT INTO runs (run_id, test_id, source, rc, duration_ms, outputs, lines_hit, arms_hit,"
+               " stdout, error) VALUES (?,?,?,?,?,?,?,?,?,?)",
+               (run_id, test_id, source, result.get("rc") if result else None,
+                result.get("duration_ms") if result else None, db.dumps(outputs),
+                db.dumps(result.get("lines_hit", []) if result else []),
+                db.dumps(result.get("arms_hit", []) if result else []),
+                (result or {}).get("stdout", ""), error))
+    return {"run_id": run_id, "outputs": outputs}
+
+
+def execute_test(test_id: str, inputs: dict, target_arm: str) -> dict:
+    """Encode, run on GnuCOBOL, store the run, set Verified/Unverified. Returns run_test result."""
+    files = encode_inputs(inputs)
+    result = run_test(files)
+    record_run(test_id, "legacyguard", result)
+    status = "verified" if target_arm in result["arms_hit"] else "unverified"
+    db.execute("UPDATE tests SET status=? WHERE id=?", (status, test_id))
+    return result
+
+
+def priority(arm: dict) -> int:
+    # ponytail: main loop and business paragraphs (lines < 233 or 325-520) first; file open/close
+    # error arms last, since input data cannot make an OPEN or CLOSE fail.
+    return 0 if arm["line"] < 233 or 325 <= arm["line"] <= 520 else 1
+
+
+def new_job(module: str = "CBACT04C") -> dict:
+    job_id = db.next_id("jobs", "job_id", "J", 4)
+    db.execute("INSERT INTO jobs (job_id, module, status) VALUES (?,?,?)", (job_id, module, "queued"))
+    return {"job_id": job_id, "module": module, "status": "queued", "round": 0,
+            "max_rounds": config.MAX_ROUNDS, "line_pct": 0.0, "arm_pct": 0.0, "stop_reason": None,
+            "log": [], "rounds": [], "model": config.GENERATION_MODEL}
+
+
+def run(job: dict | None = None, quiet: bool = False) -> dict:
+    job = job or new_job()
+    t_start = time.perf_counter()
+    first_call = db.query("SELECT COALESCE(MAX(id),0) AS n FROM gemini_calls")[0]["n"]
+
+    def log(msg: str):
+        line = f"{datetime.now().strftime('%H:%M:%S')} {msg}"
+        job["log"].append(line)
+        if not quiet:
+            print(line, flush=True)
+
+    job["status"] = "running"
+    analysis = load_analysis()
+    arms = sorted(all_arms(), key=priority)
+    covered: set[str] = set()
+    hit: set[int] = set()
+    executable: set[int] = set()
+    history: list[dict] = []
+    db.execute("DELETE FROM tests WHERE module=? AND decision='pending'", (job["module"],))
+    stop = "round_limit"
+    try:
+        for rnd in range(1, config.MAX_ROUNDS + 1):
+            job["round"] = rnd
+            targets = [a["id"] for a in arms if a["id"] not in covered][: config.MAX_ARMS_PER_CALL]
+            if not targets:
+                stop = "all_arms_covered"
+                break
+            log(f"Round {rnd}: asking Gemini ({config.GENERATION_MODEL}) for tests on {len(targets)} arms: {', '.join(targets)}")
+            try:
+                tests, errors, prov = generate(analysis, targets, history, on_event=log)
+            except (GeminiUnavailable, ReplayMiss) as e:
+                log(str(e))
+                stop = "quota" if isinstance(e, GeminiUnavailable) else "replay_miss"
+                job["error"] = str(e)
+                break
+            for err in errors:
+                log(f"Invalid record from Gemini for {err['target_arm']}: {err['problem']} (sent back next round)")
+            history += errors
+            before_lines, before_arms = len(hit), len(covered)
+            verified = 0
+            for t in tests:
+                test_id = db.next_id("tests", "id", "T", 3)
+                provenance = {**prov, "round": rnd, "job_id": job["job_id"],
+                              "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+                db.execute("INSERT INTO tests (id, module, job_id, round, target_arm, rationale, inputs, status,"
+                           " provenance) VALUES (?,?,?,?,?,?,?,?,?)",
+                           (test_id, job["module"], job["job_id"], rnd, t["target_arm"], t["rationale"],
+                            db.dumps(t["inputs"]), "unverified", db.dumps(provenance)))
+                result = execute_test(test_id, t["inputs"], t["target_arm"])
+                hit |= set(result["lines_hit"])
+                executable |= set(result["executable"])
+                covered |= set(result["arms_hit"])
+                ok = t["target_arm"] in result["arms_hit"]
+                verified += ok
+                if not ok:
+                    history.append({"target_arm": t["target_arm"],
+                                    "problem": f"ran (rc {result['rc']}) but did not reach the arm; it hit "
+                                               f"{len(result['arms_hit'])} arms. Rationale was: {t['rationale']}"})
+                log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']}, {result['duration_ms']} ms)")
+            s = coverage.summary(hit, covered, executable or coverage.executable_lines())
+            job["line_pct"], job["arm_pct"] = s["line_pct"], s["arm_pct"]
+            job["lines_hit"], job["executable"], job["arms_covered"] = sorted(hit), sorted(executable), sorted(covered)
+            job["rounds"].append({"round": rnd, "targets": targets, "tests": len(tests), "verified": verified,
+                                  "encode_errors": len(errors), "line_pct": s["line_pct"], "arm_pct": s["arm_pct"]})
+            db.execute("INSERT INTO rounds (job_id, round, targets, tests, verified, encode_errors, line_pct, arm_pct)"
+                       " VALUES (?,?,?,?,?,?,?,?)", (job["job_id"], rnd, db.dumps(targets), len(tests), verified,
+                                                     len(errors), s["line_pct"], s["arm_pct"]))
+            log(f"Round {rnd} done: {len(tests)} tests, {verified} verified, lines {s['line_pct']}%, arms {s['arm_pct']}%")
+            if len(hit) == before_lines and len(covered) == before_arms and not errors:
+                stop = "plateau"
+                break
+        job["status"] = "done"
+    except Exception as e:  # keep the failure visible in the UI and the report
+        job["status"], stop, job["error"] = "failed", "error", f"{type(e).__name__}: {e}"
+        log(f"Loop failed: {job['error']}")
+    job["stop_reason"] = stop
+    calls = db.query("SELECT COUNT(*) AS n, COALESCE(SUM(tokens_in),0) AS ti, COALESCE(SUM(tokens_out),0) AS tout"
+                     " FROM gemini_calls WHERE id > ? AND cache_hit=0 AND error IS NULL", (first_call,))[0]
+    job.update(gemini_calls=calls["n"], tokens_in=calls["ti"], tokens_out=calls["tout"],
+               seconds=round(time.perf_counter() - t_start, 1), lines_hit=sorted(hit), executable=sorted(executable),
+               arms_covered=sorted(covered))
+    db.execute("UPDATE jobs SET status=?, stop_reason=?, line_pct=?, arm_pct=?, rounds=?, gemini_calls=?,"
+               " tokens_in=?, tokens_out=?, seconds=?, error=? WHERE job_id=?",
+               (job["status"], stop, job["line_pct"], job["arm_pct"], job["round"], calls["n"], calls["ti"],
+                calls["tout"], job["seconds"], job.get("error"), job["job_id"]))
+    log(f"Stopped: {stop}")
+    if not quiet:
+        print(f"\n{'round':>5} {'tests':>5} {'verif':>5} {'lines%':>7} {'arms%':>6}")
+        for r in job["rounds"]:
+            print(f"{r['round']:>5} {r['tests']:>5} {r['verified']:>5} {r['line_pct']:>7} {r['arm_pct']:>6}")
+    return job
+
+
+if __name__ == "__main__":
+    run()

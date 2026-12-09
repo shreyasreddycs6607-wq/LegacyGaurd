@@ -1,0 +1,25 @@
+import pytest
+
+from runner.parity import check
+from runner.run import run_test
+from tests.helpers import starter_tcat
+
+
+@pytest.fixture(scope="module")
+def cases():
+    files = {"TCATBALF": starter_tcat()}
+    g = run_test(files)
+    return [{"test_id": "T001", "files": files, "golden": g}]
+
+
+def test_correct_translation_matches(cases):
+    r = check("correct", cases)
+    assert r["tests_passed"] == 1, r["diffs"]
+
+
+def test_bug_translation_caught(cases):
+    r = check("bug", cases)
+    assert r["tests_passed"] == 0
+    d = next(d for d in r["diffs"] if d["field"] == "TRAN-AMT")
+    assert (d["expected"], d["actual"]) == ("12.50", "12.51")
+    assert "guarantee" in r["note"] and "evidence within the tested inputs" in r["note"].lower()

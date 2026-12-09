@@ -1,0 +1,101 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { api } from '../api'
+import { useStore } from '../store'
+import { Button, Chip, Empty, ErrorPanel, Meter, Panel } from '../ui'
+import Split from './Split'
+
+const STOP: Record<string, string> = {
+  plateau: 'Coverage plateau: a round added no new coverage',
+  round_limit: 'Round limit reached (4 rounds)',
+  all_arms_covered: 'Every branch arm is covered',
+  quota: 'Gemini quota reached or Gemini unavailable',
+  replay_miss: 'Replay mode had no saved reply for the next round',
+  error: 'The loop failed (see the log)',
+}
+
+function lineTone(l: string) {
+  if (/: hit \(/.test(l) || /Round \d+ done/.test(l)) return 'text-pass'
+  if (/: missed \(/.test(l) || /failed|unavailable/i.test(l)) return 'text-fail'
+  if (/Invalid record|retry \d|429|saved replies/.test(l)) return 'text-warn'
+  return 'text-ink'
+}
+
+export default function Generate() {
+  const s = useStore()
+  const nav = useNavigate()
+  const [err, setErr] = useState<unknown>(null)
+  const [starting, setStarting] = useState(false)
+  const job = s.job
+  const running = job?.status === 'running' || job?.status === 'queued'
+  const feed = useRef<HTMLDivElement>(null)
+  useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight }) }, [job?.log.length])
+
+  const start = async () => {
+    setErr(null); setStarting(true)
+    try { s.startJob((await api.generate()).job_id) } catch (e) { setErr(e) } finally { setStarting(false) }
+  }
+  const lastRetry = running ? [...(job?.log ?? [])].reverse().find((l) => /retry \d+\/\d+/.test(l)) : undefined
+  const model = job?.model ?? s.health?.models?.generation ?? 'Gemini'
+
+  return (
+    <Split hit={job?.lines_hit} executable={job?.executable}>
+      <div className="flex items-center gap-3">
+        <Button onClick={start} disabled={running || starting}>{running ? 'Running…' : `Generate tests with ${model}`}</Button>
+        <span className="text-sm text-muted">Gemini proposes inputs; GnuCOBOL runs every test and decides the outputs.</span>
+      </div>
+      <ErrorPanel error={err} onRetry={start} />
+      <ErrorPanel error={s.jobError} />
+
+      {!job && !running ? (
+        <Panel><Empty>Press Start to generate tests. Coverage is measured on GnuCOBOL after every test.</Empty></Panel>
+      ) : (
+        <>
+          <Panel title="Coverage" actions={
+            <div className="flex items-center gap-2 text-sm">
+              <span className="text-muted">Round</span>
+              {Array.from({ length: job?.max_rounds ?? 4 }, (_, i) => (
+                <span key={i} className={`w-6 h-6 flex items-center justify-center border font-mono text-xs ${i + 1 < (job?.round ?? 0) || (i + 1 === job?.round && job?.status === 'done') ? 'bg-accent text-white border-accent' : i + 1 === job?.round ? 'border-accent text-accent font-semibold' : 'border-line text-muted'}`}>{i + 1}</span>
+              ))}
+              {job && <Chip tone={job.status === 'done' ? 'pass' : job.status === 'failed' ? 'fail' : 'accent'}>{job.status}</Chip>}
+            </div>}>
+            <div className="p-3 grid grid-cols-2 gap-6">
+              <Meter label="Line coverage" pct={job?.line_pct ?? 0} />
+              <Meter label="Branch arm coverage" pct={job?.arm_pct ?? 0} />
+            </div>
+            {lastRetry && <div className="mx-3 mb-3 border border-warn bg-amber-50 px-3 py-2 text-sm"><b className="text-warn">Gemini returned HTTP 429.</b> <span className="font-mono">{lastRetry.slice(9)}</span></div>}
+            {job?.log.some((l) => l.includes('using saved replies')) && <div className="mx-3 mb-3 border border-warn bg-amber-50 px-3 py-2 text-sm font-semibold text-warn">Gemini quota reached - using saved replies</div>}
+            {job?.stop_reason && (
+              <div className={`mx-3 mb-3 border px-3 py-2 text-sm ${job.stop_reason === 'quota' || job.stop_reason === 'error' || job.stop_reason === 'replay_miss' ? 'border-fail bg-red-50' : 'border-line bg-page'}`}>
+                <b>Stopped:</b> {STOP[job.stop_reason] ?? job.stop_reason}
+                {job.error && <div className="font-mono text-[13px] mt-1">{job.error}</div>}
+                {job.stop_reason === 'quota' && <div className="mt-1">Tests from earlier rounds are kept. Turn on replay mode in About to continue from saved replies.</div>}
+              </div>
+            )}
+          </Panel>
+
+          {job?.rounds && job.rounds.length > 0 && (
+            <Panel title="Rounds">
+              <table className="data"><thead><tr><th>Round</th><th>Target arms</th><th>Tests</th><th>Hit target</th><th>Invalid records</th><th>Lines</th><th>Arms</th></tr></thead>
+                <tbody>{job.rounds.map((r) => (
+                  <tr key={r.round}><td className="font-mono">{r.round}</td><td className="font-mono">{r.targets.join(' ')}</td><td className="font-mono">{r.tests}</td>
+                    <td className="font-mono">{r.verified}/{r.tests}</td><td className={`font-mono ${r.encode_errors ? 'text-warn' : ''}`}>{r.encode_errors}</td>
+                    <td className="font-mono">{r.line_pct}%</td><td className="font-mono">{r.arm_pct}%</td></tr>
+                ))}</tbody></table>
+            </Panel>
+          )}
+
+          <Panel title="Log">
+            <div ref={feed} className="font-mono text-[13px] h-80 overflow-auto bg-page">
+              {(job?.log ?? []).map((l, i) => (
+                <div key={i} className="flex hover:bg-white"><span className="w-10 shrink-0 text-right pr-3 text-muted select-none">{i + 1}</span><span className={`whitespace-pre-wrap ${lineTone(l)}`}>{l}</span></div>
+              ))}
+              {running && <div className="pl-10 text-muted">waiting for the next result…</div>}
+            </div>
+          </Panel>
+          {job?.status === 'done' && <Button onClick={() => nav('/review')}>Next: Review</Button>}
+        </>
+      )}
+    </Split>
+  )
+}
