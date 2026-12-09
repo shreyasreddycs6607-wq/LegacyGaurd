@@ -45,6 +45,11 @@ export type TestCase = {
 }
 export type Diff = { test_id: string; file: string; record: number | null; field: string; expected: string; actual: string }
 export type ParityReport = { translation: 'correct' | 'bug'; tests_run: number; tests_passed: number; diffs: Diff[]; note: string }
+export type FixSuggestion = {
+  needed: boolean; message?: string; file?: string; cause?: string; cobol_lines?: number[]
+  original?: string; replacement?: string; verified?: boolean; problem?: string
+  before?: { passed: number; run: number }; after?: { passed: number; run: number } | null
+}
 export type ReportRow = {
   source: 'sample_data' | 'baseline' | 'legacyguard'; line_pct: number | null; arm_pct: number | null
   wrong_expected: number | null; gemini_calls: number; tokens_in: number; tokens_out: number
@@ -97,6 +102,7 @@ export const api = {
   edit: (id: string, inputs: TestCase['inputs']) => call<TestCase>('PATCH', `/api/tests/${id}`, { inputs }),
   addTest: (inputs: TestCase['inputs'], target_arm: string, rationale: string) => call<TestCase>('POST', `/api/modules/${MODULE}/tests`, { inputs, target_arm, rationale }),
   parity: (translation: 'correct' | 'bug') => call<ParityReport>('POST', `/api/modules/${MODULE}/parity`, { translation }),
+  suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${MODULE}/parity/suggest-fix`, { translation }),
   report: () => call<Report>('GET', `/api/modules/${MODULE}/report`),
   reportHtmlUrl: () => `${API_BASE}/api/modules/${MODULE}/report?format=html`,
 }
@@ -145,6 +151,11 @@ async function fixture<T>(method: string, path: string, body?: any): Promise<T> 
     else t.decision = body.decision === 'accept' ? 'accepted' : 'rejected'
     return out(t)
   }
+  if (p.endsWith('/suggest-fix')) return out({
+    needed: true, file: 'translations/cbact04c_bug.py', cause: 'The Python rounds the interest to 2 places. The COBOL COMPUTE has no ROUNDED, so it truncates.',
+    cobol_lines: [467], original: 'Decimal(str(round(float(balance * rate) / 1200, 2)))',
+    replacement: '((balance * rate) / 1200).quantize(Decimal("0.01"), rounding=ROUND_DOWN)',
+    verified: true, before: { passed: 0, run: 1 }, after: { passed: 1, run: 1 } })
   if (p.endsWith('/parity')) {
     if (!fx.tests.some((t) => t.decision === 'accepted')) throw new ApiError('invalid_input', 'No accepted tests yet. Accept tests on the Review screen first.')
     return out(body.translation === 'bug' ? parityBugFx : parityOkFx)

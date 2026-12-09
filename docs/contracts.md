@@ -28,6 +28,7 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 | POST | /api/modules/{id}/tests | TestCase. Body: `{"inputs": {...}, "target_arm": "B07.then", "rationale": "..."}`; a test the engineer writes, run on GnuCOBOL. `target_arm` and `rationale` are optional; `provenance.source` is `engineer` (added 9 Dec) |
 | PATCH | /api/tests/{test_id} | TestCase. Body: `{"decision": "accept"}`, `{"decision": "reject"}`, or `{"inputs": {...}}` (an edit re-runs the test) |
 | POST | /api/modules/{id}/parity | ParityReport. Body: `{"translation": "correct"}` or `{"translation": "bug"}` |
+| POST | /api/modules/{id}/parity/suggest-fix | FixSuggestion. Body as parity. Gemini proposes one patch to the Python translation; the server re-runs the accepted tests on the patched code and sets `verified` (added 9 Dec) |
 | GET | /api/modules/{id}/report | Report (from eval/results.json plus the run log). `?format=html` for an HTML export |
 | GET | /api/modules/{id}/source | `{module, source}`: the COBOL text for the code viewer (added 8 Dec) |
 | POST | /api/settings | Health. Body: `{"replay_mode": true}`; the About panel's replay toggle (added 8 Dec) |
