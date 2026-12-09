@@ -37,6 +37,13 @@ def test_too_big_names_field():
         encode(layout("TCATBALF"), {"TRAN-CAT-BAL": "1.234"})
 
 
-def test_unsupported():
-    with pytest.raises(Unsupported):
-        parse("       01 R.\n           05 A PIC S9(5) COMP-3.\n")
+def test_unsupported_sign_separate():
+    # SIGN SEPARATE is not in any CardDemo program and is not implemented.
+    with pytest.raises(Unsupported, match="SIGN SEPARATE"):
+        parse("       01 R.\n           05 A PIC S9(5) SIGN IS SEPARATE.\n")
+
+
+def test_unsupported_pointer():
+    # POINTER is not supported.
+    with pytest.raises(Unsupported, match="POINTER"):
+        parse("       01 R.\n           05 A POINTER.\n")
