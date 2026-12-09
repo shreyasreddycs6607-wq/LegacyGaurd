@@ -1,0 +1,8 @@
+web/node_modules
+web/dist
+.env
+build
+cache
+data/*.db
+__pycache__
+.git

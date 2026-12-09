@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Space Grotesk", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --color-page: #f8fafc;
+  --color-line: #e2e8f0;
+  --color-rule: #cbd5e1;
+  --color-ink: #0f172a;
+  --color-muted: #475569;
+  --color-accent: #2563eb;
+  --color-tint: #eff4ff;
+  --color-pass: #16a34a;
+  --color-fail: #dc2626;
+  --color-warn: #d97706;
+}
+
+html { font-size: 15px; }
+body { background: var(--color-page); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+table.data { font-size: 13px; border-collapse: collapse; width: 100%; }
+table.data th { text-align: left; font-weight: 600; color: var(--color-muted); background: #fff; border-bottom: 1px solid var(--color-rule); padding: 8px 12px; white-space: nowrap; }
+table.data td { border-bottom: 1px solid var(--color-line); padding: 7px 12px; vertical-align: top; }
+table.data tbody tr:last-child td { border-bottom: 0; }
+table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }
+
+@keyframes pulse-bg { 0%, 100% { opacity: 1 } 50% { opacity: .45 } }
+.skeleton { background: #e2e8f0; border-radius: 2px; height: 12px; animation: pulse-bg 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } * { transition: none !important; } }
+
+/* Monaco (vs-dark) decorations */
+.lg-hit { background: rgba(22, 163, 74, 0.28); }
+.lg-miss { background: rgba(220, 38, 38, 0.26); }
+.lg-focus { background: rgba(37, 99, 235, 0.45); }
+.lg-hit-glyph { background: #16a34a; width: 4px !important; margin-left: 3px; }
+.lg-miss-glyph { background: #dc2626; width: 4px !important; margin-left: 3px; }

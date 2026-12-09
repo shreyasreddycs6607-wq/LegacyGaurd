@@ -1,0 +1,25 @@
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SAMPLES = ROOT / "samples"
+CPY = SAMPLES / "cpy"
+DATA = SAMPLES / "data"
+SOURCE = SAMPLES / "CBACT04C.cbl"
+BUILD = ROOT / "build"
+HARNESS = Path(__file__).resolve().parent / "harness"
+
+# File key -> (copybook, record length, sample data file)
+FILES = {
+    "TCATBALF": ("CVTRA01Y", 50, "tcatbal.txt"),
+    "XREFFILE": ("CVACT03Y", 50, "cardxref.txt"),
+    "DISCGRP": ("CVTRA02Y", 50, "discgrp.txt"),
+    "ACCTFILE": ("CVACT01Y", 300, "acctdata.txt"),
+    "TRANSACT": ("CVTRA05Y", 350, None),
+}
+INPUT_KEYS = ["TCATBALF", "XREFFILE", "DISCGRP", "ACCTFILE"]
+
+
+def sample_records(key: str) -> list[str]:
+    reclen, name = FILES[key][1], FILES[key][2]
+    lines = (DATA / name).read_text().splitlines()
+    return [l.ljust(reclen)[:reclen] for l in lines if l.strip()]

@@ -1,0 +1,12 @@
+{"available": true, "generated_at": "fixture", "runs_per_source": 1,
+ "rows": [
+  {"source": "sample_data", "runs": 1, "failed_runs": 0, "line_pct": 64.0, "arm_pct": 45.0, "wrong_expected": null, "gemini_calls": 0, "tokens_in": 0, "tokens_out": 0, "seconds": 0.3, "cost_usd": 0},
+  {"source": "baseline", "runs": 1, "failed_runs": 0, "line_pct": 70.0, "arm_pct": 50.0, "wrong_expected": 30.0, "gemini_calls": 1, "tokens_in": 15000, "tokens_out": 3000, "seconds": 12.0, "cost_usd": 0.0027},
+  {"source": "legacyguard", "runs": 1, "failed_runs": 0, "line_pct": 78.6, "arm_pct": 58.3, "wrong_expected": null, "gemini_calls": 3, "tokens_in": 52000, "tokens_out": 6000, "seconds": 25.0, "cost_usd": 0.0076}],
+ "runs": [
+  {"source": "sample_data", "run": 1, "ok": true, "error": null, "line_pct": 64.0, "arm_pct": 45.0},
+  {"source": "baseline", "run": 1, "ok": true, "error": null, "line_pct": 70.0, "arm_pct": 50.0},
+  {"source": "legacyguard", "run": 1, "ok": false, "error": "GeminiUnavailable: Gemini is unavailable after 4 retries (HTTP 429)", "line_pct": null, "arm_pct": null},
+  {"source": "legacyguard", "run": 2, "ok": true, "error": null, "line_pct": 78.6, "arm_pct": 58.3, "rounds": 2, "stop_reason": "plateau", "parity": {"tests": 3, "correct_passed": 3, "bug_caught": true}}],
+ "assumptions": ["Batch programs only (no CICS or DB2)", "ASCII sample data, not EBCDIC binary", "TRAN-ORIG-TS and TRAN-PROC-TS are masked before comparing", "GnuCOBOL is not the mainframe runtime"],
+ "run_log": [], "jobs": [], "review": {}, "gemini_calls": []}

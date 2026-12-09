@@ -1,0 +1,2 @@
+{"gemini_key_loaded": true, "cobc_version": "cobc (GnuCOBOL) 3.2.0", "replay_mode": true, "gemini_calls_today": 4,
+ "simulate_429": false, "models": {"analysis": "gemini-flash-latest", "generation": "gemini-flash-lite-latest"}}

@@ -1,0 +1,140 @@
+"""The only place that talks to Gemini. Cache, replay, bounded retries, call log."""
+import hashlib
+import json
+import os
+import random
+import time
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from engine import db
+
+ROOT = Path(__file__).resolve().parent.parent
+CACHE = ROOT / "cache"
+load_dotenv(ROOT / ".env")
+
+MAX_RETRIES = 4
+sleep = time.sleep  # patched in tests
+
+
+class GeminiUnavailable(Exception):
+    pass
+
+
+class ReplayMiss(Exception):
+    pass
+
+
+class RetryableError(Exception):
+    def __init__(self, code: int, msg: str = ""):
+        super().__init__(msg or f"HTTP {code}")
+        self.code = code
+
+
+def key_loaded() -> bool:
+    return bool(os.getenv("GEMINI_API_KEY"))
+
+
+def replay_mode() -> bool:
+    return os.getenv("LG_REPLAY", "0") == "1"
+
+
+def set_replay(on: bool) -> None:
+    os.environ["LG_REPLAY"] = "1" if on else "0"
+
+
+def _real_client():
+    from google import genai
+    from google.genai import errors
+
+    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+
+    def call(model: str, prompt: str, schema: dict) -> tuple[dict, int, int]:
+        try:
+            resp = client.models.generate_content(
+                model=model, contents=prompt,
+                config={"response_mime_type": "application/json", "response_json_schema": schema,
+                        "temperature": 0.4})
+        except errors.APIError as e:
+            if e.code == 429 or (e.code or 0) >= 500:
+                raise RetryableError(e.code, e.message or str(e)) from None
+            raise GeminiUnavailable(f"Gemini rejected the request ({e.code}): {e.message}") from None
+        u = resp.usage_metadata
+        return (json.loads(resp.text), getattr(u, "prompt_token_count", 0) or 0,
+                getattr(u, "candidates_token_count", 0) or 0)
+
+    return call
+
+
+_client = None  # set to a fake in tests
+
+
+def _get_client():
+    global _client
+    if _client is None:
+        if not key_loaded():
+            raise GeminiUnavailable("No Gemini API key: add GEMINI_API_KEY to the server's .env file.")
+        _client = _real_client()
+    return _client
+
+
+def _log(task, model, tin, tout, latency, hit, retries, error, sha):
+    db.execute("INSERT INTO gemini_calls (task, model, tokens_in, tokens_out, latency_ms, cache_hit,"
+               " retries, error, prompt_sha256) VALUES (?,?,?,?,?,?,?,?,?)",
+               (task, model, tin, tout, latency, int(hit), retries, error, sha))
+
+
+def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None) -> dict:
+    """Return Gemini's JSON reply. on_event(str) receives retry / fallback messages."""
+    emit = on_event or (lambda m: None)
+    sha = hashlib.sha256((model + prompt).encode()).hexdigest()
+    path = CACHE / f"{sha}.json"
+    simulate = os.getenv("LG_SIMULATE_429", "0") == "1"
+
+    def from_cache(reason: str):
+        data = json.loads(path.read_text())
+        _log(task, model, data.get("tokens_in", 0), data.get("tokens_out", 0), 0, True, 0, reason, sha)
+        return data["reply"]
+
+    if path.exists() and not simulate:
+        return from_cache(None)
+    if replay_mode() and not simulate:
+        _log(task, model, 0, 0, 0, False, 0, "replay_miss", sha)
+        raise ReplayMiss("Replay mode is on and there is no saved Gemini reply for this request.")
+
+    retries, t0, last = 0, time.perf_counter(), ""
+    while True:
+        try:
+            if simulate:
+                raise RetryableError(429, "simulated quota exhausted (LG_SIMULATE_429=1)")
+            reply, tin, tout = _get_client()(model, prompt, schema)
+            break
+        except RetryableError as e:
+            last = f"HTTP {e.code}: {e}"
+            if retries >= MAX_RETRIES:
+                _log(task, model, 0, 0, int((time.perf_counter() - t0) * 1000), False, retries, last, sha)
+                if path.exists():
+                    emit("Gemini quota reached - using saved replies")
+                    return from_cache("fallback_after_retries")
+                raise GeminiUnavailable(
+                    f"Gemini is unavailable after {MAX_RETRIES} retries ({last}). "
+                    "The free-tier quota may be used up; try again later or turn on replay mode.")
+            delay = min(2 ** retries + random.uniform(0, 0.5), 20)
+            retries += 1
+            emit(f"Gemini returned {e.code}; retry {retries}/{MAX_RETRIES} in {delay:.1f}s")
+            sleep(delay)
+        except GeminiUnavailable as e:
+            _log(task, model, 0, 0, int((time.perf_counter() - t0) * 1000), False, retries, str(e), sha)
+            raise
+    latency = int((time.perf_counter() - t0) * 1000)
+    CACHE.mkdir(exist_ok=True)
+    path.write_text(json.dumps({"task": task, "model": model, "reply": reply,
+                                "tokens_in": tin, "tokens_out": tout}))
+    _log(task, model, tin, tout, latency, False, retries, None, sha)
+    return reply
+
+
+def calls_today() -> int:
+    return db.query("SELECT COUNT(*) AS n FROM gemini_calls WHERE cache_hit=0 AND error IS NULL"
+                    " AND date(ts)=date('now')")[0]["n"]

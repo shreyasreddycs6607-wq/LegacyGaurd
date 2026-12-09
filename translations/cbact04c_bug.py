@@ -1,0 +1,100 @@
+"""Copy of cbact04c.py with ONE planted bug: the interest line uses round() instead of truncation."""
+from decimal import ROUND_DOWN, Decimal
+
+from runner.codec import decode, encode
+from runner.copybook import layout
+
+PARM_DATE = "2022071800"
+
+
+class Abend(Exception):
+    pass
+
+
+def _wrap(value: Decimal, digits: int) -> Decimal:
+    """COBOL store without ON SIZE ERROR drops high-order digits."""
+    limit = Decimal(10) ** digits
+    sign = -1 if value < 0 else 1
+    return sign * (abs(value) % limit)
+
+
+def monthly_interest(balance: Decimal, rate: Decimal) -> Decimal:
+    # COMPUTE without ROUNDED truncates toward zero.
+    return Decimal(str(round(float(balance * rate) / 1200, 2)))  # planted bug: rounds instead of truncating
+
+
+def run(files: dict[str, list[str]]) -> dict:
+    Lt, Lx, Ld, La, Lo = (layout(k) for k in ("TCATBALF", "XREFFILE", "DISCGRP", "ACCTFILE", "TRANSACT"))
+
+    def load(key, L, keyfn):
+        out = {}
+        for rec in files[key]:
+            k = keyfn(rec)
+            if k not in out:  # an indexed file rejects duplicate keys; the first record wins
+                out[k] = rec
+        return out
+
+    tcat = load("TCATBALF", Lt, lambda r: r[:17])
+    accounts = load("ACCTFILE", La, lambda r: r[:11])
+    xref_by_card = load("XREFFILE", Lx, lambda r: r[:16])
+    xref_by_acct = {}
+    for rec in xref_by_card.values():  # alternate key without duplicates: first wins
+        xref_by_acct.setdefault(rec[25:36], rec)
+    disc = load("DISCGRP", Ld, lambda r: r[:16])
+
+    out_tx, rc = [], 0
+    acct = None
+    acct_key = None
+    xref = None
+    total = Decimal(0)
+    rate = Decimal(0)
+    suffix = 0
+    first = True
+    last_acct = None
+
+    def update_account():
+        if acct is None or acct_key not in accounts:
+            raise Abend("ERROR RE-WRITING ACCOUNT FILE")
+        acct["ACCT-CURR-BAL"] = _wrap(acct["ACCT-CURR-BAL"] + total, 10)
+        acct["ACCT-CURR-CYC-CREDIT"] = Decimal(0)
+        acct["ACCT-CURR-CYC-DEBIT"] = Decimal(0)
+        accounts[acct_key] = encode(La, acct)
+
+    try:
+        for key in sorted(tcat):
+            t = decode(Lt, tcat[key])
+            acct_id = f"{t['TRANCAT-ACCT-ID']:011d}"
+            if acct_id != last_acct:
+                if not first:
+                    update_account()
+                first = False
+                total = Decimal(0)
+                last_acct = acct_id
+                if acct_id not in accounts:
+                    raise Abend(f"ACCOUNT NOT FOUND: {acct_id}")
+                acct_key, acct = acct_id, decode(La, accounts[acct_id])
+                if acct_id not in xref_by_acct:
+                    raise Abend(f"ACCOUNT NOT FOUND: {acct_id}")
+                xref = decode(Lx, xref_by_acct[acct_id])
+            group = acct["ACCT-GROUP-ID"].ljust(10)[:10]
+            dkey = group + t["TRANCAT-TYPE-CD"].ljust(2) + f"{t['TRANCAT-CD']:04d}"
+            if dkey in disc:
+                rate = decode(Ld, disc[dkey])["DIS-INT-RATE"]
+            else:
+                dkey = "DEFAULT   " + dkey[10:]
+                if dkey not in disc:
+                    raise Abend("ERROR READING DEFAULT DISCLOSURE GROUP")
+                rate = decode(Ld, disc[dkey])["DIS-INT-RATE"]
+            if rate != 0:
+                interest = _wrap(monthly_interest(t["TRAN-CAT-BAL"], rate), 9)
+                total = _wrap(total + interest, 9)
+                suffix += 1
+                out_tx.append(encode(Lo, {
+                    "TRAN-ID": f"{PARM_DATE}{suffix:06d}", "TRAN-TYPE-CD": "01", "TRAN-CAT-CD": 5,
+                    "TRAN-SOURCE": "System", "TRAN-DESC": f"Int. for a/c {acct['ACCT-ID']:011d}",
+                    "TRAN-AMT": interest, "TRAN-MERCHANT-ID": 0, "TRAN-CARD-NUM": xref["XREF-CARD-NUM"],
+                    "TRAN-ORIG-TS": "", "TRAN-PROC-TS": ""}))
+        update_account()
+    except Abend:
+        rc = 16
+    return {"rc": rc, "TRANSACT": out_tx, "ACCTFILE": [accounts[k] for k in sorted(accounts)]}

@@ -1,0 +1,132 @@
+# LegacyGuard contracts
+
+Fixed on 8 Dec 2026. The API, the engine and the web app all use these names and shapes.
+Change them only on purpose, and update this file in the same commit.
+
+## File keys
+Input files: `TCATBALF`, `XREFFILE`, `DISCGRP`, `ACCTFILE`. Output files: `TRANSACT`, plus the
+rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-BAL`).
+
+| File key | Copybook | Record length |
+| --- | --- | --- |
+| TCATBALF | CVTRA01Y | 50 |
+| XREFFILE | CVACT03Y | 50 |
+| DISCGRP | CVTRA02Y | 50 |
+| ACCTFILE | CVACT01Y | 300 |
+| TRANSACT | CVTRA05Y | 350 |
+
+## Endpoints
+
+| Method | Path | Returns |
+| --- | --- | --- |
+| GET | /api/health | `{gemini_key_loaded: bool, cobc_version, replay_mode: bool, gemini_calls_today}` |
+| POST | /api/modules | `{module_id}`. Body: `{"sample": "CBACT04C"}`, or a multipart upload of a .cbl file |
+| POST | /api/modules/{id}/analyze | Analysis |
+| POST | /api/modules/{id}/generate | `{job_id}`. Starts the repair loop in the background |
+| GET | /api/jobs/{job_id} | `{status, round, max_rounds, line_pct, arm_pct, stop_reason, log: [str]}` |
+| GET | /api/modules/{id}/tests | `[TestCase with its RunResult]` |
+| POST | /api/modules/{id}/tests | TestCase. Body: `{"inputs": {...}, "target_arm": "B07.then", "rationale": "..."}`; a test the engineer writes, run on GnuCOBOL. `target_arm` and `rationale` are optional; `provenance.source` is `engineer` (added 9 Dec) |
+| PATCH | /api/tests/{test_id} | TestCase. Body: `{"decision": "accept"}`, `{"decision": "reject"}`, or `{"inputs": {...}}` (an edit re-runs the test) |
+| POST | /api/modules/{id}/parity | ParityReport. Body: `{"translation": "correct"}` or `{"translation": "bug"}` |
+| GET | /api/modules/{id}/report | Report (from eval/results.json plus the run log). `?format=html` for an HTML export |
+| GET | /api/modules/{id}/source | `{module, source}`: the COBOL text for the code viewer (added 8 Dec) |
+| POST | /api/settings | Health. Body: `{"replay_mode": true}`; the About panel's replay toggle (added 8 Dec) |
+
+## Error format
+Every error response: `{"error": "<code>", "message": "<plain English>"}`.
+Codes: `invalid_input`, `compile_error`, `gemini_unavailable`, `replay_miss`, `not_found`.
+
+## Shapes
+
+### Analysis
+```json
+{
+  "module": "CBACT04C",
+  "paragraphs": [
+    {"name": "1200-GET-INTEREST-RATE", "start": 415, "end": 440,
+     "purpose": "Reads the interest rate for the account's group", "verified": true}
+  ],
+  "branches": [
+    {"id": "B07", "kind": "IF", "line": 436, "condition": "DISCGRP-STATUS = '23'",
+     "arms": [
+       {"id": "B07.then", "start": 437, "end": 438,
+        "rule": "If the account's group has no rate, use the DEFAULT group's rate", "verified": true},
+       {"id": "B07.else", "start": null, "end": null, "rule": "", "verified": true}
+     ]}
+  ],
+  "files": [
+    {"key": "DISCGRP", "copybook": "CVTRA02Y", "org": "INDEXED", "mode": "INPUT",
+     "purpose": "Interest rate per account group, transaction type and category"}
+  ]
+}
+```
+An arm with `start: null` has no statements of its own (an IF without ELSE). Count it as
+covered when its IF line ran and the THEN arm did not, for that test.
+
+### TestCase
+```json
+{
+  "id": "T012",
+  "module": "CBACT04C",
+  "round": 2,
+  "target_arm": "B07.then",
+  "rationale": "Group ID not in DISCGRP, so the DEFAULT rate is used",
+  "inputs": {
+    "TCATBALF": [{"TRANCAT-ACCT-ID": 1, "TRANCAT-TYPE-CD": "01", "TRANCAT-CD": 1, "TRAN-CAT-BAL": 1000.40}],
+    "ACCTFILE": [{"ACCT-ID": 1, "ACCT-ACTIVE-STATUS": "Y", "ACCT-GROUP-ID": "NOSUCHGRP"}],
+    "XREFFILE": [{"XREF-CARD-NUM": "0000000000000001", "XREF-CUST-ID": 1, "XREF-ACCT-ID": 1}]
+  },
+  "status": "verified",
+  "decision": "pending",
+  "provenance": {"model": "<model id>", "prompt_sha256": "<hash>", "created_at": "<iso time>"}
+}
+```
+`status` is `verified` when the run hit `target_arm`, otherwise `unverified`.
+`decision` is `pending`, `accepted` or `rejected`. A file missing from `inputs` uses the sample file.
+
+### RunResult
+```json
+{
+  "test_id": "T012",
+  "run_id": "R0057",
+  "rc": 0,
+  "duration_ms": 180,
+  "outputs": {
+    "TRANSACT": [{"TRAN-ID": "2022071800000001", "TRAN-AMT": 12.50,
+                  "TRAN-ORIG-TS": "<masked>", "TRAN-PROC-TS": "<masked>"}],
+    "ACCTFILE": [{"ACCT-ID": 1, "ACCT-CURR-BAL": 12.50}]
+  },
+  "lines_hit": [415, 416, 418, 419, 436, 437, 438],
+  "arms_hit": ["B07.then"],
+  "stdout": "...",
+  "error": null
+}
+```
+
+### ParityReport
+```json
+{
+  "translation": "bug",
+  "tests_run": 14, "tests_passed": 13,
+  "diffs": [
+    {"test_id": "T012", "file": "TRANSACT", "record": 0, "field": "TRAN-AMT",
+     "expected": "12.50", "actual": "12.51"}
+  ],
+  "note": "Evidence within the tested inputs, not a guarantee of equivalence."
+}
+```
+
+### Report
+```json
+{
+  "rows": [
+    {"source": "sample_data", "line_pct": "<measured>", "arm_pct": "<measured>", "wrong_expected": null,
+     "gemini_calls": 0, "tokens_in": 0, "tokens_out": 0, "seconds": "<measured>", "cost_usd": 0},
+    {"source": "baseline", "...": "..."},
+    {"source": "legacyguard", "...": "..."}
+  ],
+  "runs": [{"run_id": "R0057", "source": "legacyguard", "ok": true, "error": null}],
+  "assumptions": ["Batch programs only", "ASCII sample data", "Timestamps masked",
+                  "GnuCOBOL is not the mainframe runtime"]
+}
+```

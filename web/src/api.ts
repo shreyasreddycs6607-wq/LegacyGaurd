@@ -1,0 +1,154 @@
+// One typed client for the LegacyGuard API (shapes: docs/contracts.md).
+// VITE_USE_FIXTURES=1 serves web/fixtures/*.json instead of the live API.
+import analysisFx from '../fixtures/analysis.json'
+import healthFx from '../fixtures/health.json'
+import jobFx from '../fixtures/job.json'
+import parityBugFx from '../fixtures/parity_bug.json'
+import parityOkFx from '../fixtures/parity_correct.json'
+import reportFx from '../fixtures/report.json'
+import testsFx from '../fixtures/tests.json'
+import sourceFx from '../../samples/CBACT04C.cbl?raw'
+
+export const API_BASE: string = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
+export const USE_FIXTURES = import.meta.env.VITE_USE_FIXTURES === '1'
+export const MODULE = 'CBACT04C'
+
+// ---------- shapes ----------
+export type ErrorCode = 'invalid_input' | 'compile_error' | 'gemini_unavailable' | 'replay_miss' | 'not_found' | 'network'
+export type Health = {
+  gemini_key_loaded: boolean; cobc_version: string; replay_mode: boolean; gemini_calls_today: number
+  simulate_429?: boolean; models?: { analysis: string; generation: string }
+}
+export type Arm = { id: string; start: number | null; end: number | null; rule: string; verified: boolean }
+export type Branch = { id: string; kind: string; line: number; condition: string; arms: Arm[] }
+export type Paragraph = { name: string; start: number; end: number; purpose: string; verified: boolean }
+export type FileInfo = { key: string; copybook: string | null; org: string; mode: string; purpose: string; record_length?: number | null }
+export type Analysis = { module: string; paragraphs: Paragraph[]; branches: Branch[]; files: FileInfo[]; model?: string; gemini_error?: string | null }
+export type Round = { round: number; targets: string[]; tests: number; verified: number; encode_errors: number; line_pct: number; arm_pct: number }
+export type Job = {
+  job_id?: string; status: 'queued' | 'running' | 'done' | 'failed'; round: number; max_rounds: number
+  line_pct: number; arm_pct: number; stop_reason: string | null; log: string[]
+  rounds?: Round[]; model?: string; error?: string | null
+  lines_hit?: number[]; executable?: number[]; arms_covered?: string[]; gemini_calls?: number
+}
+export type Record_ = Record<string, string | number>
+export type RunResult = {
+  test_id: string; run_id: string; rc: number; duration_ms: number
+  outputs: { TRANSACT: Record_[]; ACCTFILE: Record_[] }
+  lines_hit: number[]; arms_hit: string[]; stdout: string; error: string | null
+}
+export type TestCase = {
+  id: string; module: string; round: number; target_arm: string; rationale: string
+  inputs: Record<string, Record_[]>; status: 'verified' | 'unverified'; decision: 'pending' | 'accepted' | 'rejected'
+  provenance: { model?: string | null; source?: string; prompt_sha256?: string; created_at?: string; round?: number; job_id?: string; run_id?: string | null }
+  edits?: number; review_seconds?: number | null; sensitive?: boolean; run: RunResult | null
+}
+export type Diff = { test_id: string; file: string; record: number | null; field: string; expected: string; actual: string }
+export type ParityReport = { translation: 'correct' | 'bug'; tests_run: number; tests_passed: number; diffs: Diff[]; note: string }
+export type ReportRow = {
+  source: 'sample_data' | 'baseline' | 'legacyguard'; line_pct: number | null; arm_pct: number | null
+  wrong_expected: number | null; gemini_calls: number; tokens_in: number; tokens_out: number
+  seconds: number | null; cost_usd: number; runs?: number; failed_runs?: number
+}
+export type ReportRun = {
+  run_id?: string; source: string; run?: number; ok: boolean; error: string | null
+  line_pct?: number | null; arm_pct?: number | null; rounds?: number; stop_reason?: string
+  parity?: { tests: number; correct_passed: number; bug_caught: boolean }
+}
+export type Report = {
+  rows: ReportRow[]; runs: ReportRun[]; assumptions: string[]
+  available?: boolean; generated_at?: string; runs_per_source?: number
+}
+
+// ---------- errors ----------
+export class ApiError extends Error {
+  code: ErrorCode
+  constructor(code: ErrorCode, message: string) { super(message); this.code = code }
+}
+
+// ---------- transport ----------
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (USE_FIXTURES) return fixture<T>(method, path, body)
+  const init: RequestInit = { method }
+  if (body instanceof FormData) init.body = body
+  else if (body !== undefined) { init.body = JSON.stringify(body); init.headers = { 'Content-Type': 'application/json' } }
+  let res: Response
+  try {
+    res = await fetch(API_BASE + path, init)
+  } catch {
+    throw new ApiError('network', `Cannot reach the LegacyGuard API at ${API_BASE}. Start it with "bash run_api.sh" in WSL.`)
+  }
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new ApiError((data?.error ?? 'network') as ErrorCode, data?.message ?? `HTTP ${res.status}`)
+  return data as T
+}
+
+export const api = {
+  health: () => call<Health>('GET', '/api/health'),
+  setReplay: (on: boolean) => call<Health>('POST', '/api/settings', { replay_mode: on }),
+  loadSample: () => call<{ module_id: string }>('POST', '/api/modules', { sample: MODULE }),
+  upload: (f: File) => { const fd = new FormData(); fd.append('file', f); return call<{ module_id: string }>('POST', '/api/modules', fd) },
+  source: () => call<{ module: string; source: string }>('GET', `/api/modules/${MODULE}/source`),
+  analyze: (refresh = false) => call<Analysis>('POST', `/api/modules/${MODULE}/analyze${refresh ? '?refresh=true' : ''}`),
+  generate: () => call<{ job_id: string }>('POST', `/api/modules/${MODULE}/generate`),
+  job: (id: string) => call<Job>('GET', `/api/jobs/${id}`),
+  tests: () => call<TestCase[]>('GET', `/api/modules/${MODULE}/tests`),
+  decide: (id: string, decision: 'accept' | 'reject') => call<TestCase>('PATCH', `/api/tests/${id}`, { decision }),
+  edit: (id: string, inputs: TestCase['inputs']) => call<TestCase>('PATCH', `/api/tests/${id}`, { inputs }),
+  addTest: (inputs: TestCase['inputs'], target_arm: string, rationale: string) => call<TestCase>('POST', `/api/modules/${MODULE}/tests`, { inputs, target_arm, rationale }),
+  parity: (translation: 'correct' | 'bug') => call<ParityReport>('POST', `/api/modules/${MODULE}/parity`, { translation }),
+  report: () => call<Report>('GET', `/api/modules/${MODULE}/report`),
+  reportHtmlUrl: () => `${API_BASE}/api/modules/${MODULE}/report?format=html`,
+}
+
+// ---------- fixtures ----------
+const fx = {
+  health: structuredClone(healthFx) as Health,
+  tests: structuredClone(testsFx) as unknown as TestCase[],
+  jobPolls: 0,
+}
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+async function fixture<T>(method: string, path: string, body?: any): Promise<T> {
+  await delay(250)
+  const p = path.split('?')[0]
+  const out = (x: unknown) => structuredClone(x) as T
+  if (p === '/api/health') return out(fx.health)
+  if (p === '/api/settings') { fx.health.replay_mode = body.replay_mode; return out(fx.health) }
+  if (p === '/api/modules') return out({ module_id: MODULE })
+  if (p.endsWith('/source')) return out({ module: MODULE, source: sourceFx.replace(/\r\n/g, '\n') })
+  if (p.endsWith('/analyze')) return out(analysisFx)
+  if (p.endsWith('/generate')) { fx.jobPolls = 0; return out({ job_id: 'J0001' }) }
+  if (p.startsWith('/api/jobs/')) {
+    // Replay the fixture job over a few polls so the meter and feed animate.
+    const full = jobFx as unknown as Job
+    const step = Math.min(++fx.jobPolls, full.log.length)
+    const done = step >= full.log.length
+    const frac = step / full.log.length
+    const hit = full.lines_hit ?? []
+    return out({ ...full, status: done ? 'done' : 'running', stop_reason: done ? full.stop_reason : null,
+      log: full.log.slice(0, step), round: step < 6 ? 1 : 2, line_pct: +(full.line_pct * frac).toFixed(1),
+      arm_pct: +(full.arm_pct * frac).toFixed(1), lines_hit: hit.slice(0, Math.round(hit.length * frac)) })
+  }
+  if (p.endsWith('/tests') && method === 'POST') {
+    // Fixture mode cannot run GnuCOBOL: the new test is stored but has no run.
+    const t: TestCase = { id: `T${String(fx.tests.length + 1).padStart(3, '0')}`, module: MODULE, round: 0, target_arm: body.target_arm,
+      rationale: body.rationale || 'Written by an engineer', inputs: body.inputs, status: 'unverified', decision: 'pending',
+      provenance: { model: null, source: 'engineer', created_at: new Date().toISOString().slice(0, 19) }, edits: 0, run: null }
+    fx.tests.push(t); return out(t)
+  }
+  if (p.endsWith('/tests')) return out(fx.tests)
+  if (p.startsWith('/api/tests/')) {
+    const t = fx.tests.find((x) => x.id === p.split('/').pop())
+    if (!t) throw new ApiError('not_found', 'No such test.')
+    if (body.inputs) { t.inputs = body.inputs; t.edits = (t.edits ?? 0) + 1; t.decision = 'pending'; t.run = null; t.status = 'unverified' }
+    else t.decision = body.decision === 'accept' ? 'accepted' : 'rejected'
+    return out(t)
+  }
+  if (p.endsWith('/parity')) {
+    if (!fx.tests.some((t) => t.decision === 'accepted')) throw new ApiError('invalid_input', 'No accepted tests yet. Accept tests on the Review screen first.')
+    return out(body.translation === 'bug' ? parityBugFx : parityOkFx)
+  }
+  if (p.endsWith('/report')) return out(reportFx)
+  throw new ApiError('not_found', `No fixture for ${method} ${path}`)
+}
