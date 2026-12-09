@@ -132,14 +132,15 @@ def compare(test_id: str, golden: dict, actual: dict, module: str = "CBACT04C") 
     return diffs
 
 
-def check(translation: str, cases: list[dict], mod: str = "CBACT04C") -> dict:
+def check(translation: str, cases: list[dict], mod: str = "CBACT04C", pymod=None) -> dict:
     """Run cases through a Python translation and return parity results."""
     # Support legacy callers that pass mod=None or omit it entirely
     if mod is None:
         mod = "CBACT04C"
 
+    # pymod: an already-loaded translation module (suggest_fix passes a patched copy in memory)
     module_path = TRANSLATIONS.get(mod, {}).get(translation)
-    if module_path is None:
+    if module_path is None and pymod is None:
         return {
             "translation": translation,
             "tests_run": 0,
@@ -149,7 +150,7 @@ def check(translation: str, cases: list[dict], mod: str = "CBACT04C") -> dict:
             "error": f"No translation for {mod}/{translation}",
         }
 
-    pymod = importlib.import_module(module_path)
+    pymod = pymod or importlib.import_module(module_path)
     diffs, passed = [], 0
     for c in cases:
         # For CBACT04C (original behaviour), fill in missing input keys from sample data

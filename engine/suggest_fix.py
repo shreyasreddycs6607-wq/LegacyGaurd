@@ -25,7 +25,7 @@ SCHEMA = {"type": "object", "properties": {
 
 
 def translation_path(translation: str) -> Path:
-    return ROOT / (TRANSLATIONS[translation].replace(".", "/") + ".py")
+    return ROOT / (TRANSLATIONS["CBACT04C"][translation].replace(".", "/") + ".py")
 
 
 def build_prompt(cobol: str, py: str, diffs: list[dict]) -> str:
@@ -80,7 +80,7 @@ def suggest_fix(translation: str, cases: list[dict]) -> dict:
     try:
         mod = types.ModuleType("patched_translation")
         exec(compile(patched, str(path), "exec"), mod.__dict__)
-        res = check(translation, cases, mod)
+        res = check(translation, cases, pymod=mod)
     except Exception as e:  # patched code may be broken; report, don't crash
         out["problem"] = f"The patched translation failed to run: {type(e).__name__}: {e}"
         return out
