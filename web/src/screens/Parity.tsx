@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api } from '../api'
+import { api, type FixSuggestion } from '../api'
 import { useStore } from '../store'
 import { Button, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
 
@@ -12,11 +12,18 @@ export default function Parity() {
   const [tr, setTr] = useState<'correct' | 'bug'>(s.parity?.translation ?? 'correct')
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
+  const [fix, setFix] = useState<FixSuggestion | null>(null)
   const res = s.parity?.translation === tr ? s.parity : null
 
   const run = async (which = tr) => {
     setBusy(true); setErr(null)
+    setFix(null)
     try { s.setParity(await api.parity(which)) } catch (e) { setErr(e) } finally { setBusy(false) }
+  }
+
+  const suggest = async () => {
+    setBusy(true); setErr(null)
+    try { setFix(await api.suggestFix(tr)) } catch (e) { setErr(e) } finally { setBusy(false) }
   }
 
   return (
@@ -63,6 +70,23 @@ export default function Parity() {
                 </tr>
               ))}</tbody>
             </table>
+          )}
+          {res.diffs.length > 0 && (
+            <div className="px-5 py-4 border-t border-line">
+              <Button onClick={suggest} disabled={busy}>{busy ? 'Working…' : 'Suggest a fix'}</Button>
+              {fix?.problem && <p className="mt-3 text-sm text-fail font-medium">{fix.problem}</p>}
+              {fix?.needed && (
+                <div className="mt-4 space-y-3 text-sm">
+                  <p className="text-[15px]">{fix.cause}</p>
+                  <p className="text-muted">COBOL lines: <span className="font-mono text-ink">{fix.cobol_lines?.join(', ') || 'none cited'}</span>. Change in <span className="font-mono text-ink">{fix.file}</span>:</p>
+                  <pre className="font-mono text-[13px] bg-red-50 border-l-4 border-fail p-3 overflow-x-auto">{fix.original}</pre>
+                  <pre className="font-mono text-[13px] bg-green-50 border-l-4 border-pass p-3 overflow-x-auto">{fix.replacement}</pre>
+                  {fix.after && <p className={`font-semibold ${fix.verified ? 'text-pass' : 'text-warn'}`}>
+                    {fix.verified ? 'Verified: with this change every accepted test matches GnuCOBOL' : 'Not verified: some accepted tests still differ'} ({fix.after.passed}/{fix.after.run}, was {fix.before?.passed}/{fix.before?.run}).</p>}
+                  <p className="text-muted">Gemini proposed this. The re-run on your accepted tests is the check. Nothing was written to your file.</p>
+                </div>
+              )}
+            </div>
           )}
           <div className="px-3 py-2 border-t border-line text-sm font-medium">Evidence within the tested inputs, not a guarantee of equivalence.</div>
         </Panel>
