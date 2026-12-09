@@ -28,4 +28,4 @@ Static, by `python scripts/assess_cobol.py <clone>` plus reading each file. "Com
 3. Run it on a small COBOL source file and check the listing is stable between runs (it prints a date, so mask that).
 4. Only then copy `LISTING.cbl` into `samples/third-party/gnucobol-samples/` with the repo's `LICENSE` and an `ATTRIBUTION.md` (repo URL and commit), keep the GPL header, and say in the README that the folder is GPL-3.0.
 
-Our repo is Apache-2.0-compatible for CardDemo code; mixing GPL-3.0 files in changes what we can promise about redistribution, so that is a team decision, not something to do silently.
+Adding GPL-3.0 files changes what the repo can promise about redistribution, so that is a team decision, not something to do silently.
