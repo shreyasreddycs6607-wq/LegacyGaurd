@@ -44,7 +44,9 @@ def test_upload_other_program(client):
     ok = (b"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n       PROCEDURE DIVISION.\n"
           b"           DISPLAY 'HI'.\n           STOP RUN.\n")
     r = client.post("/api/modules", files={"file": ("hello.cbl", ok, "text/plain")})
-    assert r.json()["error"] == "invalid_input" and "only CBACT04C" in r.json()["message"]
+    assert r.json()["error"] == "invalid_input" and "harness" in r.json()["message"]
+    assert {"id": "HELLO", "name": "HELLO", "status": "unsupported"}.items() <= next(
+        m for m in client.get("/api/modules").json()["modules"] if m["id"] == "HELLO").items()
 
 
 def test_add_test_rejects_bad_input(client):
@@ -83,3 +85,24 @@ def test_full_flow(client):
     mine = client.post("/api/modules/CBACT04C/tests", json={"inputs": t0["inputs"], "target_arm": t0["target_arm"]}).json()
     assert mine["provenance"]["source"] == "engineer" and mine["run"]["rc"] == 0
     assert client.get("/api/modules/CBACT04C/report").status_code == 200
+
+
+CICS = (b"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. ONLINE1.\n       PROCEDURE DIVISION.\n"
+        b"           EXEC CICS SEND TEXT FROM(X) END-EXEC.\n           STOP RUN.\n")
+
+
+def test_modules_registry(client):
+    mods = client.get("/api/modules").json()["modules"]
+    assert [m["id"] for m in mods] == ["CBACT04C"] and mods[0]["status"] == "ready"
+    r = client.post("/api/modules", files={"file": ("online1.cbl", CICS, "text/plain")})
+    assert r.status_code == 400 and r.json()["error"] == "invalid_input" and "EXEC CICS" in r.json()["message"]
+    mods = {m["id"]: m for m in client.get("/api/modules").json()["modules"]}
+    assert mods["ONLINE1"]["status"] == "unsupported" and "CICS" in mods["ONLINE1"]["reason"]
+    # its source can still be read, but nothing that needs to run it is allowed
+    assert "EXEC CICS" in client.get("/api/modules/ONLINE1/source").json()["source"]
+    for call in (lambda: client.post("/api/modules/ONLINE1/analyze"), lambda: client.post("/api/modules/ONLINE1/generate"),
+                 lambda: client.get("/api/modules/ONLINE1/tests"),
+                 lambda: client.post("/api/modules/ONLINE1/parity", json={"translation": "correct"})):
+        r = call()
+        assert r.status_code == 400 and r.json()["error"] == "invalid_input" and "cannot run here" in r.json()["message"]
+    assert client.get("/api/modules/NOPE/source").json()["error"] == "not_found"
