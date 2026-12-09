@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink, Route, Routes } from 'react-router'
-import { MODULE, USE_FIXTURES, api } from './api'
+import { USE_FIXTURES, api } from './api'
 import { useStore } from './store'
 import { Button, Chip, ErrorPanel } from './ui'
 import Home from './screens/Home'
@@ -15,7 +15,7 @@ export default function App() {
   const s = useStore()
   const a = s.analysis, job = s.job, par = s.parity
   const steps: { to: string; label: string; done: boolean; proof: string }[] = [
-    { to: '/', label: 'Load module', done: s.moduleLoaded, proof: s.moduleLoaded ? `${MODULE} compiled` : 'Not loaded' },
+    { to: '/', label: 'Load module', done: s.moduleLoaded, proof: s.moduleLoaded ? `${s.currentId} compiled` : 'Not loaded' },
     { to: '/analysis', label: 'Analysis', done: !!a, proof: a ? `${a.paragraphs.length} paragraphs, ${a.branches.length} branches` : 'Parser and Gemini' },
     { to: '/generate', label: 'Generate tests', done: job?.status === 'done', proof: job ? `${job.arm_pct.toFixed(0)}% of arms covered` : 'Not started' },
     { to: '/review', label: 'Review', done: s.accepted > 0, proof: s.accepted ? `${s.accepted} tests accepted` : 'No tests accepted' },
@@ -66,7 +66,7 @@ function NeedsModule({ children }: { children: ReactNode }) {
 }
 
 function StatusBar() {
-  const { health, job, moduleLoaded } = useStore()
+  const { health, job, moduleLoaded, currentId } = useStore()
   const Cov = ({ k, pct }: { k: string; pct?: number }) => (
     <div className="flex items-baseline gap-2 px-5 border-l border-line whitespace-nowrap self-center">
       <span className={`font-display text-3xl font-bold tnum leading-none ${pct != null ? 'text-pass' : 'text-rule'}`}>{pct != null ? `${pct.toFixed(0)}%` : '-'}</span>
@@ -79,7 +79,7 @@ function StatusBar() {
       <div className="w-52 shrink-0 px-4 border-r-2 border-ink flex items-center">
         <span className="font-display font-bold tracking-tight text-[21px]">LegacyGuard</span>
       </div>
-      <div className="px-5 flex items-center font-mono text-sm font-semibold whitespace-nowrap">{moduleLoaded ? MODULE : 'No module'}</div>
+      <div className="px-5 flex items-center font-mono text-sm font-semibold whitespace-nowrap">{moduleLoaded ? currentId : 'No module'}</div>
       <Cov k="lines" pct={job?.line_pct} />
       <Cov k="branch arms" pct={job?.arm_pct} />
       <div className="flex-1" />
