@@ -26,12 +26,12 @@ export default function App() {
     <div className="h-screen flex flex-col">
       <StatusBar />
       <div className="flex flex-1 min-h-0">
-        <nav className="w-52 shrink-0 bg-white border-r-2 border-ink flex flex-col py-3" aria-label="Steps">
+        <nav className="w-52 shrink-0 bg-surface border-r-2 border-rule flex flex-col py-3" aria-label="Steps">
           <ol>
             {steps.map((st) => (
               <li key={st.to}>
                 <NavLink to={st.to} end className={({ isActive }) =>
-                  `flex items-center gap-3 px-4 py-3 text-[17px] font-display font-semibold ${isActive ? 'bg-ink text-white' : 'text-ink hover:bg-page'}`}>
+                  `flex items-center gap-3 px-4 py-3 text-[17px] font-display font-semibold ${isActive ? 'bg-ink text-page' : 'text-ink hover:bg-page'}`}>
                   <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${st.done ? 'bg-pass' : 'border-2 border-current opacity-40'}`} aria-label={st.done ? 'done' : 'not done'} />
                   {st.label}
                 </NavLink>
@@ -75,9 +75,9 @@ function StatusBar() {
   )
   const bad = health && !health.gemini_key_loaded
   return (
-    <header className="h-14 shrink-0 bg-white border-b-2 border-ink flex items-stretch overflow-x-auto [scrollbar-width:none]">
-      <div className="w-52 shrink-0 px-4 border-r-2 border-ink flex items-center">
-        <span className="font-display font-bold tracking-tight text-[21px]">LegacyGuard</span>
+    <header className="h-14 shrink-0 bg-surface border-b-2 border-rule flex items-stretch overflow-x-auto [scrollbar-width:none]">
+      <div className="w-52 shrink-0 px-4 border-r-2 border-rule flex items-center">
+        <span className="font-display font-bold tracking-tight text-[21px]">Legacy Guard</span>
       </div>
       <div className="px-5 flex items-center font-mono text-sm font-semibold whitespace-nowrap">{moduleLoaded ? currentId : 'No module'}</div>
       <Cov k="lines" pct={job?.line_pct} />
@@ -105,7 +105,7 @@ function About({ onClose }: { onClose: () => void }) {
   ]
   return (
     <div className="fixed inset-0 bg-ink/30 flex items-center justify-center z-50" onClick={onClose}>
-      <div className="bg-white border border-line w-[720px] max-h-[85vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-surface border border-line w-[720px] max-h-[85vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
         <header className="flex items-center px-4 py-3 border-b border-line"><h2 className="font-semibold flex-1">About LegacyGuard</h2><Button variant="secondary" onClick={onClose}>Close</Button></header>
         <div className="p-4 space-y-4">
           <div>

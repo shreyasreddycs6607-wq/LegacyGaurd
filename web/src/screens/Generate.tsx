@@ -55,7 +55,7 @@ export default function Generate() {
             <div className="flex items-center gap-2 text-sm">
               <span className="text-muted">Round</span>
               {Array.from({ length: job?.max_rounds ?? 4 }, (_, i) => (
-                <span key={i} className={`w-6 h-6 flex items-center justify-center border font-mono text-xs ${i + 1 < (job?.round ?? 0) || (i + 1 === job?.round && job?.status === 'done') ? 'bg-accent text-white border-accent' : i + 1 === job?.round ? 'border-accent text-accent font-semibold' : 'border-line text-muted'}`}>{i + 1}</span>
+                <span key={i} className={`w-6 h-6 flex items-center justify-center border font-mono text-xs ${i + 1 < (job?.round ?? 0) || (i + 1 === job?.round && job?.status === 'done') ? 'bg-accent text-page border-accent' : i + 1 === job?.round ? 'border-accent text-accent font-semibold' : 'border-line text-muted'}`}>{i + 1}</span>
               ))}
               {job && <Chip tone={job.status === 'done' ? 'pass' : job.status === 'failed' ? 'fail' : 'accent'}>{job.status}</Chip>}
             </div>}>
@@ -88,7 +88,7 @@ export default function Generate() {
           <Panel title="Log">
             <div ref={feed} className="font-mono text-[13px] h-80 overflow-auto bg-page">
               {(job?.log ?? []).map((l, i) => (
-                <div key={i} className="flex hover:bg-white"><span className="w-10 shrink-0 text-right pr-3 text-muted select-none">{i + 1}</span><span className={`whitespace-pre-wrap ${lineTone(l)}`}>{l}</span></div>
+                <div key={i} className="flex hover:bg-surface"><span className="w-10 shrink-0 text-right pr-3 text-muted select-none">{i + 1}</span><span className={`whitespace-pre-wrap ${lineTone(l)}`}>{l}</span></div>
               ))}
               {running && <div className="pl-10 text-muted">waiting for the next result…</div>}
             </div>
