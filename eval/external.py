@@ -119,6 +119,7 @@ def run_javatrans_task(task: dict) -> dict:
                         out["first_error"] = (p.stderr or "").strip().splitlines()[-1:] or [""]
                         out["first_error"] = out["first_error"][0][:200]
                     continue
+                out["compiled_any"] = 1
             r = run_cmd([str(exe)], wd)
             f = wd / res_path
             if r.returncode != 0 or not f.exists():
