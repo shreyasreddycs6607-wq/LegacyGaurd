@@ -32,8 +32,25 @@ class RetryableError(Exception):
         self.code = code
 
 
+def use_vertex() -> bool:
+    """True when Gemini runs through Vertex AI in the client's own Google Cloud project."""
+    return os.getenv("GEMINI_USE_VERTEX", "0") == "1"
+
+
 def key_loaded() -> bool:
+    if use_vertex():
+        return bool(os.getenv("GOOGLE_CLOUD_PROJECT"))  # Vertex uses project auth, not an API key
     return bool(os.getenv("GEMINI_API_KEY"))
+
+
+def make_client(genai_module=None):
+    """Build the google-genai client: AI Studio key by default, Vertex AI when GEMINI_USE_VERTEX=1."""
+    if genai_module is None:
+        from google import genai as genai_module
+    if use_vertex():
+        return genai_module.Client(vertexai=True, project=os.environ["GOOGLE_CLOUD_PROJECT"],
+                                   location=os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1"))
+    return genai_module.Client(api_key=os.environ["GEMINI_API_KEY"])
 
 
 def replay_mode() -> bool:
@@ -48,7 +65,7 @@ def _real_client():
     from google import genai
     from google.genai import errors
 
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    client = make_client(genai)
 
     def call(model: str, prompt: str, schema: dict) -> tuple[dict, int, int]:
         try:
@@ -74,7 +91,7 @@ def _get_client():
     global _client
     if _client is None:
         if not key_loaded():
-            raise GeminiUnavailable("No Gemini API key: add GEMINI_API_KEY to the server's .env file.")
+            raise GeminiUnavailable("No Gemini credentials: set GEMINI_API_KEY, or GEMINI_USE_VERTEX=1 with GOOGLE_CLOUD_PROJECT.")
         _client = _real_client()
     return _client
 
