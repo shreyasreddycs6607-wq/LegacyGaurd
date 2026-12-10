@@ -41,16 +41,16 @@ export default function Home() {
 
       <h2 className="text-2xl font-bold mt-12 mb-3">Pick a program</h2>
       <ErrorPanel error={s.modulesError} onRetry={s.refreshModules} />
-      <ul className="border-2 border-ink bg-white rounded-[6px] overflow-hidden">
+      <ul className="border-2 border-rule bg-surface rounded-[6px] overflow-hidden">
         {s.modules.map((m) => {
           const sel = m.id === s.currentId
           return (
             <li key={m.id}>
               <button onClick={() => s.selectModule(m.id)} aria-pressed={sel}
-                className={`w-full text-left flex items-center gap-4 px-5 py-3.5 border-b border-line last:border-b-0 ${sel ? 'bg-ink text-white' : 'hover:bg-page'}`}>
+                className={`w-full text-left flex items-center gap-4 px-5 py-3.5 border-b border-line last:border-b-0 ${sel ? 'bg-ink text-page' : 'hover:bg-page'}`}>
                 <span className="font-mono font-semibold text-lg w-40 shrink-0">{m.name}</span>
                 <Chip tone={TONE[m.status]}>{m.status}</Chip>
-                <span className={`text-sm truncate ${sel ? 'text-white/80' : 'text-muted'}`}>{m.status === 'ready' ? 'Can be tested here' : m.reason.split('\n')[0]}</span>
+                <span className={`text-sm truncate ${sel ? 'text-page/80' : 'text-muted'}`}>{m.status === 'ready' ? 'Can be tested here' : m.reason.split('\n')[0]}</span>
               </button>
             </li>
           )
@@ -59,7 +59,7 @@ export default function Home() {
       </ul>
 
       {current && current.status !== 'ready' && (
-        <div className={`mt-4 border-l-4 px-4 py-3 text-sm bg-white ${current.status === 'failed' ? 'border-fail' : 'border-warn'}`} role="status">
+        <div className={`mt-4 border-l-4 px-4 py-3 text-sm bg-surface ${current.status === 'failed' ? 'border-fail' : 'border-warn'}`} role="status">
           <div className="font-semibold">{current.name} cannot run here</div>
           <pre className="whitespace-pre-wrap font-mono text-[13px] mt-1">{current.reason}</pre>
         </div>
@@ -67,7 +67,7 @@ export default function Home() {
 
       <div className="mt-6 flex items-center gap-5 flex-wrap">
         <button onClick={() => current && load(current)} disabled={busy || current?.status !== 'ready'}
-          className="h-14 px-8 rounded-[4px] bg-ink text-white text-lg font-display font-bold hover:bg-accent disabled:opacity-40 disabled:cursor-not-allowed">
+          className="h-14 px-8 rounded-[4px] bg-ink text-page text-lg font-display font-bold hover:bg-accent disabled:opacity-40 disabled:cursor-not-allowed">
           {busy ? 'Loading and compiling…' : s.moduleLoaded ? `Reload ${s.currentId}` : `Load ${s.currentId}`}
         </button>
         {s.moduleLoaded && <span className="text-pass font-semibold text-lg">{s.currentId} is loaded and compiled</span>}
@@ -76,7 +76,7 @@ export default function Home() {
       <label className="mt-8 flex items-center gap-3 text-sm text-muted">
         <span>Or upload a .cbl file</span>
         <input type="file" accept=".cbl,.cob,.txt" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
-          className="text-sm file:mr-3 file:h-8 file:px-3 file:rounded-[4px] file:border file:border-rule file:bg-white file:text-ink file:font-medium hover:file:bg-page" />
+          className="text-sm file:mr-3 file:h-8 file:px-3 file:rounded-[4px] file:border file:border-rule file:bg-surface file:text-ink file:font-medium hover:file:bg-page" />
       </label>
       <p className="mt-10 text-sm text-muted max-w-xl">
         CBACT04C is from <a className="text-accent underline" href="https://github.com/aws-samples/aws-mainframe-modernization-carddemo" target="_blank" rel="noreferrer">AWS CardDemo</a>, Apache-2.0. Only open-source code is sent to Gemini.

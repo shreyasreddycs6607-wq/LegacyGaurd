@@ -4,26 +4,27 @@
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
   --font-display: "Space Grotesk", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --color-page: #f8fafc;
-  --color-line: #e2e8f0;
-  --color-rule: #cbd5e1;
-  --color-ink: #0f172a;
-  --color-muted: #475569;
-  --color-accent: #2563eb;
-  --color-tint: #eff4ff;
-  --color-pass: #16a34a;
-  --color-fail: #dc2626;
-  --color-warn: #d97706;
+  --color-page: #0a1116;
+  --color-surface: #131b22;
+  --color-line: #1f2b35;
+  --color-rule: #3a4a57;
+  --color-ink: #d5dde6;
+  --color-muted: #8594a3;
+  --color-accent: #3fb8a3;
+  --color-tint: #12262a;
+  --color-pass: #4ade80;
+  --color-fail: #f87171;
+  --color-warn: #fbbf24;
 }
 
 html { font-size: 15px; }
 body { background: var(--color-page); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; }
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; color: #8ea3b8; }
 .tnum { font-variant-numeric: tabular-nums; }
 
 table.data { font-size: 13px; border-collapse: collapse; width: 100%; }
-table.data th { text-align: left; font-weight: 600; color: var(--color-muted); background: #fff; border-bottom: 1px solid var(--color-rule); padding: 8px 12px; white-space: nowrap; }
+table.data th { text-align: left; font-weight: 600; color: var(--color-muted); background: var(--color-surface); border-bottom: 1px solid var(--color-rule); padding: 8px 12px; white-space: nowrap; }
 table.data td { border-bottom: 1px solid var(--color-line); padding: 7px 12px; vertical-align: top; }
 table.data tbody tr:last-child td { border-bottom: 0; }
 table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }

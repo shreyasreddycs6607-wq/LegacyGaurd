@@ -152,7 +152,7 @@ function InputsEditor({ title, initial, arms, withMeta, onSave, onCancel }: {
       {withMeta && (
         <div className="grid grid-cols-[180px_1fr] gap-3">
           <label className="text-sm"><span className="block text-muted mb-1">Target arm (optional)</span>
-            <select value={arm} onChange={(e) => setArm(e.target.value)} className="w-full h-8 border border-rule rounded-[4px] bg-white px-2 font-mono text-[13px]">
+            <select value={arm} onChange={(e) => setArm(e.target.value)} className="w-full h-8 border border-rule rounded-[4px] bg-surface px-2 font-mono text-[13px]">
               <option value="">none</option>{arms?.map((a) => <option key={a}>{a}</option>)}
             </select></label>
           <label className="text-sm"><span className="block text-muted mb-1">What this test checks</span>

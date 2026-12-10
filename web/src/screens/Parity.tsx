@@ -34,7 +34,7 @@ export default function Parity() {
           <div className="flex border border-rule rounded-[4px] overflow-hidden">
             {(['correct', 'bug'] as const).map((k) => (
               <button key={k} onClick={() => { setTr(k); run(k) }}
-                className={`px-3 py-1.5 text-sm ${tr === k ? 'bg-accent text-white' : 'bg-white hover:bg-page'}`}>
+                className={`px-3 py-1.5 text-sm ${tr === k ? 'bg-accent text-page' : 'bg-surface hover:bg-page'}`}>
                 {k === 'correct' ? 'Correct translation' : 'Translation with planted rounding bug'}
               </button>
             ))}

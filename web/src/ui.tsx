@@ -5,10 +5,10 @@ export function Button({ children, onClick, disabled, variant = 'primary', title
   children: ReactNode; onClick?: () => void; disabled?: boolean; variant?: 'primary' | 'secondary' | 'danger' | 'pass'; title?: string
 }) {
   const v = {
-    primary: 'bg-ink text-white border-ink hover:bg-accent hover:border-accent',
-    secondary: 'bg-white text-ink border-rule hover:bg-page',
-    danger: 'bg-white text-fail border-red-300 hover:bg-red-50',
-    pass: 'bg-white text-pass border-green-300 hover:bg-green-50',
+    primary: 'bg-ink text-page border-rule hover:bg-accent hover:border-accent',
+    secondary: 'bg-surface text-ink border-rule hover:bg-page',
+    danger: 'bg-surface text-fail border-red-300 hover:bg-red-50',
+    pass: 'bg-surface text-pass border-green-300 hover:bg-green-50',
   }[variant]
   return (
     <button title={title} disabled={disabled} onClick={onClick}
@@ -24,7 +24,7 @@ export function Chip({ tone, children, title }: { tone: 'pass' | 'fail' | 'warn'
     pass: 'border-pass text-pass bg-green-50',
     fail: 'border-fail text-fail bg-red-50',
     warn: 'border-warn text-warn bg-amber-50',
-    neutral: 'border-line text-muted bg-white',
+    neutral: 'border-line text-muted bg-surface',
     accent: 'border-accent text-accent bg-tint',
   }[tone]
   return <span title={title} className={`inline-block px-1.5 py-px border rounded-[3px] text-xs font-medium whitespace-nowrap ${t}`}>{children}</span>
@@ -32,7 +32,7 @@ export function Chip({ tone, children, title }: { tone: 'pass' | 'fail' | 'warn'
 
 export function Panel({ title, actions, children, className = '' }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`bg-white border-2 border-ink rounded-[6px] overflow-hidden ${className}`}>
+    <section className={`bg-surface border-2 border-rule rounded-[6px] overflow-hidden ${className}`}>
       {(title || actions) && (
         <header className="flex items-center gap-3 px-4 py-2.5 border-b border-line">
           <h2 className="text-lg font-bold flex-1">{title}</h2>{actions}
