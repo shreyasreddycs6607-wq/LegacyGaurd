@@ -63,3 +63,38 @@ def test_simulate_429_falls_back_to_cache(monkeypatch):
     assert gc.call_json("t", "p4", {}, "m", on_event=events.append) == {"ok": True}
     assert events[-1] == "Gemini quota reached - using saved replies"
     assert sum("retry" in e for e in events) == 4
+
+
+def test_vertex_mode_uses_project_not_api_key(monkeypatch):
+    calls = {}
+
+    class FakeClient:
+        def __init__(self, **kw):
+            calls.update(kw)
+
+    class FakeGenai:
+        Client = FakeClient
+
+    monkeypatch.setenv("GEMINI_USE_VERTEX", "1")
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "client-proj")
+    monkeypatch.delenv("GOOGLE_CLOUD_LOCATION", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert gc.key_loaded() is True
+    gc.make_client(FakeGenai)
+    assert calls == {"vertexai": True, "project": "client-proj", "location": "us-central1"}
+
+
+def test_default_mode_uses_api_key(monkeypatch):
+    calls = {}
+
+    class FakeClient:
+        def __init__(self, **kw):
+            calls.update(kw)
+
+    class FakeGenai:
+        Client = FakeClient
+
+    monkeypatch.delenv("GEMINI_USE_VERTEX", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    gc.make_client(FakeGenai)
+    assert calls == {"api_key": "test-key"}
