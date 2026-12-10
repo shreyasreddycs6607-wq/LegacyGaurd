@@ -28,8 +28,10 @@ export default function Parity() {
 
   return (
     <div className="px-10 py-8 space-y-5 max-w-6xl">
-      <h1 className="text-4xl font-bold">Does the translation match?</h1>
-      <Panel title="Run the accepted suite against a Python translation">
+      <p className="text-sm text-muted">Step 3 of 3</p>
+      <h1 className="text-4xl font-bold">Does the new code match the old?</h1>
+      <p className="text-muted max-w-3xl">The same accepted tests ran on GnuCOBOL (the old COBOL). Now they run on the new Python code. Any difference is listed below.</p>
+      <Panel title="Choose the new Python code to test">
         <div className="p-3 flex items-center gap-4">
           <div className="flex border border-rule rounded-[4px] overflow-hidden">
             {(['correct', 'bug'] as const).map((k) => (
@@ -39,7 +41,7 @@ export default function Parity() {
               </button>
             ))}
           </div>
-          <span className="font-mono text-sm">{FILES[tr]}</span>
+          <span className="font-mono text-sm" title="The new code is read from this file in the project">{FILES[tr]}</span>
           <Button variant="secondary" onClick={() => run()} disabled={busy}>{busy ? 'Running…' : 'Re-run'}</Button>
         </div>
         <p className="px-3 pb-3 text-sm text-muted">
