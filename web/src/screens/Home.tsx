@@ -34,6 +34,12 @@ export default function Home() {
 
   return (
     <div className="px-12 py-12 max-w-4xl">
+      <div className="mb-8 grid gap-3 md:grid-cols-3 text-sm">
+        <div className="border border-rule bg-surface p-3"><div className="font-semibold">1. Old code (COBOL)</div><div className="text-muted">Pick a program below, or upload a .cbl file. It runs on GnuCOBOL and sets the expected results.</div></div>
+        <div className="border border-rule bg-surface p-3"><div className="font-semibold">2. Tests</div><div className="text-muted">Analysis, generate, review. Accept the tests you trust.</div></div>
+        <div className="border border-rule bg-surface p-3"><div className="font-semibold">3. New code (Python)</div><div className="text-muted">On the Parity screen, pick the Python translation. Its file lives in <span className="font-mono">translations/</span>.</div></div>
+      </div>
+      <p className="text-sm text-muted mb-2">Step 1 of 3</p>
       <h1 className="text-[52px] leading-[1.05] font-bold">Test the old code<br />before anyone touches it.</h1>
       <p className="text-xl mt-6 max-w-2xl leading-snug">
         Gemini suggests inputs. The original COBOL program, run on GnuCOBOL, decides every expected output.
