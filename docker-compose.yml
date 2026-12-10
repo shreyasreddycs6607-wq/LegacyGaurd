@@ -1,0 +1,15 @@
+# Local run: docker compose up --build, then open http://localhost:8000
+# Keys stay in .env (gitignored). Copy .env.example to .env and set GEMINI_API_KEY.
+services:
+  legacyguard:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "8000"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

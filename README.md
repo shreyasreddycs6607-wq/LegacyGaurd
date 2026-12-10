@@ -156,3 +156,12 @@ A plan for taking the method to all 12 CardDemo batch programs is in [docs/pilot
 `samples/` holds `CBACT04C.cbl`, five copybooks and ASCII data from
 [AWS CardDemo](https://github.com/aws-samples/aws-mainframe-modernization-carddemo), Apache-2.0
 (`samples/LICENSE-CardDemo`).
+
+## Run locally with Docker Compose
+
+```powershell
+copy .env.example .env   # then set GEMINI_API_KEY in .env
+docker compose up --build
+```
+
+Open http://localhost:8000. The SQLite database is kept in `./data` between restarts.
