@@ -67,6 +67,15 @@ def build_all(force=False):
             print(f"FAILED {mid}: {errors[mid][:300]}", file=sys.stderr)
         else:
             print(f"built {mid}.so")
+            # run_all.py runs each program as a standalone executable, so build that too.
+            exe = ["-x" if x == "-m" else x for x in args]
+            exe[exe.index(f"{mid}.so")] = mid
+            p = cobc(exe)
+            if p.returncode != 0:
+                errors[mid] = p.stderr or p.stdout
+                print(f"FAILED {mid} executable: {errors[mid][:300]}", file=sys.stderr)
+            else:
+                print(f"built {mid}")
 
     return errors
 

@@ -55,17 +55,21 @@ def _run(exe: list, work: Path, env: dict, timeout: int = 60) -> subprocess.Comp
     return subprocess.run(exe, cwd=work, env=env, capture_output=True, text=True, timeout=timeout)
 
 
-def _write_or_copy(work: Path, filename: str, records: list | None, reclen: int) -> Path:
-    """Write record list to work dir, or copy from DATA if records is None."""
+def _write_or_copy(work: Path, filename: str, records: list | None, reclen: int, fixed: bool = False) -> Path:
+    """Write record list to work dir, or copy from DATA if records is None.
+
+    fixed=True is for ORGANIZATION IS SEQUENTIAL files: records are reclen bytes back to back with no
+    newline, because the program reads exactly reclen bytes per record (a newline shifts every later record).
+    """
     path = work / filename
-    if records is not None:
-        path.write_text("".join(r.ljust(reclen)[:reclen] + "\n" for r in records))
-    else:
+    nl = "" if fixed else chr(10)
+    if records is None:
         src = DATA / filename
-        if src.exists():
-            path.write_bytes(src.read_bytes())
-        else:
+        records = src.read_text().splitlines() if src.exists() else []
+        if not src.exists() and not fixed:
             path.write_text("")
+            return path
+    path.write_text("".join(r.ljust(reclen)[:reclen] + nl for r in records))
     return path
 
 
@@ -180,7 +184,7 @@ def run_cbtrn01c(files: dict | None = None, timeout: int = 60) -> dict:
         empty.write_text("")
 
         # Sequential input
-        daly_txt = _write_or_copy(work, "dailytran.txt", files.get("DALYTRAN"), 350)
+        daly_txt = _write_or_copy(work, "dailytran.txt", files.get("DALYTRAN"), 350, fixed=True)
         env["DD_DALYTRAN"] = str(daly_txt)
 
         # Load CUSTFILE
@@ -242,7 +246,7 @@ def run_cbtrn02c(files: dict | None = None, timeout: int = 60) -> dict:
         empty.write_text("")
 
         # Sequential inputs/outputs
-        daly_txt = _write_or_copy(work, "dailytran.txt", files.get("DALYTRAN"), 350)
+        daly_txt = _write_or_copy(work, "dailytran.txt", files.get("DALYTRAN"), 350, fixed=True)
         env["DD_DALYTRAN"] = str(daly_txt)
         env["DD_DALYREJS"] = str(work / "dalyrejs.txt")
 
@@ -302,7 +306,7 @@ def run_cbtrn03c(files: dict | None = None, timeout: int = 60) -> dict:
 
         # Date parameters file
         dateparm = work / "dateparm.txt"
-        dateparm.write_text("2022-01-01 2022-12-31")
+        dateparm.write_text("2022-01-01 2022-12-31".ljust(80))
         env["DD_DATEPARM"] = str(dateparm)
 
         # Output report
