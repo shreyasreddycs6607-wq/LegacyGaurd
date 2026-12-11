@@ -103,3 +103,12 @@ export function Meter({ label, pct, tone = 'pass' }: { label: string; pct: numbe
 
 export const armLines = (a: { start: number | null; end: number | null }) =>
   a.start == null ? 'no statements' : a.start === a.end ? `L${a.start}` : `L${a.start}-${a.end}`
+
+/** Risk for one paragraph: Low when the paragraph and every arm of the branches on its lines are verified. */
+export function paragraphRisk(p: { start: number; end: number; verified: boolean }, branches: { line: number; arms: { verified: boolean }[] }[]) {
+  const unverified = branches.filter((b) => b.line >= p.start && b.line <= p.end).flatMap((b) => b.arms).filter((x) => !x.verified).length
+  return { level: p.verified && unverified === 0 ? 'Low' : 'Review', unverified } as const
+}
+
+/** The brief's scope line, shown on Home and Report. */
+export const SCOPE_LINE = 'Generated tests are proposals. Expected outputs come from GnuCOBOL runs, not from Gemini. This is not a certified equivalence check.'

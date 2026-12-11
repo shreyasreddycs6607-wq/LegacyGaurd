@@ -1,8 +1,18 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api, type ModuleInfo } from '../api'
 import { useStore } from '../store'
-import { Chip, ErrorPanel } from '../ui'
+import { Chip, ErrorPanel, SCOPE_LINE } from '../ui'
+
+const WORKFLOW: [string, string][] = [
+  ['Supply a module and its inputs', '/'],
+  ['Gemini explains the code', '/analysis'],
+  ['Gemini proposes tests', '/generate'],
+  ['Compile and run on GnuCOBOL', '/generate'],
+  ['Inspect evidence and risks', '/analysis'],
+  ['Accept, edit or reject each test', '/review'],
+  ['Check the translation and repeat the baseline evaluation', '/parity'],
+]
 
 const TONE = { ready: 'pass', unsupported: 'warn', failed: 'fail' } as const
 
@@ -44,6 +54,13 @@ export default function Home() {
       <p className="text-xl mt-6 max-w-2xl leading-snug">
         Gemini suggests inputs. The original COBOL program, run on GnuCOBOL, decides every expected output.
       </p>
+      <p className="text-sm text-muted mt-3 max-w-2xl">{SCOPE_LINE}</p>
+      <details className="mt-6 text-sm">
+        <summary className="cursor-pointer font-semibold">The full workflow, step by step</summary>
+        <ol className="mt-2 list-decimal pl-6 space-y-1">
+          {WORKFLOW.map(([label, to]) => <li key={label}><Link className="text-accent underline" to={to}>{label}</Link></li>)}
+        </ol>
+      </details>
 
       <h2 className="text-2xl font-bold mt-12 mb-3">Pick a program</h2>
       <ErrorPanel error={s.modulesError} onRetry={s.refreshModules} />

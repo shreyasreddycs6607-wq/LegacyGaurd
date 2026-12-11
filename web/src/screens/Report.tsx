@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Report as ReportT, type ReportRow } from '../api'
 import { useStore } from '../store'
-import { Chip, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
+import { Chip, Empty, ErrorPanel, Panel, SCOPE_LINE, SkeletonRows } from '../ui'
 
 const LABEL: Record<string, string> = { sample_data: 'Shipped sample data', baseline: 'One-shot Gemini baseline', legacyguard: 'LegacyGuard loop' }
 const DEFAULT_ASSUMPTIONS = ['Batch programs only (no CICS or DB2)', 'ASCII sample data', 'TRAN-ORIG-TS and TRAN-PROC-TS masked', 'GnuCOBOL is not the mainframe runtime']
@@ -18,6 +18,7 @@ export default function Report() {
   return (
     <div className="px-10 py-8 space-y-5 max-w-6xl">
       <h1 className="text-4xl font-bold">How well did it do?</h1>
+      <p className="text-sm text-muted">{SCOPE_LINE}</p>
       <ErrorPanel error={err} onRetry={load} />
       <Panel title={<>Evaluation: same module, three sources {rep?.generated_at && <span className="font-mono text-xs text-muted ml-2">{rep.generated_at}, {rep.runs_per_source} run(s) per source</span>}</>}
         actions={ready ? <a className="text-sm text-accent underline" href={api.reportHtmlUrl()} target="_blank" rel="noreferrer">Export HTML</a> : undefined}>

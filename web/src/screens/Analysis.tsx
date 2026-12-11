@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { api } from '../api'
 import type { Focus } from '../CodeView'
 import { useStore } from '../store'
-import { Button, Chip, ErrorPanel, Panel, SkeletonRows, armLines } from '../ui'
+import { Button, Chip, ErrorPanel, Panel, SkeletonRows, armLines, paragraphRisk } from '../ui'
 import Split from './Split'
 
 const DIRECTION: Record<string, string> = { INPUT: 'in', OUTPUT: 'out', 'I-O': 'in + out (rewritten)', EXTEND: 'out (append)' }
@@ -50,10 +50,11 @@ export default function AnalysisScreen() {
 
       <Panel title={a ? `Paragraphs (${a.paragraphs.length})` : 'Paragraphs'}>
         {!a ? <SkeletonRows rows={8} cols={3} /> : (
-          <table className="data"><thead><tr><th>Paragraph</th><th>Lines</th><th>Purpose</th><th></th></tr></thead>
+          <table className="data"><thead><tr><th>Paragraph</th><th>Lines</th><th>Purpose</th><th>Risk</th><th></th></tr></thead>
             <tbody>{a.paragraphs.map((p) => (
               <tr key={p.name} onClick={() => go(p.start, p.end)} className="cursor-pointer hover:bg-tint">
                 <td className="font-mono whitespace-nowrap">{p.name}</td><td className="font-mono whitespace-nowrap">L{p.start}-{p.end}</td><td>{p.purpose}</td>
+                <td>{(() => { const r = paragraphRisk(p, a.branches); return r.level === 'Low' ? <Chip tone="pass">Low</Chip> : <Chip tone="warn" title={`${r.unverified} unverified arm(s)${p.verified ? '' : ', paragraph line claim unverified'}`}>Review</Chip> })()}</td>
                 <td>{!p.verified && <Chip tone="warn">Unverified</Chip>}</td>
               </tr>
             ))}</tbody></table>
