@@ -54,7 +54,7 @@ export default function AnalysisScreen() {
             <tbody>{a.paragraphs.map((p) => (
               <tr key={p.name} onClick={() => go(p.start, p.end)} className="cursor-pointer hover:bg-tint">
                 <td className="font-mono whitespace-nowrap">{p.name}</td><td className="font-mono whitespace-nowrap">L{p.start}-{p.end}</td><td>{p.purpose}</td>
-                <td>{(() => { const r = paragraphRisk(p, a.branches); return r.level === 'Low' ? <Chip tone="pass">Low</Chip> : <Chip tone="warn" title={`${r.unverified} unverified arm(s)${p.verified ? '' : ', paragraph line claim unverified'}`}>Review</Chip> })()}</td>
+                <td>{a.gemini_error ? <span className="text-muted" title="Gemini rules are unavailable, so there is nothing to check">-</span> : (() => { const r = paragraphRisk(p, a.branches); return r.level === 'Low' ? <Chip tone="pass">Low</Chip> : <Chip tone="warn" title={`${r.unverified} unverified arm(s)${p.verified ? '' : ', paragraph line claim unverified'}`}>Review</Chip> })()}</td>
                 <td>{!p.verified && <Chip tone="warn">Unverified</Chip>}</td>
               </tr>
             ))}</tbody></table>
