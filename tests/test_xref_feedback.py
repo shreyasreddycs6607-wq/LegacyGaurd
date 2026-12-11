@@ -23,3 +23,4 @@ def test_program_messages_keeps_the_programs_error_lines():
 def test_prompt_requires_xref_rows_for_new_accounts():
     p = build_prompt({"branches": []}, [], [])
     assert "accounts 1-50" in p and "MUST give XREFFILE" in p
+    assert "(for example 1000.40 at 15%)" in p

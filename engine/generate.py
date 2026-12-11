@@ -79,6 +79,8 @@ Each test is one small, self-consistent data set given as JSON field values (cop
 A file you leave out is replaced by the shipped sample file. Account/group IDs must line up across files.
 Missing keys make the program abend (that is allowed when the target arm is an error path).
 Balances may be zero, positive or negative, with at most 2 decimals. Text fields must fit their PIC size.
+Use boundary values, not only round numbers: include balances where balance * rate / 1200 has a third
+decimal place (for example 1000.40 at 15%), so rounding and truncation behaviour is exercised.
 
 Shipped DISCGRP (used if you omit DISCGRP; 10-char group, 2-char type, 4-digit category, rate S9(4)V99 overpunch):
 {discgrp}

@@ -66,6 +66,8 @@ export type ReportRun = {
 export type Report = {
   rows: ReportRow[]; runs: ReportRun[]; assumptions: string[]
   available?: boolean; generated_at?: string; runs_per_source?: number
+  jobs?: { job_id: string; status: string; stop_reason: string | null; line_pct: number; arm_pct: number; gemini_calls: number; tokens_in: number; tokens_out: number; seconds: number | null; error: string | null; created_at: string }[]
+  run_log?: { run_id: string; test_id: string | null; source: string; rc: number | null; duration_ms: number | null; error: string | null; created_at: string }[]
 }
 
 // ---------- errors ----------

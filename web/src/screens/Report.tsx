@@ -61,6 +61,39 @@ export default function Report() {
         </Panel>
       )}
 
+      {!!rep?.jobs?.length && (
+        <Panel title="Test generation jobs on this server">
+          <table className="data">
+            <thead><tr><th>Job</th><th>Status</th><th>Stop reason</th><th>Line %</th><th>Arm %</th><th>Gemini calls</th><th>Tokens in / out</th><th>Seconds</th><th>Started (UTC)</th></tr></thead>
+            <tbody>{rep.jobs.map((j) => (
+              <tr key={j.job_id}>
+                <td className="font-mono">{j.job_id}</td>
+                <td>{j.status === 'done' ? <Chip tone="pass">done</Chip> : j.status === 'failed' ? <Chip tone="fail">failed</Chip> : <Chip tone="neutral">{j.status}</Chip>}</td>
+                <td>{j.stop_reason ?? '-'}</td><td className="font-mono">{fmt(j.line_pct)}</td><td className="font-mono">{fmt(j.arm_pct)}</td>
+                <td className="font-mono">{j.gemini_calls}</td><td className="font-mono">{j.tokens_in} / {j.tokens_out}</td>
+                <td className="font-mono">{fmt(j.seconds)}</td><td className="font-mono">{j.created_at}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </Panel>
+      )}
+
+      {!!rep?.run_log?.length && (
+        <Panel title={`Test runs on this server (${rep.run_log.length})`}>
+          <table className="data">
+            <thead><tr><th>Run</th><th>Test</th><th>Source</th><th>Return code</th><th>ms</th><th>When (UTC)</th><th>Error</th></tr></thead>
+            <tbody>{rep.run_log.map((r) => (
+              <tr key={r.run_id}>
+                <td className="font-mono">{r.run_id}</td><td className="font-mono">{r.test_id ?? '-'}</td><td>{r.source}</td>
+                <td>{r.rc === 0 ? <Chip tone="pass">0</Chip> : <Chip tone="fail">{r.rc ?? '-'}</Chip>}</td>
+                <td className="font-mono">{r.duration_ms ?? '-'}</td><td className="font-mono">{r.created_at}</td>
+                <td className="font-mono text-fail">{r.error}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </Panel>
+      )}
+
       <Panel title="Assumptions and limitations">
         <ul className="list-disc pl-8 py-3 pr-3 text-sm space-y-1">
           {(rep?.assumptions?.length ? rep.assumptions : DEFAULT_ASSUMPTIONS).map((a) => <li key={a}>{a}</li>)}
@@ -80,8 +113,8 @@ function RaceChart({ rows }: { rows: ReportRow[] }) {
     <svg width="100%" viewBox={`0 0 ${W} ${rows.length * rowH + 30}`} role="img" aria-label="Coverage by source">
       {ticks.map((t) => (
         <g key={t}>
-          <line x1={labelW + (barW * t) / 100} x2={labelW + (barW * t) / 100} y1={0} y2={rows.length * rowH} stroke="#e2e8f0" />
-          <text x={labelW + (barW * t) / 100} y={rows.length * rowH + 16} fontSize="12" textAnchor="middle" fill="#475569" fontFamily="ui-monospace, monospace">{t}%</text>
+          <line x1={labelW + (barW * t) / 100} x2={labelW + (barW * t) / 100} y1={0} y2={rows.length * rowH} stroke="var(--color-rule)" />
+          <text x={labelW + (barW * t) / 100} y={rows.length * rowH + 16} fontSize="12" textAnchor="middle" fill="var(--color-muted)" fontFamily="ui-monospace, monospace">{t}%</text>
         </g>
       ))}
       {rows.map((r, i) => {
@@ -89,11 +122,11 @@ function RaceChart({ rows }: { rows: ReportRow[] }) {
         const lw = (barW * (r.line_pct ?? 0)) / 100, aw = (barW * (r.arm_pct ?? 0)) / 100
         return (
           <g key={r.source}>
-            <text x={0} y={y + 22} fontSize="14" fill="#0f172a" fontWeight={r.source === 'legacyguard' ? 700 : 400}>{LABEL[r.source]}</text>
+            <text x={0} y={y + 22} fontSize="14" fill="var(--color-ink)" fontWeight={r.source === 'legacyguard' ? 700 : 400}>{LABEL[r.source]}</text>
             <rect x={labelW} y={y} width={lw} height={16} fill="#16a34a" />
-            <text x={labelW + lw + 6} y={y + 13} fontSize="12" fill="#0f172a" fontFamily="ui-monospace, monospace">lines {fmt(r.line_pct, '%')}</text>
-            <rect x={labelW} y={y + 20} width={aw} height={16} fill="#fff" stroke="#16a34a" strokeWidth={1.5} />
-            <text x={labelW + aw + 6} y={y + 33} fontSize="12" fill="#0f172a" fontFamily="ui-monospace, monospace">arms {fmt(r.arm_pct, '%')}</text>
+            <text x={labelW + lw + 6} y={y + 13} fontSize="12" fill="var(--color-ink)" fontFamily="ui-monospace, monospace">lines {fmt(r.line_pct, '%')}</text>
+            <rect x={labelW} y={y + 20} width={aw} height={16} fill="none" stroke="#16a34a" strokeWidth={1.5} />
+            <text x={labelW + aw + 6} y={y + 33} fontSize="12" fill="var(--color-ink)" fontFamily="ui-monospace, monospace">arms {fmt(r.arm_pct, '%')}</text>
           </g>
         )
       })}

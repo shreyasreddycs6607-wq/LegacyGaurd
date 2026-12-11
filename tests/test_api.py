@@ -115,3 +115,13 @@ def test_modules_registry(client):
         r = call()
         assert r.status_code == 400 and r.json()["error"] == "invalid_input" and "cannot run here" in r.json()["message"]
     assert client.get("/api/modules/NOPE/source").json()["error"] == "not_found"
+
+
+def test_screen_urls_serve_the_app_and_api_404s_stay_json(client, tmp_path, monkeypatch):
+    dist = tmp_path / "web" / "dist"
+    dist.mkdir(parents=True)
+    (dist / "index.html").write_text("<div id=root></div>")
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    r = client.get("/generate")
+    assert r.status_code == 200 and "root" in r.text
+    assert client.get("/api/nope").json()["error"] == "not_found"
