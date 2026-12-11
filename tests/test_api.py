@@ -1,3 +1,5 @@
+import shutil
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -125,3 +127,32 @@ def test_screen_urls_serve_the_app_and_api_404s_stay_json(client, tmp_path, monk
     r = client.get("/generate")
     assert r.status_code == 200 and "root" in r.text
     assert client.get("/api/nope").json()["error"] == "not_found"
+
+
+HELLO_SRC = (b"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. %s.\n       PROCEDURE DIVISION.\n"
+             b"           DISPLAY 'HI'.\n           STOP RUN.\n")
+
+
+def _upload(client, name, data):
+    return client.post("/api/modules", files={"file": (name, data, "text/plain")})
+
+
+def test_upload_named_like_the_bundled_sample_is_rejected(client):
+    r = _upload(client, "mine.cbl", HELLO_SRC % b"CBACT04C")
+    assert r.status_code == 400 and r.json()["error"] == "invalid_input"
+    assert "bundled sample" in r.json()["message"]
+
+
+def test_upload_with_null_bytes_or_too_big_is_rejected(client):
+    r = _upload(client, "a.cbl", bytes(range(256)) * 4)
+    assert r.json()["error"] == "invalid_input" and "not a text" in r.json()["message"]
+    big = HELLO_SRC % b"BIG" + (b"      * " + b"x" * 70 + b"\n") * 14000
+    r = _upload(client, "big.cbl", big)
+    assert r.status_code == 400 and "larger than 1 MB" in r.json()["message"]
+
+
+@pytest.mark.skipif(shutil.which("cobc") is None, reason="needs GnuCOBOL")
+def test_upload_accepts_latin1_comments(client):
+    data = HELLO_SRC % b"LAT1" + "      * caf\xe9\n".encode("latin-1")
+    assert _upload(client, "lat1.cbl", data).json() == {"module_id": "LAT1", "status": "ready"}
+
