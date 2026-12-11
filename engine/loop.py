@@ -1,4 +1,5 @@
 """Generate -> run on GnuCOBOL -> measure -> send uncovered arms back. Up to MAX_ROUNDS."""
+import re
 import time
 from datetime import datetime, timezone
 
@@ -33,6 +34,13 @@ def decode_outputs(result: dict) -> dict:
             recs.append(row)
         out[key] = recs
     return out
+
+
+def program_messages(stdout: str, limit: int = 200) -> str:
+    """The program's own error lines (e.g. ACCOUNT NOT FOUND), so Gemini learns why a test abended."""
+    lines = [ln.strip() for ln in stdout.splitlines()
+             if not ln.startswith("libcob") and re.search(r"ERROR|NOT FOUND|ABEND|STATUS", ln)]
+    return " / ".join(lines)[:limit]
 
 
 def record_run(test_id: str | None, source: str, result: dict, error: str | None = None) -> dict:
@@ -129,9 +137,12 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                 ok = t["target_arm"] in result["arms_hit"]
                 verified += ok
                 if not ok:
+                    why = program_messages(result.get("stdout", "")) if result["rc"] else ""
                     history.append({"target_arm": t["target_arm"],
                                     "problem": f"ran (rc {result['rc']}) but did not reach the arm; it hit "
-                                               f"{len(result['arms_hit'])} arms. Rationale was: {t['rationale']}"})
+                                               f"{len(result['arms_hit'])} arms."
+                                               + (f" The program said: {why}." if why else "")
+                                               + f" Rationale was: {t['rationale']}"})
                 log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']}, {result['duration_ms']} ms)")
             s = coverage.summary(hit, covered, executable or coverage.executable_lines())
             job["line_pct"], job["arm_pct"] = s["line_pct"], s["arm_pct"]
