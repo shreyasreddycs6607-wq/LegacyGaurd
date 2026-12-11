@@ -72,9 +72,14 @@ def get(mid: str) -> dict | None:
     return r[0] if r else None
 
 
+def upload_id(filename: str, text: str) -> str:
+    """The module id an upload would get: its PROGRAM-ID, else its cleaned file name."""
+    return program_id(text) or re.sub(r"[^A-Z0-9-]", "", Path(filename).stem.upper()) or "UPLOAD"
+
+
 def register_upload(filename: str, text: str, copybooks: dict[str, str]) -> dict:
     """Store an uploaded program, decide its status, and return the registry row."""
-    mid = program_id(text) or re.sub(r"[^A-Z0-9-]", "", Path(filename).stem.upper()) or "UPLOAD"
+    mid = upload_id(filename, text)
     if mid in BUNDLED:
         return get(mid)
     root = store_dir() / mid

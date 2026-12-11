@@ -90,11 +90,16 @@ def settings(body: dict):
     return health()
 
 
+MAX_UPLOAD_BYTES = 1_000_000
+
+
 def _read_text(raw: bytes, label: str) -> str:
+    if 0 in raw:
+        raise ApiError(400, "invalid_input", f"{label} is not a text COBOL source file.")
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
-        raise ApiError(400, "invalid_input", f"{label} is not a text COBOL source file.")
+        return raw.decode("latin-1")  # legacy sources often carry Latin-1 accents in comments
 
 
 @app.get("/api/modules")
@@ -113,10 +118,16 @@ async def load_module(request: Request):
         name = f.filename or "upload"
         if not name.lower().endswith((".cbl", ".cob")):
             raise ApiError(400, "invalid_input", f"{name} is not a COBOL file. Upload a .cbl or .cob source file.")
-        text = _read_text(await f.read(), name)
+        raw = await f.read()
+        if len(raw) > MAX_UPLOAD_BYTES:
+            raise ApiError(400, "invalid_input", f"{name} is larger than {MAX_UPLOAD_BYTES // 1_000_000} MB.")
+        text = _read_text(raw, name)
         if not re.search(r"PROCEDURE\s+DIVISION", text, re.I) or not re.search(r"IDENTIFICATION\s+DIVISION|ID\s+DIVISION", text, re.I):
             raise ApiError(400, "invalid_input", f"{name} does not look like a COBOL program "
                            "(no IDENTIFICATION DIVISION or PROCEDURE DIVISION).")
+        if registry.upload_id(name, text) in registry.BUNDLED:
+            raise ApiError(400, "invalid_input", f"{registry.upload_id(name, text)} is the bundled sample. "
+                           "Change the PROGRAM-ID of your program, or load the sample instead.")
         cpys = {}
         for c in form.getlist("copybooks"):
             if hasattr(c, "read"):
