@@ -1,0 +1,91 @@
+{
+  "programs": [
+    "CBACT04C",
+    "CHECKSRC",
+    "LISTING"
+  ],
+  "call_graph": {
+    "CBACT04C": [
+      "CEE3ABD"
+    ],
+    "CHECKSRC": [],
+    "LISTING": [
+      "CBL_CHECK_FILE_EXIST"
+    ]
+  },
+  "file_matrix": {
+    "CBACT04C": {
+      "TCATBALF": "R",
+      "XREFFILE": "R",
+      "ACCTFILE": "RW",
+      "DISCGRP": "R",
+      "TRANSACT": "W"
+    },
+    "CHECKSRC": {},
+    "LISTING": {
+      "WS-EXPANDED-SRC-FN-TXT": "R",
+      "L-LISTING-FN-TXT": "W",
+      "L-SRC-FN-TXT": "R",
+      "DISK": "?"
+    }
+  },
+  "copybooks": {
+    "CBACT04C": [
+      "CVACT01Y",
+      "CVACT03Y",
+      "CVTRA01Y",
+      "CVTRA02Y",
+      "CVTRA05Y"
+    ],
+    "CHECKSRC": [],
+    "LISTING": []
+  },
+  "groups_writer": [
+    [
+      "CBACT04C"
+    ],
+    [
+      "CHECKSRC"
+    ],
+    [
+      "LISTING"
+    ]
+  ],
+  "groups_calls": [
+    [
+      "CBACT04C"
+    ],
+    [
+      "CHECKSRC"
+    ],
+    [
+      "LISTING"
+    ]
+  ],
+  "reference_groups": [
+    [
+      "CBACT04C"
+    ],
+    [
+      "CHECKSRC",
+      "LISTING"
+    ]
+  ],
+  "score_writer": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 1,
+    "precision": 1.0,
+    "recall": 0.0,
+    "f1": 0.0
+  },
+  "score_calls": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 1,
+    "precision": 1.0,
+    "recall": 0.0,
+    "f1": 0.0
+  },
+  "kept_rule": "C"
+}
