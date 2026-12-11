@@ -300,6 +300,18 @@ def write(rows: list[dict], runs_per_source: int, modules: list[str] | None = No
                   f"{'-' if r['wrong_expected'] is None else r['wrong_expected']} | {fmt_bugs(r)} | "
                   f"{r['gemini_calls']} | {r['tokens_in']}/{r['tokens_out']} | {r['seconds']} | {r['cost_usd']} |")
 
+    md += [
+        "",
+        "## Cost and time per module",
+        "",
+        "Totals for each module, all sources and runs, plus its analysis calls.",
+        "",
+        "| Module | Gemini calls | Tokens in/out | Seconds | Cost USD |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for m in modules_summary:
+        md.append(f"| {m['module']} | {m['gemini_calls']} | {m['tokens_in']}/{m['tokens_out']} | {m['seconds']} | {m['cost_usd']} |")
+
     if unsupported:
         md += ["", "## Unsupported modules", "", "| Module | Status | Reason |", "| --- | --- | --- |"]
         for u in unsupported:
