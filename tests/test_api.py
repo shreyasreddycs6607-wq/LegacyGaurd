@@ -37,16 +37,25 @@ def test_upload_compile_error_shows_line(client):
     bad = (b"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. BAD.\n       PROCEDURE DIVISION.\n"
            b"           MOVE X TO .\n           STOP RUN.\n")
     r = client.post("/api/modules", files={"file": ("bad.cbl", bad, "text/plain")})
-    assert r.json()["error"] == "compile_error" and "bad.cbl:4" in r.json()["message"]
+    # The source is saved under its PROGRAM-ID, so cobc names it BAD.cbl.
+    assert r.json()["error"] == "compile_error" and "bad.cbl:4" in r.json()["message"].lower()
 
 
 def test_upload_other_program(client):
+    # A plain batch program gets a generated harness and is ready.
     ok = (b"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n       PROCEDURE DIVISION.\n"
           b"           DISPLAY 'HI'.\n           STOP RUN.\n")
     r = client.post("/api/modules", files={"file": ("hello.cbl", ok, "text/plain")})
-    assert r.json()["error"] == "invalid_input" and "harness" in r.json()["message"]
-    assert {"id": "HELLO", "name": "HELLO", "status": "unsupported"}.items() <= next(
-        m for m in client.get("/api/modules").json()["modules"] if m["id"] == "HELLO").items()
+    assert r.json() == {"module_id": "HELLO", "status": "ready"}
+
+
+def test_upload_cics_program_is_unsupported(client):
+    cics = (b"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. ONLINE1.\n       PROCEDURE DIVISION.\n"
+            b"           EXEC CICS RETURN END-EXEC.\n")
+    r = client.post("/api/modules", files={"file": ("online1.cbl", cics, "text/plain")})
+    assert r.status_code == 400 and r.json()["error"] == "invalid_input" and "CICS" in r.json()["message"]
+    assert {"id": "ONLINE1", "status": "unsupported"}.items() <= next(
+        m for m in client.get("/api/modules").json()["modules"] if m["id"] == "ONLINE1").items()
 
 
 def test_add_test_rejects_bad_input(client):
@@ -61,7 +70,7 @@ def test_add_test_rejects_bad_input(client):
 
 def test_full_flow(client):
     import time
-    assert client.post("/api/modules", json={"sample": "CBACT04C"}).json() == {"module_id": "CBACT04C"}
+    assert client.post("/api/modules", json={"sample": "CBACT04C"}).json() == {"module_id": "CBACT04C", "status": "ready"}
     a = client.post("/api/modules/CBACT04C/analyze").json()
     assert len(a["branches"]) == 46
     job = client.post("/api/modules/CBACT04C/generate").json()["job_id"]

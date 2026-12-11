@@ -95,7 +95,9 @@ def run(files: dict[str, list[str]]) -> dict:
                     "TRAN-SOURCE": "System", "TRAN-DESC": f"Int. for a/c {acct['ACCT-ID']:011d}",
                     "TRAN-AMT": interest, "TRAN-MERCHANT-ID": 0, "TRAN-CARD-NUM": xref["XREF-CARD-NUM"],
                     "TRAN-ORIG-TS": "", "TRAN-PROC-TS": ""}))
-        update_account()
+        # No final update_account(): CBACT04C's PERFORM UNTIL END-OF-FILE (lines 188-221) exits as soon as
+        # the read hits end of file, so its ELSE branch never runs 1050-UPDATE-ACCOUNT for the last account.
+        # GnuCOBOL leaves that account's balance unchanged, and so does this translation.
     except Abend:
         rc = 16
     return {"rc": rc, "TRANSACT": out_tx, "ACCTFILE": [accounts[k] for k in sorted(accounts)]}
