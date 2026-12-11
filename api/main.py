@@ -50,7 +50,11 @@ async def replay_miss(_: Request, e):
 
 
 @app.exception_handler(404)
-async def not_found(_: Request, e):
+async def not_found(request: Request, e):
+    # Screen URLs such as /generate belong to the React router: serve the app so a reload or shared link works.
+    index = ROOT / "web" / "dist" / "index.html"
+    if request.method == "GET" and not request.url.path.startswith("/api") and index.exists():
+        return HTMLResponse(index.read_text(encoding="utf8"))
     return JSONResponse(status_code=404, content={"error": "not_found", "message": "No such endpoint."})
 
 
