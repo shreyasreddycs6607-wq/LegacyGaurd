@@ -82,6 +82,15 @@ Then open http://localhost:8000. The database is kept in `./data` between restar
 
 You need Python 3.12 or later, Node 22 or later, and GnuCOBOL 3.1.2 (`gnucobol3`) with `gcc`.
 
+GnuCOBOL 3.1.2 is the version the checks were verified on. Ubuntu 24.04 ships it; Ubuntu 26.04 does not
+have the `gnucobol3` package. On Windows, a separate WSL distro works:
+
+```bash
+wsl --install -d Ubuntu-24.04
+sudo apt-get update && sudo apt-get install -y gnucobol3 gcc
+cobc --version      # cobc (GnuCOBOL) 3.1.2.0
+```
+
 ```bash
 bash setup_wsl.sh                 # installs GnuCOBOL and build tools, creates ~/lg-venv, builds the harness
 cp .env.example .env              # add your GEMINI_API_KEY (never commit .env)
@@ -111,6 +120,13 @@ Demo switches (set in `.env`, then restart the API):
 - `LG_REPLAY=1` uses only saved replies from `cache/`. The app shows a "Replay mode" banner. You can also turn it on from the About panel.
 - `LG_SIMULATE_429=1` makes every live call return HTTP 429, so you can show the retry counter and the "Gemini quota reached - using saved replies" fallback.
 
+## Running the demo
+
+[docs/demo-script.md](docs/demo-script.md) is a timed walk-through: load CBACT04C, analysis, test generation,
+review, the parity check that catches the planted bug, and the report. It also covers the failure cases:
+a non-COBOL upload, a compile error, and a 429 with the fallback to saved replies. Parts that use saved
+replies are marked, and the app shows a Replay mode badge while they are in use.
+
 ## Deploying (Render)
 
 The demo runs at https://legacyguard-cbc7.onrender.com. It deploys from `main` using `render.yaml` and the `Dockerfile`.
@@ -128,7 +144,7 @@ To run your own copy on Render:
 
 The Render deployment is a demo host, not a production service.
 
-Running on Google Cloud is covered in [docs/cloud-run.md](docs/cloud-run.md). Set `GEMINI_USE_VERTEX=1` to call Gemini through Vertex AI in your own project. That path has not been tested against a live Google Cloud project yet.
+Running on Google Cloud is covered in [docs/cloud-run.md](docs/cloud-run.md). Set `GEMINI_USE_VERTEX=1` to call Gemini through Vertex AI in your own project. That path has not been tested against a live Google Cloud project yet. Google's Agent Development Kit is not used.
 
 ## Adding a new program
 
