@@ -451,7 +451,10 @@ def test_run_cbtrn01c_on_gnucobol():
 def test_run_cbtrn02c_on_gnucobol():
     from runner.run_all import run_cbtrn02c
     result = run_cbtrn02c()
-    assert result["rc"] == 0
+    # CBTRN02C sets RETURN-CODE 4 when any transaction is rejected (line 229); the sample data rejects 38 of 300.
+    assert result["rc"] == 4
+    assert "TRANSACTIONS PROCESSED :000000300" in result["stdout"]
+    assert "TRANSACTIONS REJECTED  :000000038" in result["stdout"]
 
 
 @needs_cobc
