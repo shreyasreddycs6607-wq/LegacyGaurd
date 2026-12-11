@@ -127,6 +127,7 @@ function About({ onClose }: { onClose: () => void }) {
             <h3 className="font-semibold mb-1">Documentation</h3>
             <a className="text-accent underline" href="https://github.com/aws-samples/aws-mainframe-modernization-carddemo" target="_blank" rel="noreferrer">AWS CardDemo sample (Apache-2.0)</a>
             {'. '}README.md in the repository root: setup, models, where Gemini is used, sample licence.
+            <p className="text-muted mt-2">The Render deployment is a demo host, not a production service.</p>
           </div>
         </div>
       </div>
