@@ -72,6 +72,9 @@ Each test is one small, self-consistent data set given as JSON field values (cop
 - TCATBALF: transaction category balances (required). Key = TRANCAT-ACCT-ID + TRANCAT-TYPE-CD + TRANCAT-CD.
 - ACCTFILE: one row per account used in TCATBALF (ACCT-ID matches TRANCAT-ACCT-ID). ACCT-GROUP-ID picks the rate group.
 - XREFFILE: one card per account (XREF-ACCT-ID matches; XREF-CARD-NUM is 16 digits, unique).
+  The shipped XREFFILE only covers accounts 1-50. If TCATBALF uses any other account, you MUST give XREFFILE
+  with one row for every such account, or the program abends with ACCOUNT NOT FOUND / ERROR READING XREF FILE
+  before any interest is computed. Leave an account out of XREFFILE only when the target arm is that error path.
 - DISCGRP: interest rate per (DIS-ACCT-GROUP-ID, DIS-TRAN-TYPE-CD, DIS-TRAN-CAT-CD). Rate is annual percent.
 A file you leave out is replaced by the shipped sample file. Account/group IDs must line up across files.
 Missing keys make the program abend (that is allowed when the target arm is an error path).
