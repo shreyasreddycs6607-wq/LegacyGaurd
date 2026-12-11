@@ -156,6 +156,8 @@ def test_evaluate_multi_module_writes_reports_and_keeps_failures(tmp_path, monke
     assert len(data["runs"]) == 12  # 2 modules * 3 sources * 2 runs
     md = md_path.read_text()
     assert "## Results by module" in md and "CBACT01C" in md and "CBIMPORT" in md and "GeminiUnavailable" in md
+    assert "## Cost and time per module" in md
+    assert sum(1 for line in md.splitlines() if line.startswith("| CBACT0") and line.count("|") == 6) == 2
 
 
 def test_evaluate_works_on_429_using_replay_cache(tmp_path, monkeypatch):
