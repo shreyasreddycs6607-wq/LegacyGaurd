@@ -111,4 +111,4 @@ export function paragraphRisk(p: { start: number; end: number; verified: boolean
 }
 
 /** The brief's scope line, shown on Home and Report. */
-export const SCOPE_LINE = 'Generated tests are proposals. Expected outputs come from GnuCOBOL runs, not from Gemini. This is not a certified equivalence check.'
+export const SCOPE_LINE = 'Generated tests are proposals. Expected outputs come from GnuCOBOL runs, not from Gemini. It says nothing about inputs that were not tested.'

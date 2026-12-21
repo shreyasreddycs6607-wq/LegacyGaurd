@@ -16,4 +16,4 @@ def render(mid: str, report: dict) -> str:
     return (f"<html><body style='font-family:sans-serif'><h1>LegacyGuard report: {escape(mid)}</h1>"
             f"<table border=1 cellpadding=4><tr>{head}</tr>{rows}</table>"
             f"<h2>Assumptions</h2><ul>{notes}</ul>"
-            "<p>Evidence within the tested inputs, not a guarantee of equivalence.</p></body></html>")
+            "<p>Evidence within the tested inputs. Inputs outside them were not checked.</p></body></html>")

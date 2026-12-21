@@ -210,4 +210,4 @@ The licence is in `samples/LICENSE-CardDemo`.
 
 LegacyGuard is a student project for CODE RED '26. It is not affiliated with or endorsed by Niveus
 Solutions, NTT DATA or Google. Generated tests are proposals. Expected outputs come from GnuCOBOL runs,
-not from Gemini, and nothing here is a certified equivalence check.
+not from Gemini, and parity results are evidence within the tested inputs only.

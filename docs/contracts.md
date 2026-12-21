@@ -117,7 +117,7 @@ covered when its IF line ran and the THEN arm did not, for that test.
     {"test_id": "T012", "file": "TRANSACT", "record": 0, "field": "TRAN-AMT",
      "expected": "12.50", "actual": "12.51"}
   ],
-  "note": "Evidence within the tested inputs, not a guarantee of equivalence."
+  "note": "Evidence within the tested inputs. Inputs outside them were not checked."
 }
 ```
 

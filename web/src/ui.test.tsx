@@ -56,3 +56,14 @@ describe('status colours', () => {
     expect(offenders).toEqual([])
   })
 })
+
+describe('wording', () => {
+  it('no screen claims a guarantee or equivalence; results are evidence within the tested inputs', () => {
+    const files = (d: string): string[] => readdirSync(d).flatMap((f) => {
+      const p = join(d, f)
+      return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) ? [p] : []
+    })
+    const offenders = files(__dirname).filter((f) => /guarant|equivalen/i.test(readFileSync(f, 'utf8')))
+    expect(offenders).toEqual([])
+  })
+})

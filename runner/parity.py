@@ -10,7 +10,7 @@ from runner.paths import INPUT_KEYS, sample_records
 # COB_CURRENT_DATE, so TRAN-ORIG-TS and TRAN-PROC-TS differ across runs.
 MASKED = {"TRAN-ORIG-TS", "TRAN-PROC-TS", "DALYTRAN-ORIG-TS", "DALYTRAN-PROC-TS"}
 
-NOTE = "Evidence within the tested inputs, not a guarantee of equivalence."
+NOTE = "Evidence within the tested inputs. Inputs outside them were not checked."
 
 # Translation modules per program.
 # 'correct' and 'bug' are the standard keys; additional bugs can be bug2, bug3...

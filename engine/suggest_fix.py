@@ -72,7 +72,7 @@ def suggest_fix(translation: str, cases: list[dict]) -> dict:
     out = {"needed": True, "file": str(path.relative_to(ROOT)).replace("\\", "/"), "cause": r["cause"],
            "cobol_lines": lines, "original": r["original"], "replacement": r["replacement"],
            "before": {"passed": base["tests_passed"], "run": base["tests_run"]},
-           "verified": False, "after": None, "note": "Evidence within the tested inputs, not a guarantee of equivalence."}
+           "verified": False, "after": None, "note": "Evidence within the tested inputs. Inputs outside them were not checked."}
     patched = apply_patch(py, r["original"], r["replacement"])
     if patched is None:
         out["problem"] = "Gemini's snippet does not match the translation exactly once, or uses code that is not allowed in a patch, so it was not applied."
