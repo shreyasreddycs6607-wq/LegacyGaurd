@@ -20,8 +20,10 @@ def build(force: bool = False) -> None:
     BUILD.mkdir(exist_ok=True)
     src = BUILD / "CBACT04C.cbl"
     shutil.copy(SOURCE, src)  # gcov maps lines to this copy; numbering matches samples/
+    # -fdefaultbyte=32: CBACT04C STRINGs into TRAN-DESC without padding, so the rest of the field is
+    # whatever the record area held. Pin it to spaces; GitHub's runner otherwise leaves NUL bytes.
     steps = [
-        ["-m", "-std=ibm", "-fsign=EBCDIC", "-g", "-A", "--coverage -fno-lto -O0",
+        ["-m", "-std=ibm", "-fsign=EBCDIC", "-fdefaultbyte=32", "-g", "-A", "--coverage -fno-lto -O0",
          "-Q", "--coverage -fno-lto", "-I", str(CPY), "-o", "CBACT04C.so", "CBACT04C.cbl"],
         ["-x", "-free", "-o", "RUNINT", str(HARNESS / "RUNINT.cob")],
         ["-x", "-free", "-o", "LOADIDX", str(HARNESS / "LOADIDX.cob")],
