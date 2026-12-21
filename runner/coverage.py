@@ -44,9 +44,11 @@ def remember_executable(counts: dict[int, int]) -> None:
     _executable = set(counts)
 
 
-def arms_hit(hit: set[int], executable: set[int], arms=None) -> list[str]:
+def arms_hit(hit: set[int], executable: set[int], arms=None, counts: dict[int, int] | None = None) -> list[str]:
     """An arm is hit when any of its executable lines ran. An arm with no executable
-    lines (IF without ELSE, CONTINUE) is hit when its branch line ran and no sibling arm did."""
+    lines (IF without ELSE, CONTINUE) is hit when its branch line ran and no sibling arm did,
+    or, given gcov's per-line counts, when the branch line ran more often than its other arms
+    were entered (an IF in a loop that took both arms in one run)."""
     arms = arms or all_arms()
     by_branch: dict[str, list[dict]] = {}
     for a in arms:
@@ -58,10 +60,13 @@ def arms_hit(hit: set[int], executable: set[int], arms=None) -> list[str]:
         direct = {aid for aid, ls in lines_of.items() if any(n in hit for n in ls)}
         out += sorted(direct)
         branch_ran = group[0]["line"] in hit
-        # ponytail: per-test deduction; an IF in a loop that takes both arms in one test
-        # still counts its empty arm only via another test.
+        empty = [aid for aid, ls in lines_of.items() if not ls]
         if branch_ran and not direct:
-            out += [aid for aid, ls in lines_of.items() if not ls]
+            out += empty
+        elif branch_ran and empty and counts:
+            entered = sum(counts.get(ls[0], 0) for ls in lines_of.values() if ls)
+            if entered < counts.get(group[0]["line"], 0):
+                out += empty
     return out
 
 

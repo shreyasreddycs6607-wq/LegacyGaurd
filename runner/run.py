@@ -72,5 +72,5 @@ def run_test(files: dict[str, list[str]] | None = None, timeout: int = 30) -> di
             "duration_ms": duration_ms,
             "lines_hit": sorted(hit),
             "executable": sorted(executable),
-            "arms_hit": coverage.arms_hit(hit, executable) if counts else [],
+            "arms_hit": coverage.arms_hit(hit, executable, counts=counts) if counts else [],
         }
