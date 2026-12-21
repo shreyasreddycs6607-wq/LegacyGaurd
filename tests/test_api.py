@@ -60,6 +60,17 @@ def test_upload_cics_program_is_unsupported(client):
         m for m in client.get("/api/modules").json()["modules"] if m["id"] == "ONLINE1").items()
 
 
+def test_module_jobs_lists_newest_first_with_live_status(client, monkeypatch):
+    for jid, status in (("J0001", "done"), ("J0002", "queued"), ("J0003", "done")):
+        db.execute("INSERT INTO jobs (job_id, module, status, line_pct) VALUES (?,?,?,?)", (jid, "CBACT04C", status, 50.0))
+    db.execute("INSERT INTO jobs (job_id, module, status) VALUES (?,?,?)", ("J0004", "OTHER", "done"))
+    monkeypatch.setitem(main.JOBS, "J0002", {"status": "running", "stop_reason": None, "line_pct": 61.5, "arm_pct": 40.0})
+    jobs = client.get("/api/modules/CBACT04C/jobs").json()["jobs"]
+    assert [j["job_id"] for j in jobs] == ["J0003", "J0002", "J0001"]
+    assert (jobs[1]["status"], jobs[1]["line_pct"]) == ("running", 61.5)
+    assert client.get("/api/modules/XYZ/jobs").json()["error"] == "not_found"
+
+
 def test_add_test_rejects_bad_input(client):
     url = "/api/modules/CBACT04C/tests"
     assert client.post(url, json={}).json()["error"] == "invalid_input"

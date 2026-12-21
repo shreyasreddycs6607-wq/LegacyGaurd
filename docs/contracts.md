@@ -25,6 +25,7 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 | POST | /api/modules/{id}/analyze | Analysis |
 | POST | /api/modules/{id}/generate | `{job_id}`. Starts the repair loop in the background |
 | GET | /api/jobs/{job_id} | `{status, round, max_rounds, line_pct, arm_pct, stop_reason, log: [str]}` |
+| GET | /api/modules/{id}/jobs | `{jobs: [{job_id, status, stop_reason, line_pct, arm_pct, created_at}]}`, newest first, at most 20. A job still running reports its live status and coverage. The web app uses it to find the latest job after a reload or in a new browser (added 21 Dec) |
 | GET | /api/modules/{id}/tests | `[TestCase with its RunResult]` |
 | POST | /api/modules/{id}/tests | TestCase. Body: `{"inputs": {...}, "target_arm": "B07.then", "rationale": "..."}`; a test the engineer writes, run on GnuCOBOL. `target_arm` and `rationale` are optional; `provenance.source` is `engineer` (added 9 Dec) |
 | PATCH | /api/tests/{test_id} | TestCase. Body: `{"decision": "accept"}`, `{"decision": "reject"}`, or `{"inputs": {...}}` (an edit re-runs the test) |

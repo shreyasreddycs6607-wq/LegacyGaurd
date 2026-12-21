@@ -88,6 +88,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (moduleLoaded && !source) api.source().then((s) => setSource(s.source)).catch(() => { setModuleLoaded(false); localStorage.removeItem('lg.module.' + currentId) })
   }, [moduleLoaded, source, currentId])
 
+  // No job remembered in this browser (new browser, cleared storage): pick up the module's latest job on the server.
+  useEffect(() => {
+    if (!moduleLoaded || jobId) return
+    let live = true
+    api.jobs().then((js) => { if (live && js[0]) setJobId(js[0].job_id) }).catch(() => {})
+    return () => { live = false }
+  }, [moduleLoaded, jobId, currentId])
+
   // Poll the current job every second until it reaches a terminal status.
   const pollGen = useRef(0)
   useEffect(() => {
