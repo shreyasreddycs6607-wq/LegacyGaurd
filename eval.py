@@ -114,9 +114,10 @@ def module_translations(module: str) -> tuple[str | None, list[str]]:
 
 
 def parity_for_job(job_id: str, module: str = "CBACT04C") -> dict:
-    """Parity on the job's verified tests (stand-in for reviewer acceptance during eval)."""
+    """Parity on every job test that ran on GnuCOBOL: the stand-in for "Accept all that ran" in Review.
+    Expected outputs always come from GnuCOBOL, so a test that missed its named arm is still valid evidence."""
     cases = []
-    for t in db.query("SELECT id, inputs FROM tests WHERE job_id=? AND status='verified'", (job_id,)):
+    for t in db.query("SELECT id, inputs FROM tests WHERE job_id=?", (job_id,)):
         run_rows = db.query("SELECT outputs, rc FROM runs WHERE test_id=? ORDER BY run_id DESC LIMIT 1", (t["id"],))
         if not run_rows:
             continue
