@@ -21,7 +21,7 @@ LegacyGuard was built for CODE RED '26, Niveus Solutions PS 01, "Verified AI Mod
 
 | Program | Status | Line % | Arm % | Baseline wrong-guess % | Planted bugs caught | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| `CBACT04C` | Ready | 71.1 | 58.7 | 100 | 1 of 1 | Harness, codec, parser, `translations/cbact04c.py` and `cbact04c_bug.py` |
+| `CBACT04C` | Ready | 78.9 | 71.7 | 100 | 1 of 1 | Harness, codec, parser, `translations/cbact04c.py` and `cbact04c_bug.py` |
 | `CBACT01C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
 | `CBACT02C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
 | `CBACT03C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
@@ -33,26 +33,28 @@ LegacyGuard was built for CODE RED '26, Niveus Solutions PS 01, "Verified AI Mod
 | `CBSTM03B` | In samples, not ready | - | - | - | - | Harness pending |
 | `CSUTLDTC` | Utility, not a target | - | - | - | - | Called by other programs |
 
-### Latest evaluation (CBACT04C, 21 Dec 2026)
+### Latest evaluation (CBACT04C, 22 Dec 2026)
 
-One run per source, `gemini-3.1-flash-lite` for every call. Full table: [eval/results.md](eval/results.md).
+One live run per source, `gemini-3.1-flash-lite` for every call. Full table: [eval/results.md](eval/results.md).
 
 | Source | Line % | Arm % | Wrong expected outputs | Planted bug caught | Gemini calls | Cost USD |
 | --- | --- | --- | --- | --- | --- | --- |
-| Sample data shipped with CardDemo | 67.3 | 52.2 | - | - | 0 | 0 |
-| One-shot Gemini baseline (guesses outputs) | 74.5 | 59.8 | 100% | - | 1 | 0.002 |
-| LegacyGuard loop, 4 rounds | 71.1 | 58.7 | none: GnuCOBOL decides | 1 of 1 | 4 | 0.006 |
+| Sample data shipped with CardDemo | 67.3 | 53.3 | - | - | 0 | 0 |
+| One-shot Gemini baseline (guesses outputs) | 74.5 | 60.9 | 100% | - | 1 | 0.002 |
+| LegacyGuard: fault injection, then 4 Gemini rounds | 78.9 | 71.7 | none: GnuCOBOL decides | 1 of 1 | 4 | 0.006 |
 
 What this shows, and what it doesn't:
-- The baseline reached slightly more lines, but every expected output it guessed was wrong. Its tests
-  cannot be used as they are; LegacyGuard's can, because GnuCOBOL produced every expected output.
-- The planted rounding bug is caught by a test with a balance of 1000.40 at 15%, where truncation
-  gives 12.50 and `round()` gives 12.51. Gemini named the wrong branch arm for that test, so it shows
-  as Unverified, but its expected output came from GnuCOBOL like every other test. Review's
-  "Accept all that ran" keeps it; the evaluation does the same.
-- One run per source. The Gemini replies were recorded live on 21 Dec and replayed from `cache/`
-  (`LG_REPLAY=1`) for the final run, so the time column in `eval/results.md` is not a fair speed figure.
-  Calls, tokens and cost are those of the live calls.
+- LegacyGuard reached more lines and arms than the baseline, and every expected output came from
+  GnuCOBOL. Every output the baseline guessed was wrong, so its tests cannot be used as they are.
+- Ten of the arms are OPEN failures, which no record contents can reach. LegacyGuard reaches them by
+  running one test per file with that file missing (fault injection, no Gemini call).
+- The planted rounding bug was caught by a test with two balances for the same account
+  (expected 4.16, the buggy translation gives 4.17).
+- Still uncovered: CLOSE and WRITE failures, which need faults this harness cannot inject yet, and
+  the final-account update in line 220. That line is dead code: the read loop exits before reaching it,
+  so CBACT04C never updates the last account's balance. A rewrite that "fixes" this would change behaviour.
+- One run per source on 22 Dec. Gemini answered with HTTP 503 (high demand) at times, and the client
+  retried, so the time column is not a fair speed figure.
 
 Programs that use `EXEC CICS` or `EXEC SQL` cannot run on GnuCOBOL. They are reported as unsupported with
 the reason, not left out. Check the current status in the app.
