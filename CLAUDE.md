@@ -19,8 +19,11 @@ GnuCOBOL, produces the EXPECTED OUTPUTS. Gemini never decides expected outputs.
 
 ## Verified facts (tested 6 Dec 2026, do not change without re-testing)
 - Compile CBACT04C as a module:
-  `cobc -m -std=ibm -fsign=EBCDIC -g -A "--coverage -fno-lto -O0" -Q "--coverage -fno-lto" -I samples/cpy -o build/CBACT04C.so samples/CBACT04C.cbl`
+  `cobc -m -std=ibm -fsign=EBCDIC -fdefaultbyte=32 -g -A "--coverage -fno-lto -O0" -Q "--coverage -fno-lto" -I samples/cpy -o build/CBACT04C.so samples/CBACT04C.cbl`
 - Without `-fsign=EBCDIC`, negative balances are silently read as positive.
+- Without `-fdefaultbyte=32`, bytes that the program never writes (the tail of TRAN-DESC after its
+  STRING) depend on the GnuCOBOL build: spaces on WSL, NUL bytes on GitHub's Ubuntu runner.
+  Tested 21 Dec 2026.
 - Harness (in starter/, later runner/harness/):
   - RUNINT.cob is the driver: CBACT04C has PROCEDURE DIVISION USING a 10-char PARM date.
   - CEE3ABD.cob stubs IBM's abend service (prints the code, return code 16).
