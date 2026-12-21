@@ -208,8 +208,9 @@ def module_jobs(mid: str):
                      for r in rows]}
 
 
-def _test_out(t: dict) -> dict:
-    run = db.query("SELECT * FROM runs WHERE test_id=? ORDER BY run_id DESC LIMIT 1", (t["id"],))
+def _test_out(t: dict, run: list[dict] | None = None) -> dict:
+    if run is None:
+        run = db.query("SELECT * FROM runs WHERE test_id=? ORDER BY run_id DESC LIMIT 1", (t["id"],))
     rr = None
     if run:
         r = run[0]
@@ -219,7 +220,7 @@ def _test_out(t: dict) -> dict:
               "outputs": outputs, "lines_hit": json.loads(r["lines_hit"]), "arms_hit": json.loads(r["arms_hit"]),
               "stdout": r["stdout"], "error": r["error"]}
     inputs = json.loads(t["inputs"])
-    sensitive = any(rows for k, rows in inputs.items() if k in ("XREFFILE", "ACCTFILE"))
+    sensitive = any(isinstance(rows, list) and rows for k, rows in inputs.items() if k in ("XREFFILE", "ACCTFILE"))
     return {"id": t["id"], "module": t["module"], "round": t["round"], "target_arm": t["target_arm"],
             "rationale": t["rationale"], "inputs": inputs, "status": t["status"], "decision": t["decision"],
             "provenance": {**json.loads(t["provenance"] or "{}"), "run_id": rr and rr["run_id"]},
@@ -230,11 +231,12 @@ def _test_out(t: dict) -> dict:
 def tests(mid: str):
     _module(mid)
     rows = db.query("SELECT * FROM tests WHERE module=? ORDER BY id", (mid,))
-    now = datetime.now(timezone.utc).isoformat()
-    for t in rows:
-        if not t["shown_at"]:
-            db.execute("UPDATE tests SET shown_at=? WHERE id=?", (now, t["id"]))
-    return [_test_out(t) for t in rows]
+    db.execute("UPDATE tests SET shown_at=? WHERE module=? AND shown_at IS NULL",
+               (datetime.now(timezone.utc).isoformat(), mid))
+    latest = {r["test_id"]: r for r in db.query(  # each test's latest run, in one query
+        "SELECT r.* FROM runs r JOIN (SELECT test_id, MAX(run_id) AS m FROM runs GROUP BY test_id) x"
+        " ON r.run_id = x.m JOIN tests t ON t.id = r.test_id WHERE t.module=?", (mid,))}
+    return [_test_out(t, [latest[t["id"]]] if t["id"] in latest else []) for t in rows]
 
 
 @app.post("/api/modules/{mid}/tests")
