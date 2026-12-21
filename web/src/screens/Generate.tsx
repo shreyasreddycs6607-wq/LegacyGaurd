@@ -91,6 +91,7 @@ export default function Generate() {
                 <div key={i} className="flex hover:bg-surface"><span className="w-10 shrink-0 text-right pr-3 text-muted select-none">{i + 1}</span><span className={`whitespace-pre-wrap ${lineTone(l)}`}>{l}</span></div>
               ))}
               {running && <div className="pl-10 text-muted">waiting for the next result…</div>}
+              {!running && job && !job.log.length && <div className="p-3 text-muted">This job ran before the server last restarted, so its log was not kept. Run generation again to see a live log.</div>}
             </div>
           </Panel>
           {job?.status === 'done' && <Button onClick={() => nav('/review')}>Next: Review</Button>}

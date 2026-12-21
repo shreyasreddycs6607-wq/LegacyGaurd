@@ -94,6 +94,9 @@ def test_full_flow(client):
             break
         time.sleep(0.2)
     assert j["status"] == "done" and j["stop_reason"]
+    main.JOBS.pop(job)  # as after a server restart: the finished job comes back whole from the database
+    again = client.get(f"/api/jobs/{job}").json()
+    assert again["log"] == j["log"] and again["lines_hit"] == j["lines_hit"] and again["rounds"] == j["rounds"]
     tests = client.get("/api/modules/CBACT04C/tests").json()
     for t in tests:
         if t["status"] == "verified":
@@ -169,3 +172,10 @@ def test_upload_accepts_latin1_comments(client):
     r = _upload(client, "lat1.cbl", data).json()
     assert "no test harness" in r["message"]  # decoded and compiled; only the harness is missing
 
+
+
+def test_upload_saved_as_ready_earlier_is_reported_unsupported(client):
+    from engine import db
+    client.get("/api/modules")
+    db.execute("INSERT INTO modules (id, name, source_path, copy_dir, status, reason) VALUES ('OLD','OLD','','','ready','')")
+    assert next(m for m in client.get("/api/modules").json()["modules"] if m["id"] == "OLD")["status"] == "unsupported"

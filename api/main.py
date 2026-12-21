@@ -179,6 +179,10 @@ def start_generate(mid: str):
     return {"job_id": job["job_id"]}
 
 
+JOB_KEYS = ("job_id", "status", "round", "max_rounds", "line_pct", "arm_pct", "stop_reason", "log",
+            "rounds", "model", "error", "lines_hit", "executable", "arms_covered", "gemini_calls")
+
+
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id: str):
     job = JOBS.get(job_id)
@@ -187,10 +191,10 @@ def get_job(job_id: str):
         if not row:
             raise ApiError(404, "not_found", f"No job {job_id}.")
         r = row[0]
+        if r.get("snapshot"):
+            return {k: json.loads(r["snapshot"]).get(k) for k in JOB_KEYS}
         return {**r, "round": r["rounds"], "max_rounds": config.MAX_ROUNDS, "log": [], "rounds": []}
-    keys = ("job_id", "status", "round", "max_rounds", "line_pct", "arm_pct", "stop_reason", "log",
-            "rounds", "model", "error", "lines_hit", "executable", "arms_covered", "gemini_calls")
-    return {k: job.get(k) for k in keys}
+    return {k: job.get(k) for k in JOB_KEYS}
 
 
 @app.get("/api/modules/{mid}/jobs")

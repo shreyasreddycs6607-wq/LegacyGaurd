@@ -76,14 +76,15 @@ def analyze(source: str | None = None, on_event=None) -> dict:
     for p in pm["paragraphs"]:
         claim = gp.get(p["name"])
         paragraphs.append({**p, "purpose": (claim or {}).get("purpose", ""),
-                           "verified": claim is None or claim.get("start") == p["start"]})
+                           "verified": (claim or {}).get("start") in (None, p["start"])})
     branches = []
     for b in pm["branches"]:
         arms = []
         for a in b["arms"]:
             claim = ga.get(a["id"])
             claimed = (claim or {}).get("start")
-            ok = claim is None or claimed == a["start"] or (a["start"] is None and claimed in (0, None))
+            # Only a line number Gemini actually gave, and got wrong, is Unverified. A missing one is no claim.
+            ok = claimed in (None, a["start"]) or (a["start"] is None and claimed == 0)
             arms.append({**a, "rule": (claim or {}).get("rule", ""), "verified": ok})
         branches.append({**b, "arms": arms})
     files = [{**f, "purpose": gf.get(f["key"], {}).get("purpose", "")} for f in pm["files"]]
