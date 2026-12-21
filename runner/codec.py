@@ -15,7 +15,6 @@ EBCDIC overpunch (SIGN DISPLAY):
   Negative last digit: } J K L M N O P Q R  for 0-9
 """
 
-import struct
 from decimal import Decimal, InvalidOperation
 
 # ── DISPLAY / EBCDIC overpunch ────────────────────────────────────────────────

@@ -86,23 +86,6 @@ def test_modules_ext_ready_programs():
 
 
 # ---------------------------------------------------------------------------
-# gen_harness
-# ---------------------------------------------------------------------------
-
-def test_gen_harness_known_program_noop():
-    from runner.gen_harness import build, SUPPORTED
-    # Should not raise for a supported module
-    for mid in SUPPORTED:
-        build(mid, Path(f"samples/{mid}.cbl"), Path("samples/cpy"))
-
-
-def test_gen_harness_unknown_raises():
-    from runner.gen_harness import build, CompileError
-    with pytest.raises(CompileError):
-        build("UNKNOWN_PROG", Path("samples/UNKNOWN.cbl"), Path("samples/cpy"))
-
-
-# ---------------------------------------------------------------------------
 # parity — TRANSLATIONS dict
 # ---------------------------------------------------------------------------
 

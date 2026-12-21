@@ -48,11 +48,3 @@ def ensure_all_registered() -> None:
             (mid, mid, str(src) if src.exists() else "", str(CPY), status, reason)
         )
 
-
-def list_all() -> list[dict]:
-    """Return all CardDemo program registry entries."""
-    ensure_all_registered()
-    return [
-        {"id": r["id"], "name": r["name"], "status": r["status"], "reason": r["reason"]}
-        for r in db.query("SELECT * FROM modules ORDER BY id")
-    ]
