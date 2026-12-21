@@ -78,7 +78,7 @@ export default function Generate() {
             <Panel title="Rounds">
               <table className="data"><thead><tr><th>Round</th><th>Target arms</th><th>Tests</th><th>Hit target</th><th>Invalid records</th><th>Lines</th><th>Arms</th></tr></thead>
                 <tbody>{job.rounds.map((r) => (
-                  <tr key={r.round}><td className="font-mono">{r.round}</td><td className="font-mono">{r.targets.join(' ')}</td><td className="font-mono">{r.tests}</td>
+                  <tr key={r.round}><td className="font-mono">{r.round === 0 ? <span title="Written by LegacyGuard, not Gemini: one file missing per test">faults</span> : r.round}</td><td className="font-mono">{r.targets.join(' ')}</td><td className="font-mono">{r.tests}</td>
                     <td className="font-mono">{r.verified}/{r.tests}</td><td className={`font-mono ${r.encode_errors ? 'text-warn' : ''}`}>{r.encode_errors}</td>
                     <td className="font-mono">{r.line_pct}%</td><td className="font-mono">{r.arm_pct}%</td></tr>
                 ))}</tbody></table>

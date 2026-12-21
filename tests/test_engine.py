@@ -49,3 +49,4 @@ def test_loop_raises_coverage_and_logs_bad_records():
     assert {f["target_arm"] for f in faults} == {"B06.else", "B08.else", "B10.else", "B12.else", "B14.else"}
     assert all(f["status"] == "verified" and "fault-injection" in f["provenance"] for f in faults)
     assert any(l.startswith(tuple("0123456789")) and "Fault injection: 5 tests" in l for l in job["log"])
+    assert job["rounds"][0]["round"] == 0 and job["rounds"][0]["verified"] == 5
