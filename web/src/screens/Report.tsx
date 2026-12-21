@@ -17,13 +17,13 @@ export default function Report() {
   const ready = rep && rep.available !== false && rep.rows.length > 0
   return (
     <div className="px-10 py-8 space-y-5 max-w-6xl">
-      <h1 className="text-4xl font-bold">How well did it do?</h1>
+      <h1 className="text-3xl font-bold">Evaluation & Run Report</h1>
       <p className="text-sm text-muted">{SCOPE_LINE}</p>
       <ErrorPanel error={err} onRetry={load} />
       <Panel title={<>Evaluation: same module, three sources {rep?.generated_at && <span className="font-mono text-xs text-muted ml-2">{rep.generated_at}, {rep.runs_per_source} run(s) per source</span>}</>}
         actions={ready ? <a className="text-sm text-accent underline" href={api.reportHtmlUrl()} target="_blank" rel="noreferrer">Export HTML</a> : undefined}>
         {!rep ? <SkeletonRows rows={3} cols={8} /> : !ready ? (
-          <Empty>No evaluation results yet. They are written by <span className="font-mono">python eval.py</span> on the server (eval/results.json).</Empty>
+          <Empty>No baseline evaluation file found (<span className="font-mono">eval/results.json</span>). Run <span className="font-mono">python eval.py</span> or inspect live server runs below.</Empty>
         ) : (
           <table className="data">
             <thead><tr><th>Source</th><th>Line %</th><th>Arm %</th><th>Wrong expected outputs</th><th>Gemini calls</th><th>Tokens in / out</th><th>Seconds</th><th>Est. cost (USD)</th><th>Failed runs</th></tr></thead>

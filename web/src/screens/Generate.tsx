@@ -48,7 +48,7 @@ export default function Generate() {
       <ErrorPanel error={s.jobError} />
 
       {!job && !running ? (
-        <Panel><Empty>Press Start to generate tests. Coverage is measured on GnuCOBOL after every test.</Empty></Panel>
+        <Panel><Empty>No generation job run yet. Click Generate tests to propose inputs and measure GnuCOBOL coverage.</Empty></Panel>
       ) : (
         <>
           <Panel title="Coverage" actions={
@@ -63,10 +63,10 @@ export default function Generate() {
               <Meter label="Line coverage" pct={job?.line_pct ?? 0} />
               <Meter label="Branch arm coverage" pct={job?.arm_pct ?? 0} />
             </div>
-            {lastRetry && <div className="mx-3 mb-3 border border-warn bg-amber-50 px-3 py-2 text-sm"><b className="text-warn">Gemini returned HTTP 429.</b> <span className="font-mono">{lastRetry.slice(9)}</span></div>}
-            {job?.log.some((l) => l.includes('using saved replies')) && <div className="mx-3 mb-3 border border-warn bg-amber-50 px-3 py-2 text-sm font-semibold text-warn">Gemini quota reached - using saved replies</div>}
+            {lastRetry && <div className="mx-3 mb-3 border border-warn-border bg-warn-bg px-3 py-2 text-sm"><b className="text-warn">Gemini returned HTTP 429.</b> <span className="font-mono">{lastRetry.slice(9)}</span></div>}
+            {job?.log.some((l) => l.includes('using saved replies')) && <div className="mx-3 mb-3 border border-warn-border bg-warn-bg px-3 py-2 text-sm font-semibold text-warn">Gemini quota reached - using saved replies</div>}
             {job?.stop_reason && (
-              <div className={`mx-3 mb-3 border px-3 py-2 text-sm ${job.stop_reason === 'quota' || job.stop_reason === 'error' || job.stop_reason === 'replay_miss' ? 'border-fail bg-red-50' : 'border-line bg-page'}`}>
+              <div className={`mx-3 mb-3 border px-3 py-2 text-sm ${job.stop_reason === 'quota' || job.stop_reason === 'error' || job.stop_reason === 'replay_miss' ? 'border-fail-border bg-fail-bg' : 'border-line bg-page'}`}>
                 <b>Stopped:</b> {STOP[job.stop_reason] ?? job.stop_reason}
                 {job.error && <div className="font-mono text-[13px] mt-1">{job.error}</div>}
                 {job.stop_reason === 'quota' && <div className="mt-1">Tests from earlier rounds are kept. Turn on replay mode in About to continue from saved replies.</div>}
