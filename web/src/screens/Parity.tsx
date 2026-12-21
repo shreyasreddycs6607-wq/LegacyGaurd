@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type FixSuggestion } from '../api'
 import { useStore } from '../store'
@@ -20,6 +20,9 @@ export default function Parity() {
     setFix(null)
     try { s.setParity(await api.parity(which)) } catch (e) { setErr(e) } finally { setBusy(false) }
   }
+
+  // Arriving with accepted tests and no result: run the selected translation rather than show an empty panel.
+  useEffect(() => { if (!s.parity && s.accepted > 0) run() }, [s.accepted]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const suggest = async () => {
     setBusy(true); setErr(null)
