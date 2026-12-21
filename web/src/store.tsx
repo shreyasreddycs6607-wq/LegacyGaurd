@@ -103,6 +103,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => { live = false }
   }, [moduleLoaded, jobId, currentId])
 
+  // After a reload, rebuild the sidebar's progress from the server. A job means analysis already ran,
+  // so analyze() returns the saved analysis without calling Gemini.
+  useEffect(() => {
+    if (!moduleLoaded || !jobId) return
+    let live = true
+    api.analyze().then((a) => { if (live) setAnalysis((cur) => cur ?? a) }).catch(() => {})
+    api.tests().then((ts) => { if (live) setAccepted(ts.filter((t) => t.decision === 'accepted').length) }).catch(() => {})
+    return () => { live = false }
+  }, [moduleLoaded, jobId, currentId])
+
   // Poll the current job every second until it reaches a terminal status.
   const pollGen = useRef(0)
   useEffect(() => {
