@@ -97,7 +97,7 @@ export default function Report() {
       <Panel title="Assumptions and limitations">
         <ul className="list-disc pl-8 py-3 pr-3 text-sm space-y-1">
           {(rep?.assumptions?.length ? rep.assumptions : DEFAULT_ASSUMPTIONS).map((a) => <li key={a}>{a}</li>)}
-          <li>Parity results are evidence within the tested inputs, not a guarantee of equivalence.</li>
+          <li>Parity results are evidence within the tested inputs. Inputs outside them were not checked.</li>
           <li>The pass rate on unmodified code is 100% by construction. Coverage and caught bugs are the real measures.</li>
         </ul>
       </Panel>

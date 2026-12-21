@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from runner.parity import check
@@ -22,4 +24,4 @@ def test_bug_translation_caught(cases):
     assert r["tests_passed"] == 0
     d = next(d for d in r["diffs"] if d["field"] == "TRAN-AMT")
     assert (d["expected"], d["actual"]) == ("12.50", "12.51")
-    assert "guarantee" in r["note"] and "evidence within the tested inputs" in r["note"].lower()
+    assert "evidence within the tested inputs" in r["note"].lower() and not re.search(r"guarant|equivalen", r["note"], re.I)

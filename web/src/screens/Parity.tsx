@@ -89,7 +89,7 @@ export default function Parity() {
               )}
             </div>
           )}
-          <div className="px-3 py-2 border-t border-line text-sm font-medium">Evidence within the tested inputs, not a guarantee of equivalence.</div>
+          <div className="px-3 py-2 border-t border-line text-sm font-medium">Evidence within the tested inputs. Inputs outside them were not checked.</div>
         </Panel>
       )}
       <Button variant="secondary" onClick={() => nav('/report')}>Next: Report</Button>
