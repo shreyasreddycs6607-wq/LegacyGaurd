@@ -14,6 +14,11 @@ Fill this in from Google AI Studio on 8 Dec, and check it again on 11 Dec
 - `gemini-flash-latest` and `gemini-flash-lite-latest` (the defaults in `engine/config.py`) were tried first.
   One returned 404 and `gemini-flash-lite-latest` returned repeated 503s, so the demo host sets both
   `LG_ANALYSIS_MODEL` and `LG_GENERATION_MODEL` to `gemini-3.5-flash`.
+- 21-22 Dec: `gemini-flash-lite-latest` and `gemini-2.5-flash` returned 404 for a new key ("no longer
+  available to new users"), and `gemini-3.5-flash` and `gemini-3.5-flash-lite` returned repeated 503s (high
+  demand). `gemini-3.1-flash-lite` answered, and the evaluation in `eval/results.md` uses it for every call.
+  The defaults in `engine/config.py` are now `gemini-3.5-flash` (analysis) and `gemini-3.1-flash-lite`
+  (generation). The demo host still sets its own values.
 - Still to do by hand: open Google AI Studio and fill in the free-tier limits and prices above.
   This was not checked automatically.
 

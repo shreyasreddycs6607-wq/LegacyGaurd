@@ -65,7 +65,8 @@ the reason, not left out. Check the current status in the app.
 | --- | --- | --- |
 | Analysis | The parser lists paragraphs and every `IF`, `EVALUATE` and `READ INVALID KEY` arm, plus the files used. Gemini adds a plain-English rule for each arm. If Gemini gets a line number wrong, the item is marked Unverified | `runner/branches.py`, `engine/analyze.py` |
 | Generate | Gemini proposes test inputs as JSON field values. A fixed codec turns them into fixed-width records, with EBCDIC overpunch signs | `engine/generate.py`, `runner/codec.py` |
-| Execute | Each test runs on GnuCOBOL in its own temp folder. `gcov` gives per-line hits, and arm coverage is worked out from them | `runner/run.py`, `runner/coverage.py` |
+| Execute | Each test runs on GnuCOBOL in its own temp folder. `gcov` gives per-line hit counts, and arm coverage is worked out from them (an empty ELSE inside a loop counts when its IF ran more often than its THEN) | `runner/run.py`, `runner/coverage.py` |
+| Fault injection | Before asking Gemini, LegacyGuard runs one test per file with that file missing, so its OPEN fails. That reaches the open-error arms, which no record contents can | `engine/generate.py` (`fault_tests`), `runner/run.py` |
 | Repair loop | Uncovered arms and failed attempts go back to Gemini, up to four rounds. It stops on a plateau, the round limit, or the quota | `engine/loop.py` |
 | Review | Accept, reject or edit a test, or write your own inputs (`POST /api/modules/{id}/tests`). Each test shows Verified or Unverified, depending on whether its run hit the arm it was meant for. Tests whose inputs hold card or account numbers get a Sensitive badge | `web/`, Review screen |
 | Parity | The accepted tests run against `translations/cbact04c.py` (correct) and `cbact04c_bug.py` (uses `round()` instead of truncation). Gemini can suggest a fix, and the server re-runs the tests to check it | `runner/parity.py`, `engine/suggest_fix.py` |
@@ -82,8 +83,9 @@ Parity results are **evidence within the tested inputs**. They say nothing about
 | `baseline` | Same as `generate` | Ten tests with guessed outputs, used only to measure how often a guess is wrong |
 | `suggest_fix` | Same as `analyze` | One patch to the Python translation. The server re-runs the accepted tests on it |
 
-The defaults in `engine/config.py` are older model names. The demo server sets its own values through `.env`
-or the Render environment settings.
+The defaults in `engine/config.py` are `gemini-3.5-flash` (analysis) and `gemini-3.1-flash-lite`
+(generation), both checked live on 22 Dec. The demo server sets its own values through `.env` or the
+Render environment settings.
 
 Every call goes through `engine/gemini_client.py`. It keeps a disk cache in `cache/`, supports replay mode
 (`LG_REPLAY=1`), retries 429 and 5xx errors four times with exponential backoff and jitter, and logs each call
