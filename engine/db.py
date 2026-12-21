@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = ROOT / "data" / "legacyguard.db"
 _lock = threading.Lock()
+_ready: set[Path] = set()  # databases whose schema this process has already applied
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS gemini_calls (
@@ -40,12 +41,14 @@ def conn() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(exist_ok=True)
     c = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
     c.row_factory = sqlite3.Row
-    c.executescript(SCHEMA)
-    for m in MIGRATIONS:
-        try:
-            c.execute(m)
-        except sqlite3.OperationalError:
-            pass  # already applied
+    if DB_PATH not in _ready or not DB_PATH.exists():
+        c.executescript(SCHEMA)
+        for m in MIGRATIONS:
+            try:
+                c.execute(m)
+            except sqlite3.OperationalError:
+                pass  # already applied
+        _ready.add(DB_PATH)
     return c
 
 

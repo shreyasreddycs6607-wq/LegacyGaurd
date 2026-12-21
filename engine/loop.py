@@ -177,9 +177,9 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
             if len(hit) == before_lines and len(covered) == before_arms and not errors:
                 stop = "plateau"
                 break
-        job["status"] = "done"
+        final = "done"
     except Exception as e:  # keep the failure visible in the UI and the report
-        job["status"], stop, job["error"] = "failed", "error", f"{type(e).__name__}: {e}"
+        final, stop, job["error"] = "failed", "error", f"{type(e).__name__}: {e}"
         log(f"Loop failed: {job['error']}")
     job["stop_reason"] = stop
     calls = db.query("SELECT COUNT(*) AS n, COALESCE(SUM(tokens_in),0) AS ti, COALESCE(SUM(tokens_out),0) AS tout"
@@ -189,11 +189,13 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                arms_covered=sorted(covered))
     db.execute("UPDATE jobs SET status=?, stop_reason=?, line_pct=?, arm_pct=?, rounds=?, gemini_calls=?,"
                " tokens_in=?, tokens_out=?, seconds=?, error=? WHERE job_id=?",
-               (job["status"], stop, job["line_pct"], job["arm_pct"], job["round"], calls["n"], calls["ti"],
+               (final, stop, job["line_pct"], job["arm_pct"], job["round"], calls["n"], calls["ti"],
                 calls["tout"], job["seconds"], job.get("error"), job["job_id"]))
     log(f"Stopped: {stop}")
     # The whole finished job, so a reload or a server restart shows its log, rounds and covered lines.
-    db.execute("UPDATE jobs SET snapshot=? WHERE job_id=?", (db.dumps(job), job["job_id"]))
+    # Saved before the job reports its final status, so a reader that sees "done" always finds the snapshot.
+    db.execute("UPDATE jobs SET snapshot=? WHERE job_id=?", (db.dumps({**job, "status": final}), job["job_id"]))
+    job["status"] = final
     if not quiet:
         print(f"\n{'round':>5} {'tests':>5} {'verif':>5} {'lines%':>7} {'arms%':>6}")
         for r in job["rounds"]:
