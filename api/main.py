@@ -192,6 +192,17 @@ def get_job(job_id: str):
     return {k: job.get(k) for k in keys}
 
 
+@app.get("/api/modules/{mid}/jobs")
+def module_jobs(mid: str):
+    """Newest first. A job still running here reports its live status, which the table only gets at the end."""
+    _module(mid)
+    rows = db.query("SELECT job_id, status, stop_reason, line_pct, arm_pct, created_at FROM jobs"
+                    " WHERE module=? ORDER BY job_id DESC LIMIT 20", (mid,))
+    live = ("status", "stop_reason", "line_pct", "arm_pct")
+    return {"jobs": [{**r, **{k: JOBS[r["job_id"]].get(k) for k in live}} if r["job_id"] in JOBS else r
+                     for r in rows]}
+
+
 def _test_out(t: dict) -> dict:
     run = db.query("SELECT * FROM runs WHERE test_id=? ORDER BY run_id DESC LIMIT 1", (t["id"],))
     rr = None

@@ -34,6 +34,7 @@ export type Job = {
   rounds?: Round[]; model?: string; error?: string | null
   lines_hit?: number[]; executable?: number[]; arms_covered?: string[]; gemini_calls?: number
 }
+export type JobSummary = Pick<Job, 'status' | 'line_pct' | 'arm_pct' | 'stop_reason'> & { job_id: string; created_at: string }
 export type Record_ = Record<string, string | number>
 export type RunResult = {
   test_id: string; run_id: string; rc: number; duration_ms: number
@@ -103,6 +104,7 @@ export const api = {
   analyze: (refresh = false) => call<Analysis>('POST', `/api/modules/${moduleRef.id}/analyze${refresh ? '?refresh=true' : ''}`),
   generate: () => call<{ job_id: string }>('POST', `/api/modules/${moduleRef.id}/generate`),
   job: (id: string) => call<Job>('GET', `/api/jobs/${id}`),
+  jobs: () => call<{ jobs: JobSummary[] }>('GET', `/api/modules/${moduleRef.id}/jobs`).then((r) => r.jobs),
   tests: () => call<TestCase[]>('GET', `/api/modules/${moduleRef.id}/tests`),
   decide: (id: string, decision: 'accept' | 'reject') => call<TestCase>('PATCH', `/api/tests/${id}`, { decision }),
   edit: (id: string, inputs: TestCase['inputs']) => call<TestCase>('PATCH', `/api/tests/${id}`, { inputs }),
@@ -143,6 +145,7 @@ async function fixture<T>(method: string, path: string, body?: any): Promise<T> 
   if (p.endsWith('/source')) return out({ module: moduleRef.id, source: sourceFx.replace(/\r\n/g, '\n') })
   if (p.endsWith('/analyze')) return out(analysisFx)
   if (p.endsWith('/generate')) { fx.jobPolls = 0; return out({ job_id: 'J0001' }) }
+  if (p.endsWith('/jobs')) return out({ jobs: fx.jobPolls ? [{ job_id: 'J0001', status: 'done', stop_reason: (jobFx as unknown as Job).stop_reason, line_pct: 0, arm_pct: 0, created_at: '' }] : [] })
   if (p.startsWith('/api/jobs/')) {
     // Replay the fixture job over a few polls so the meter and feed animate.
     const full = jobFx as unknown as Job
