@@ -20,6 +20,7 @@ export default function Report() {
       <h1 className="text-3xl font-bold">Evaluation & Run Report</h1>
       <p className="text-sm text-muted">{SCOPE_LINE}</p>
       <ErrorPanel error={err} onRetry={load} />
+      {ready && <Verdict rep={rep} />}
       <Panel title={<>Evaluation: same module, three sources {rep?.generated_at && <span className="font-mono text-xs text-muted ml-2">{rep.generated_at}, {rep.runs_per_source} run(s) per source</span>}</>}
         actions={ready ? <a className="text-sm text-accent underline" href={api.reportHtmlUrl()} target="_blank" rel="noreferrer">Export HTML</a> : undefined}>
         {!rep ? <SkeletonRows rows={3} cols={8} /> : !ready ? (
@@ -41,7 +42,7 @@ export default function Report() {
         )}
       </Panel>
 
-      {ready && <Panel title="Coverage race"><div className="p-3"><RaceChart rows={rep.rows} /></div></Panel>}
+      {ready && <Panel title="Coverage by source"><div className="p-3"><RaceChart rows={rep.rows} /></div></Panel>}
 
       {ready && (
         <Panel title="Every run, failures included">
@@ -105,6 +106,22 @@ export default function Report() {
   )
 }
 
+/** The evaluation in one sentence, from the numbers below it. */
+function Verdict({ rep }: { rep: ReportT }) {
+  const row = (src: string) => rep.rows.find((r) => r.source === src)
+  const lg = row('legacyguard'), base = row('baseline'), sample = row('sample_data')
+  const par = rep.runs.find((r) => r.source === 'legacyguard' && r.parity)?.parity
+  if (!lg) return null
+  return (
+    <p className="text-lg leading-relaxed max-w-4xl border-l-4 border-accent pl-4">
+      LegacyGuard took branch-arm coverage{sample ? <> from <b className="font-mono">{fmt(sample.arm_pct, '%')}</b> (shipped data)</> : ''} to{' '}
+      <b className="font-mono">{fmt(lg.arm_pct, '%')}</b>, with every expected output produced by GnuCOBOL
+      {par && <>, and its tests {par.bug_caught ? <b className="text-pass">caught the planted rounding bug</b> : <b className="text-fail">missed the planted rounding bug</b>}</>}.
+      {base?.wrong_expected != null && <> The one-shot baseline reached <b className="font-mono">{fmt(base.arm_pct, '%')}</b>, but <b className="text-fail">{base.wrong_expected}% of the outputs it guessed were wrong</b>, so its tests cannot be used as they are.</>}
+    </p>
+  )
+}
+
 /** Horizontal bars, plain SVG: line % (solid) and arm % (outline) per source. */
 function RaceChart({ rows }: { rows: ReportRow[] }) {
   const W = 760, labelW = 210, barW = W - labelW - 60, rowH = 54
@@ -122,7 +139,9 @@ function RaceChart({ rows }: { rows: ReportRow[] }) {
         const lw = (barW * (r.line_pct ?? 0)) / 100, aw = (barW * (r.arm_pct ?? 0)) / 100
         return (
           <g key={r.source}>
-            <text x={0} y={y + 22} fontSize="14" fill="var(--color-ink)" fontWeight={r.source === 'legacyguard' ? 700 : 400}>{LABEL[r.source]}</text>
+            <text x={0} y={y + 18} fontSize="14" fill="var(--color-ink)" fontWeight={r.source === 'legacyguard' ? 700 : 400}>{LABEL[r.source]}</text>
+            {r.source === 'baseline' && r.wrong_expected != null && <text x={0} y={y + 35} fontSize="12" fill="var(--color-fail)">{r.wrong_expected}% of its outputs wrong</text>}
+            {r.source === 'legacyguard' && <text x={0} y={y + 35} fontSize="12" fill="var(--color-pass)">outputs from GnuCOBOL</text>}
             <rect x={labelW} y={y} width={lw} height={16} fill="#16a34a" />
             <text x={labelW + lw + 6} y={y + 13} fontSize="12" fill="var(--color-ink)" fontFamily="ui-monospace, monospace">lines {fmt(r.line_pct, '%')}</text>
             <rect x={labelW} y={y + 20} width={aw} height={16} fill="none" stroke="#16a34a" strokeWidth={1.5} />
