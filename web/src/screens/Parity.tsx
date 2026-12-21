@@ -28,8 +28,7 @@ export default function Parity() {
 
   return (
     <div className="px-10 py-8 space-y-5 max-w-6xl">
-      <p className="text-sm text-muted">Step 3 of 3</p>
-      <h1 className="text-4xl font-bold">Does the new code match the old?</h1>
+      <h1 className="text-3xl font-bold">Parity check: Python translation vs. GnuCOBOL</h1>
       <p className="text-muted max-w-3xl">The same accepted tests ran on GnuCOBOL (the old COBOL). Now they run on the new Python code. Any difference is listed below.</p>
       <Panel title="Choose the new Python code to test">
         <div className="p-3 flex items-center gap-4">
@@ -51,10 +50,10 @@ export default function Parity() {
       <ErrorPanel error={err} onRetry={() => run()} />
 
       {busy && !res ? <Panel><SkeletonRows rows={3} cols={6} /></Panel> : !res ? (
-        <Panel><Empty>Choose a translation to run the accepted tests against it.</Empty></Panel>
+        <Panel><Empty>Select a Python translation above to run all accepted tests against it.</Empty></Panel>
       ) : (
         <Panel title="Result">
-          <div className={`px-5 py-4 flex items-center gap-5 border-b border-line border-l-4 ${res.tests_passed === res.tests_run ? 'border-l-pass bg-green-50' : 'border-l-fail bg-red-50'}`}>
+          <div className={`px-5 py-4 flex items-center gap-5 border-b border-line border-l-4 ${res.tests_passed === res.tests_run ? 'border-l-pass bg-pass-bg' : 'border-l-fail bg-fail-bg'}`}>
             <span className={`font-mono text-4xl font-semibold tnum ${res.tests_passed === res.tests_run ? 'text-pass' : 'text-fail'}`}>{res.tests_passed}/{res.tests_run}</span>
             <div>
               <div className="font-semibold text-[17px]">{res.tests_passed === res.tests_run ? 'Every accepted test matches GnuCOBOL' : `${res.tests_run - res.tests_passed} accepted test${res.tests_run - res.tests_passed === 1 ? '' : 's'} found a difference`}</div>
@@ -68,7 +67,7 @@ export default function Parity() {
                 <tr key={i}>
                   <td className="font-mono">{d.test_id}</td><td className="font-mono">{d.file}</td><td className="font-mono">{d.record ?? '-'}</td><td className="font-mono">{d.field}</td>
                   <td className="font-mono text-[15px]">{d.expected}</td>
-                  <td className="font-mono text-[15px] bg-red-50 text-fail font-semibold border-l-2 border-fail">{d.actual}</td>
+                  <td className="font-mono text-[15px] bg-fail-bg text-fail font-semibold border-l-2 border-fail">{d.actual}</td>
                 </tr>
               ))}</tbody>
             </table>
@@ -81,8 +80,8 @@ export default function Parity() {
                 <div className="mt-4 space-y-3 text-sm">
                   <p className="text-[15px]">{fix.cause}</p>
                   <p className="text-muted">COBOL lines: <span className="font-mono text-ink">{fix.cobol_lines?.join(', ') || 'none cited'}</span>. Change in <span className="font-mono text-ink">{fix.file}</span>:</p>
-                  <pre className="font-mono text-[13px] bg-red-50 border-l-4 border-fail p-3 overflow-x-auto">{fix.original}</pre>
-                  <pre className="font-mono text-[13px] bg-green-50 border-l-4 border-pass p-3 overflow-x-auto">{fix.replacement}</pre>
+                  <pre className="font-mono text-[13px] bg-fail-bg border-l-4 border-fail p-3 overflow-x-auto">{fix.original}</pre>
+                  <pre className="font-mono text-[13px] bg-pass-bg border-l-4 border-pass p-3 overflow-x-auto">{fix.replacement}</pre>
                   {fix.after && <p className={`font-semibold ${fix.verified ? 'text-pass' : 'text-warn'}`}>
                     {fix.verified ? 'Verified: with this change every accepted test matches GnuCOBOL' : 'Not verified: some accepted tests still differ'} ({fix.after.passed}/{fix.after.run}, was {fix.before?.passed}/{fix.before?.run}).</p>}
                   <p className="text-muted">Gemini proposed this. The re-run on your accepted tests is the check. Nothing was written to your file.</p>

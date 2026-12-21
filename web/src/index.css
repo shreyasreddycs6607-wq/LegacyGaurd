@@ -4,17 +4,24 @@
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
   --font-display: "Space Grotesk", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --color-page: #0a1116;
-  --color-surface: #131b22;
-  --color-line: #1f2b35;
-  --color-rule: #3a4a57;
-  --color-ink: #d5dde6;
-  --color-muted: #8594a3;
+  --color-page: #0b1015;
+  --color-surface: #121921;
+  --color-elevated: #18222d;
+  --color-line: #22303e;
+  --color-rule: #384b5e;
+  --color-ink: #e6edf3;
+  --color-muted: #93a4b5;
   --color-accent: #3fb8a3;
-  --color-tint: #12262a;
+  --color-tint: #11262a;
   --color-pass: #4ade80;
+  --color-pass-bg: #0f291e;
+  --color-pass-border: #166534;
   --color-fail: #f87171;
+  --color-fail-bg: #2c1215;
+  --color-fail-border: #991b1b;
   --color-warn: #fbbf24;
+  --color-warn-bg: #2a200b;
+  --color-warn-border: #92400e;
 }
 
 html { font-size: 15px; }
@@ -30,7 +37,7 @@ table.data tbody tr:last-child td { border-bottom: 0; }
 table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }
 
 @keyframes pulse-bg { 0%, 100% { opacity: 1 } 50% { opacity: .45 } }
-.skeleton { background: #e2e8f0; border-radius: 2px; height: 12px; animation: pulse-bg 1.2s ease-in-out infinite; }
+.skeleton { background: var(--color-elevated); border-radius: 2px; height: 12px; animation: pulse-bg 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } * { transition: none !important; } }
 
 /* Monaco (vs-dark) decorations */

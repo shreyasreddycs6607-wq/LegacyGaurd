@@ -7,8 +7,8 @@ export function Button({ children, onClick, disabled, variant = 'primary', title
   const v = {
     primary: 'bg-ink text-page border-rule hover:bg-accent hover:border-accent',
     secondary: 'bg-surface text-ink border-rule hover:bg-page',
-    danger: 'bg-surface text-fail border-red-300 hover:bg-red-50',
-    pass: 'bg-surface text-pass border-green-300 hover:bg-green-50',
+    danger: 'bg-fail-bg text-fail border-fail-border hover:bg-fail/20',
+    pass: 'bg-pass-bg text-pass border-pass-border hover:bg-pass/20',
   }[variant]
   return (
     <button title={title} disabled={disabled} onClick={onClick}
@@ -21,9 +21,9 @@ export function Button({ children, onClick, disabled, variant = 'primary', title
 /** Colour means status: pass (green), fail (red), warn (amber), neutral. */
 export function Chip({ tone, children, title }: { tone: 'pass' | 'fail' | 'warn' | 'neutral' | 'accent'; children: ReactNode; title?: string }) {
   const t = {
-    pass: 'border-pass text-pass bg-green-50',
-    fail: 'border-fail text-fail bg-red-50',
-    warn: 'border-warn text-warn bg-amber-50',
+    pass: 'border-pass-border text-pass bg-pass-bg',
+    fail: 'border-fail-border text-fail bg-fail-bg',
+    warn: 'border-warn-border text-warn bg-warn-bg',
     neutral: 'border-line text-muted bg-surface',
     accent: 'border-accent text-accent bg-tint',
   }[tone]
@@ -60,7 +60,7 @@ export function Empty({ children }: { children: ReactNode }) {
 const ERROR_TITLE: Record<ErrorCode, string> = {
   invalid_input: 'The request was rejected as invalid input',
   compile_error: 'GnuCOBOL could not compile the program',
-  gemini_unavailable: 'Gemini is unavailable (quota reached or network down)',
+  gemini_unavailable: 'Gemini is unavailable (missing API key, quota reached, or network error)',
   replay_miss: 'Replay mode has no saved Gemini reply for this request',
   not_found: 'Not found',
   network: 'The LegacyGuard API is not reachable',
@@ -77,7 +77,7 @@ export function ErrorPanel({ error, onRetry }: { error: unknown; onRetry?: () =>
   const code: ErrorCode = error instanceof ApiError ? error.code : 'network'
   const msg = error instanceof Error ? error.message : String(error)
   return (
-    <div className="border border-fail border-l-4 rounded-[4px] bg-red-50 px-4 py-3 text-sm" role="alert">
+    <div className="border border-fail-border border-l-4 border-l-fail rounded-[4px] bg-fail-bg px-4 py-3 text-sm" role="alert">
       <div className="flex items-start gap-3">
         <div className="flex-1">
           <div className="font-semibold text-fail">{ERROR_TITLE[code]} <span className="font-mono text-xs">[{code}]</span></div>

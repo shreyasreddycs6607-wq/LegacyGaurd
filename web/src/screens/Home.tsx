@@ -1,18 +1,8 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { api, type ModuleInfo } from '../api'
 import { useStore } from '../store'
 import { Chip, ErrorPanel, SCOPE_LINE } from '../ui'
-
-const WORKFLOW: [string, string][] = [
-  ['Supply a module and its inputs', '/'],
-  ['Gemini explains the code', '/analysis'],
-  ['Gemini proposes tests', '/generate'],
-  ['Compile and run on GnuCOBOL', '/generate'],
-  ['Inspect evidence and risks', '/analysis'],
-  ['Accept, edit or reject each test', '/review'],
-  ['Check the translation and repeat the baseline evaluation', '/parity'],
-]
 
 const TONE = { ready: 'pass', unsupported: 'warn', failed: 'fail' } as const
 
@@ -43,26 +33,14 @@ export default function Home() {
   }
 
   return (
-    <div className="px-12 py-12 max-w-4xl">
-      <div className="mb-8 grid gap-3 md:grid-cols-3 text-sm">
-        <div className="border border-rule bg-surface p-3"><div className="font-semibold">1. Old code (COBOL)</div><div className="text-muted">Pick a program below, or upload a .cbl file. It runs on GnuCOBOL and sets the expected results.</div></div>
-        <div className="border border-rule bg-surface p-3"><div className="font-semibold">2. Tests</div><div className="text-muted">Analysis, generate, review. Accept the tests you trust.</div></div>
-        <div className="border border-rule bg-surface p-3"><div className="font-semibold">3. New code (Python)</div><div className="text-muted">On the Parity screen, pick the Python translation. Its file lives in <span className="font-mono">translations/</span>.</div></div>
-      </div>
-      <p className="text-sm text-muted mb-2">Step 1 of 3</p>
-      <h1 className="text-[52px] leading-[1.05] font-bold">Test the old code<br />before anyone touches it.</h1>
-      <p className="text-xl mt-6 max-w-2xl leading-snug">
+    <div className="px-10 py-8 max-w-4xl">
+      <h1 className="text-3xl font-bold">Select a COBOL module to test</h1>
+      <p className="text-base text-ink/90 mt-2 max-w-2xl">
         Gemini suggests inputs. The original COBOL program, run on GnuCOBOL, decides every expected output.
       </p>
-      <p className="text-sm text-muted mt-3 max-w-2xl">{SCOPE_LINE}</p>
-      <details className="mt-6 text-sm">
-        <summary className="cursor-pointer font-semibold">The full workflow, step by step</summary>
-        <ol className="mt-2 list-decimal pl-6 space-y-1">
-          {WORKFLOW.map(([label, to]) => <li key={label}><Link className="text-accent underline" to={to}>{label}</Link></li>)}
-        </ol>
-      </details>
+      <p className="text-sm text-muted mt-1.5 max-w-2xl">{SCOPE_LINE}</p>
 
-      <h2 className="text-2xl font-bold mt-12 mb-3">Pick a program</h2>
+      <h2 className="text-lg font-semibold mt-8 mb-3">Available modules</h2>
       <ErrorPanel error={s.modulesError} onRetry={s.refreshModules} />
       <ul className="border-2 border-rule bg-surface rounded-[6px] overflow-hidden">
         {s.modules.map((m) => {

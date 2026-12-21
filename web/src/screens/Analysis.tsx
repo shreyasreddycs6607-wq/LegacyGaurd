@@ -33,8 +33,8 @@ export default function AnalysisScreen() {
       </div>
       <ErrorPanel error={err} onRetry={() => run(true)} />
       {a?.gemini_error && (
-        <div className="border border-warn border-l-4 rounded-[4px] bg-amber-50 px-4 py-3 text-sm">
-          <b className="text-warn">Gemini rules unavailable.</b> {a.gemini_error} Paragraphs, branches and line numbers below come from the parser and are complete.
+        <div className="border border-warn-border border-l-4 border-l-warn rounded-[4px] bg-warn-bg px-4 py-3 text-sm">
+          <b className="text-warn">Parser structure loaded.</b> Gemini rules unavailable — showing parser lines only. ({a.gemini_error})
         </div>
       )}
       {a && flagged > 0 && <div className="text-sm"><Chip tone="warn">Unverified</Chip> {flagged} items where Gemini's line number did not match the source. The parser's lines are shown.</div>}
