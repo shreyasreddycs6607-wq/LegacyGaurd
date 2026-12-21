@@ -16,22 +16,42 @@ LegacyGuard was built for CODE RED '26, Niveus Solutions PS 01, "Verified AI Mod
   parity check and report.
 - **The other CardDemo batch programs** are in `samples/`. They are being registered one at a time. The app
   shows each one as ready or unsupported, with the reason. Nothing is marked ready until it has a harness.
-- **Coverage and evaluation numbers** are filled in by `python eval.py`. Until that has run for a program, the
-  table below says TODO.
+- **Coverage and evaluation numbers** come from `python eval.py` (results in `eval/results.md`). Only
+  CBACT04C has been evaluated so far.
 
 | Program | Status | Line % | Arm % | Baseline wrong-guess % | Planted bugs caught | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| `CBACT04C` | Ready | TODO | TODO | TODO | TODO | Harness, codec, parser, `translations/cbact04c.py` and `cbact04c_bug.py` |
-| `CBACT01C` | In samples, not ready | TODO | TODO | TODO | TODO | Harness and translation in progress |
-| `CBACT02C` | In samples, not ready | TODO | TODO | TODO | TODO | Harness and translation in progress |
-| `CBACT03C` | In samples, not ready | TODO | TODO | TODO | TODO | Harness and translation in progress |
-| `CBCUS01C` | In samples, not ready | TODO | TODO | TODO | TODO | Harness and translation in progress |
-| `CBTRN01C` | In samples, not ready | TODO | TODO | TODO | TODO | Translation exists; harness pending |
-| `CBTRN02C` | In samples, not ready | TODO | TODO | TODO | TODO | Harness pending |
-| `CBTRN03C` | In samples, not ready | TODO | TODO | TODO | TODO | Harness pending |
-| `CBSTM03A` | In samples, not ready | TODO | TODO | TODO | TODO | Harness pending |
-| `CBSTM03B` | In samples, not ready | TODO | TODO | TODO | TODO | Harness pending |
+| `CBACT04C` | Ready | 71.1 | 58.7 | 100 | 0 of 1 | Harness, codec, parser, `translations/cbact04c.py` and `cbact04c_bug.py` |
+| `CBACT01C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
+| `CBACT02C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
+| `CBACT03C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
+| `CBCUS01C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
+| `CBTRN01C` | In samples, not ready | - | - | - | - | Translation exists; harness pending |
+| `CBTRN02C` | In samples, not ready | - | - | - | - | Harness pending |
+| `CBTRN03C` | In samples, not ready | - | - | - | - | Harness pending |
+| `CBSTM03A` | In samples, not ready | - | - | - | - | Harness pending |
+| `CBSTM03B` | In samples, not ready | - | - | - | - | Harness pending |
 | `CSUTLDTC` | Utility, not a target | - | - | - | - | Called by other programs |
+
+### Latest evaluation (CBACT04C, 21 Dec 2026)
+
+One run per source, `gemini-3.1-flash-lite` for every call. Full table: [eval/results.md](eval/results.md).
+
+| Source | Line % | Arm % | Wrong expected outputs | Planted bug caught | Gemini calls | Cost USD |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sample data shipped with CardDemo | 67.3 | 52.2 | - | - | 0 | 0 |
+| One-shot Gemini baseline (guesses outputs) | 74.5 | 59.8 | 100% | - | 1 | 0.002 |
+| LegacyGuard loop, 4 rounds | 71.1 | 58.7 | none: GnuCOBOL decides | 0 of 1 | 4 | 0.006 |
+
+What this shows, and what it doesn't:
+- The baseline reached slightly more lines, but every expected output it guessed was wrong. Its tests
+  cannot be used as they are; LegacyGuard's can, because GnuCOBOL produced every expected output.
+- With this small model, the loop's tests did not include a balance where truncation and rounding
+  differ (such as 1000.40 at 15%), so they missed the planted rounding bug. A live run on 12 Dec with
+  `gemini-3.5-flash` caught it in 4 of 8 accepted tests (74.5% lines, 63% arms). The hand-written
+  edge cases in `tests/test_edge_data.py` always catch it.
+- One run per source. Rounds 1 to 3 of this run were served from the reply cache after Gemini
+  returned HTTP 503 (high demand), so the time column in `eval/results.md` is not a fair speed figure.
 
 Programs that use `EXEC CICS` or `EXEC SQL` cannot run on GnuCOBOL. They are reported as unsupported with
 the reason, not left out. Check the current status in the app.
@@ -160,7 +180,7 @@ Running on Google Cloud is covered in [docs/cloud-run.md](docs/cloud-run.md). Se
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push and on pull requests to `main`:
 - **`test`:** installs `gnucobol3`, `gcc` and `libc6-dev` on Ubuntu, builds the harness, and runs `pytest -v`.
-- **`web`:** runs `npm ci`, `npm run lint` and `npm run build` in `web/`.
+- **`web`:** runs `npm ci`, `npm run lint`, `npm test` (Vitest) and `npm run build` in `web/`.
 
 ## Facts the runner relies on
 
@@ -177,7 +197,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and on pull reque
 - Only CBACT04C is ready in the demo right now. Uploading another program returns a clear message saying why.
 - On unmodified code the pass rate is 100% by construction. The useful numbers are coverage and how many planted bugs the suite catches.
 
-The plan for taking this to the rest of the CardDemo batch programs is in [docs/pilot.md](docs/pilot.md).
+How the pieces fit together is in [docs/architecture.md](docs/architecture.md). The plan for taking this to the rest of the CardDemo batch programs is in [docs/pilot.md](docs/pilot.md).
 
 ## Licence and credits
 
