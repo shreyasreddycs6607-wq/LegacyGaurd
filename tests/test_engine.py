@@ -45,3 +45,7 @@ def test_loop_raises_coverage_and_logs_bad_records():
     statuses = {t["target_arm"]: t["status"] for t in db.query("SELECT * FROM tests")}
     assert statuses["B31.then"] == "verified" and statuses["B22.notfound"] == "verified"
     assert job["gemini_calls"] <= 6
+    faults = db.query("SELECT target_arm, status, provenance FROM tests WHERE round=0")
+    assert {f["target_arm"] for f in faults} == {"B06.else", "B08.else", "B10.else", "B12.else", "B14.else"}
+    assert all(f["status"] == "verified" and "fault-injection" in f["provenance"] for f in faults)
+    assert any(l.startswith(tuple("0123456789")) and "Fault injection: 5 tests" in l for l in job["log"])

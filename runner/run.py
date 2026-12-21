@@ -8,7 +8,7 @@ from pathlib import Path
 
 from runner import coverage
 from runner.build import build
-from runner.paths import BUILD, FILES, INPUT_KEYS, sample_records
+from runner.paths import BUILD, FILES, INPUT_KEYS, MISSING, sample_records
 
 PARM_DATE = "2022071800"
 LOAD_ENV = {"TCATBALF": "TCATIN", "XREFFILE": "XREFIN", "DISCGRP": "DISCIN", "ACCTFILE": "ACCTIN"}
@@ -39,7 +39,7 @@ def run_test(files: dict[str, list[str]] | None = None, timeout: int = 30) -> di
         env = _env(work)
         for key in INPUT_KEYS:
             recs = files.get(key)
-            if recs is None:
+            if recs is None or recs == MISSING:  # a MISSING file is loaded, then removed before the run
                 recs = sample_records(key)
             reclen = FILES[key][1]
             (work / f"{key}.txt").write_text("".join(r.ljust(reclen)[:reclen] + "\n" for r in recs))
@@ -49,11 +49,18 @@ def run_test(files: dict[str, list[str]] | None = None, timeout: int = 30) -> di
         # loader coverage is not ours; remove anything it wrote
         for g in work.glob("*.gcda"):
             g.unlink()
+        for key, recs in files.items():
+            if recs == MISSING and key in LOAD_ENV:
+                for f in work.glob(f"{key}.idx*"):
+                    f.unlink()
+            elif recs == MISSING and key == "TRANSACT":
+                env["DD_TRANSACT"] = str(work / "no-such-folder" / "TRANSACT.dat")
         p = subprocess.run([str(BUILD / "RUNINT")], cwd=work, env=env,
                            capture_output=True, text=True, timeout=timeout)
         duration_ms = int((time.perf_counter() - t0) * 1000)
-        subprocess.run([str(BUILD / "UNLOADACCT")], cwd=work, env=env,
-                       capture_output=True, text=True, timeout=timeout)
+        if files.get("ACCTFILE") != MISSING:  # with no ACCTFILE there is nothing to unload (UNLOADACCT would hang)
+            subprocess.run([str(BUILD / "UNLOADACCT")], cwd=work, env=env,
+                           capture_output=True, text=True, timeout=timeout)
         raw = (work / "TRANSACT.dat").read_bytes().decode("latin-1") if (work / "TRANSACT.dat").exists() else ""
         transact = [raw[i:i + 350] for i in range(0, len(raw), 350)]
         acct_out = work / "acct_out.txt"

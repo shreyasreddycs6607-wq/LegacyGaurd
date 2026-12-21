@@ -36,7 +36,8 @@ export default function Review() {
   const t = tests?.find((x) => x.id === sel)
   const arm = t ? arms.get(t.target_arm) : undefined
   const focus: Focus = arm?.start ? { start: arm.start, end: arm.end ?? arm.start } : arm ? { start: arm.branch.line, end: arm.branch.line } : null
-  const who = t?.provenance.source === 'engineer' ? 'the engineer' : 'Gemini'
+  const src = t?.provenance.source
+  const who = src === 'engineer' ? 'the engineer' : src === 'fault-injection' ? 'LegacyGuard' : 'Gemini'
   const n = (d: string) => tests?.filter((x) => x.decision === d).length ?? 0
 
   return (
@@ -64,7 +65,7 @@ export default function Review() {
               <tr key={x.id} onClick={() => setSel(x.id)} className={`cursor-pointer ${x.id === sel ? 'bg-tint' : 'hover:bg-page'}`}>
                 <td className="font-mono">{x.id}</td>
                 <td className="font-mono">{x.target_arm || <span className="text-muted">none</span>}</td>
-                <td>{x.rationale}{x.provenance.source === 'engineer' && <> <Chip tone="neutral">engineer</Chip></>}{!!x.edits && <> <Chip tone="neutral">edited</Chip></>}</td>
+                <td>{x.rationale}{x.provenance.source === 'engineer' && <> <Chip tone="neutral">engineer</Chip></>}{x.provenance.source === 'fault-injection' && <> <Chip tone="neutral" title="Written by LegacyGuard, not Gemini: one input file is missing so its OPEN fails">fault injection</Chip></>}{!!x.edits && <> <Chip tone="neutral">edited</Chip></>}</td>
                 <td>{x.status === 'verified' ? <Chip tone="pass">Verified</Chip> : <Chip tone="warn" title="The run did not hit the claimed target arm">Unverified</Chip>}</td>
                 <td onClick={(e) => e.stopPropagation()} className="whitespace-nowrap">
                   {x.decision === 'pending' ? (
@@ -90,7 +91,7 @@ export default function Review() {
                 ? <><Chip tone="pass">Verified</Chip> The GnuCOBOL run hit <span className="font-mono">{t.target_arm}</span>, as {who} claimed.</>
                 : !t.run ? <><Chip tone="warn">Unverified</Chip> Not run on GnuCOBOL yet.</>
                 : !t.target_arm ? <><Chip tone="warn">Unverified</Chip> No target arm was named. The run hit {t.run.arms_hit.length} arms. Review before accepting.</>
-                : <><Chip tone="warn">Unverified</Chip> {who === 'Gemini' ? 'Gemini' : 'The engineer'} claimed <span className="font-mono">{t.target_arm}</span>, but the run hit {t.run.arms_hit.length} other arms. Review before accepting.</>}
+                : <><Chip tone="warn">Unverified</Chip> {who[0].toUpperCase() + who.slice(1)} claimed <span className="font-mono">{t.target_arm}</span>, but the run hit {t.run.arms_hit.length} other arms. Review before accepting.</>}
             </div>
             {arm && <div className="text-sm">Target: {arm.branch.kind} at <span className="font-mono">L{arm.branch.line}</span> <span className="font-mono">{arm.branch.condition}</span>, arm <span className="font-mono">{armLines(arm)}</span>{arm.rule && <> - {arm.rule}</>}</div>}
             <dl className="grid grid-cols-5 border border-line rounded-[4px] text-[13px]">
@@ -98,7 +99,7 @@ export default function Review() {
                 <div key={k as string} className={`px-3 py-1.5 ${i ? 'border-l border-line' : ''}`}><dt className="text-xs text-muted">{k}</dt><dd className="font-mono truncate">{v ?? '-'}</dd></div>
               ))}
             </dl>
-            <h3 className="text-sm font-semibold">Inputs ({who === 'Gemini' ? 'proposed by Gemini' : 'written by an engineer'}{t.edits ? `, edited ${t.edits} time${t.edits > 1 ? 's' : ''}` : ''})</h3>
+            <h3 className="text-sm font-semibold">Inputs ({who === 'Gemini' ? 'proposed by Gemini' : who === 'LegacyGuard' ? 'fault injection by LegacyGuard' : 'written by an engineer'}{t.edits ? `, edited ${t.edits} time${t.edits > 1 ? 's' : ''}` : ''})</h3>
             {mode === 'edit'
               ? <InputsEditor key={t.id} initial={t.inputs} onCancel={() => setMode(null)} onSave={(inputs) => api.edit(t.id, inputs).then(upsert)} />
               : Object.entries(t.inputs).map(([f, rows]) => <Records key={f} title={f} rows={rows} />)}
@@ -117,7 +118,8 @@ export default function Review() {
   )
 }
 
-function Records({ title, rows }: { title: string; rows: Record_[] }) {
+function Records({ title, rows }: { title: string; rows: Record_[] | 'missing' }) {
+  if (rows === 'missing') return <div className="text-sm"><span className="font-mono font-semibold">{title}</span>: <Chip tone="warn">missing</Chip> <span className="text-muted">The file is not there when the program runs, so its OPEN fails.</span></div>
   if (!rows?.length) return null
   const cols = Object.keys(rows[0])
   return (

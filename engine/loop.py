@@ -6,9 +6,9 @@ from datetime import datetime, timezone
 from engine import config, db
 from engine.analyze import load as load_analysis
 from engine.gemini_client import GeminiUnavailable, ReplayMiss
-from engine.generate import encode_inputs, generate
+from engine.generate import encode_inputs, fault_tests, generate
 from runner import coverage
-from runner.branches import all_arms
+from runner.branches import all_arms, open_error_arms
 from runner.codec import decode, fmt
 from runner.copybook import layout
 from runner.run import run_test
@@ -93,6 +93,21 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
         if not quiet:
             print(line, flush=True)
 
+    def add(t: dict, rnd: int, prov: dict) -> tuple[str, dict, bool]:
+        """Store a test, run it on GnuCOBOL and fold its coverage into the job."""
+        test_id = db.next_id("tests", "id", "T", 3)
+        provenance = {**prov, "round": rnd, "job_id": job["job_id"],
+                      "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        db.execute("INSERT INTO tests (id, module, job_id, round, target_arm, rationale, inputs, status,"
+                   " provenance) VALUES (?,?,?,?,?,?,?,?,?)",
+                   (test_id, job["module"], job["job_id"], rnd, t["target_arm"], t["rationale"],
+                    db.dumps(t["inputs"]), "unverified", db.dumps(provenance)))
+        result = execute_test(test_id, t["inputs"], t["target_arm"])
+        hit.update(result["lines_hit"])
+        executable.update(result["executable"])
+        covered.update(result["arms_hit"])
+        return test_id, result, t["target_arm"] in result["arms_hit"]
+
     job["status"] = "running"
     analysis = load_analysis()
     arms = sorted(all_arms(), key=priority)
@@ -103,6 +118,17 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
     db.execute("DELETE FROM tests WHERE module=? AND decision='pending'", (job["module"],))
     stop = "round_limit"
     try:
+        faults = [t for t in fault_tests(open_error_arms()) if t["target_arm"] not in covered]
+        if faults:
+            log(f"Fault injection: {len(faults)} tests with one file missing, for the OPEN-error arms "
+                "that no input data can reach (written by LegacyGuard, not Gemini)")
+            for t in faults:
+                test_id, result, ok = add(t, 0, {"source": "fault-injection"})
+                log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']}, {result['duration_ms']} ms)")
+            s = coverage.summary(hit, covered, executable or coverage.executable_lines())
+            job["line_pct"], job["arm_pct"] = s["line_pct"], s["arm_pct"]
+            job["lines_hit"], job["executable"], job["arms_covered"] = sorted(hit), sorted(executable), sorted(covered)
+            log(f"After fault injection: lines {s['line_pct']}%, arms {s['arm_pct']}%")
         for rnd in range(1, config.MAX_ROUNDS + 1):
             job["round"] = rnd
             targets = [a["id"] for a in arms if a["id"] not in covered][: config.MAX_ARMS_PER_CALL]
@@ -123,18 +149,7 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
             before_lines, before_arms = len(hit), len(covered)
             verified = 0
             for t in tests:
-                test_id = db.next_id("tests", "id", "T", 3)
-                provenance = {**prov, "round": rnd, "job_id": job["job_id"],
-                              "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-                db.execute("INSERT INTO tests (id, module, job_id, round, target_arm, rationale, inputs, status,"
-                           " provenance) VALUES (?,?,?,?,?,?,?,?,?)",
-                           (test_id, job["module"], job["job_id"], rnd, t["target_arm"], t["rationale"],
-                            db.dumps(t["inputs"]), "unverified", db.dumps(provenance)))
-                result = execute_test(test_id, t["inputs"], t["target_arm"])
-                hit |= set(result["lines_hit"])
-                executable |= set(result["executable"])
-                covered |= set(result["arms_hit"])
-                ok = t["target_arm"] in result["arms_hit"]
+                test_id, result, ok = add(t, rnd, prov)
                 verified += ok
                 if not ok:
                     why = program_messages(result.get("stdout", "")) if result["rc"] else ""

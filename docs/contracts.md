@@ -88,6 +88,9 @@ covered when its IF line ran and the THEN arm did not, for that test.
 ```
 `status` is `verified` when the run hit `target_arm`, otherwise `unverified`.
 `decision` is `pending`, `accepted` or `rejected`. A file missing from `inputs` uses the sample file.
+A file given as the string `"missing"` (for example `{"XREFFILE": "missing"}`) is not there when the program
+runs, so its OPEN fails; `TRANSACT` can be `"missing"` too. LegacyGuard writes one such test per file before the
+Gemini rounds, with `provenance.source` `fault-injection` (added 22 Dec).
 
 ### RunResult
 ```json
