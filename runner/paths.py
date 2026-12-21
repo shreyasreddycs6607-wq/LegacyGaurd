@@ -17,6 +17,10 @@ FILES = {
     "TRANSACT": ("CVTRA05Y", 350, None),
 }
 INPUT_KEYS = ["TCATBALF", "XREFFILE", "DISCGRP", "ACCTFILE"]
+# A file given as MISSING is not there when the program runs, so its OPEN fails. That reaches the
+# OPEN-error arms, which no record contents can. TRANSACT (the output) can be MISSING too.
+MISSING = "missing"
+FAULT_KEYS = INPUT_KEYS + ["TRANSACT"]
 
 
 def sample_records(key: str) -> list[str]:

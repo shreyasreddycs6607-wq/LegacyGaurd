@@ -4,6 +4,7 @@ from decimal import ROUND_DOWN, Decimal
 
 from runner.codec import decode, encode
 from runner.copybook import layout
+from runner.paths import MISSING
 
 PARM_DATE = "2022071800"
 
@@ -24,8 +25,16 @@ def monthly_interest(balance: Decimal, rate: Decimal) -> Decimal:
     return ((balance * rate) / 1200).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
 
 
+OPEN_ORDER = ("TCATBALF", "XREFFILE", "DISCGRP", "ACCTFILE", "TRANSACT")  # 0000- to 0400-...-OPEN
+
+
 def run(files: dict[str, list[str]]) -> dict:
     Lt, Lx, Ld, La, Lo = (layout(k) for k in ("TCATBALF", "XREFFILE", "DISCGRP", "ACCTFILE", "TRANSACT"))
+    if any(files.get(k) == MISSING for k in OPEN_ORDER):
+        # A file that is not there fails its OPEN: the program abends before reading anything, writes
+        # no transactions, and leaves ACCTFILE as it was (or absent, if ACCTFILE was the missing one).
+        acct = [] if files.get("ACCTFILE") == MISSING else [r for _, r in sorted({r[:11]: r for r in reversed(files["ACCTFILE"])}.items())]
+        return {"rc": 16, "TRANSACT": [], "ACCTFILE": acct}
 
     def load(key, L, keyfn):
         out = {}

@@ -43,7 +43,7 @@ export type RunResult = {
 }
 export type TestCase = {
   id: string; module: string; round: number; target_arm: string; rationale: string
-  inputs: Record<string, Record_[]>; status: 'verified' | 'unverified'; decision: 'pending' | 'accepted' | 'rejected'
+  inputs: Record<string, Record_[] | 'missing'>; status: 'verified' | 'unverified'; decision: 'pending' | 'accepted' | 'rejected'
   provenance: { model?: string | null; source?: string; prompt_sha256?: string; created_at?: string; round?: number; job_id?: string; run_id?: string | null }
   edits?: number; review_seconds?: number | null; sensitive?: boolean; run: RunResult | null
 }

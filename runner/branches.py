@@ -208,10 +208,12 @@ def files(text: str) -> list[dict]:
     for m in re.finditer(r"SELECT\s+([\w-]+)\s+ASSIGN\s+TO\s+([\w-]+)(.*?)\.", joined, re.I):
         fd, key, rest = m.group(1).upper(), m.group(2).upper(), m.group(3).upper()
         org = re.search(r"ORGANIZATION\s+IS\s+([\w-]+)", rest)
+        status = re.search(r"FILE\s+STATUS\s+IS\s+([\w-]+)", rest)
         modes = set(re.findall(rf"OPEN\s+(INPUT|OUTPUT|I-O|EXTEND)\s+{re.escape(fd)}\b", joined.upper()))
         copybook, reclen, _ = FILES.get(key, (None, None, None))
         out.append({"key": key, "fd": fd, "copybook": copybook, "record_length": reclen,
-                    "org": org.group(1) if org else "SEQUENTIAL", "mode": "/".join(sorted(modes)) or "?"})
+                    "org": org.group(1) if org else "SEQUENTIAL", "mode": "/".join(sorted(modes)) or "?",
+                    "status": status.group(1) if status else None})
     return out
 
 
@@ -219,6 +221,19 @@ def files(text: str) -> list[dict]:
 def program_map(source: str | None = None) -> dict:
     text = source if source is not None else SOURCE.read_text()
     return {"paragraphs": paragraphs(text), "branches": branches(text), "files": files(text)}
+
+
+def open_error_arms(pmap=None) -> dict[str, str]:
+    """{file key: the arm taken when its OPEN fails}: the ELSE of the first `<status> = '00'` test,
+    which follows the OPEN in its paragraph."""
+    pmap = pmap or program_map()
+    out = {}
+    for f in pmap["files"]:
+        b = next((b for b in pmap["branches"] if f["status"] and b["kind"] == "IF"
+                  and re.fullmatch(rf"{re.escape(f['status'])}\s*=\s*'00'", b["condition"].strip(), re.I)), None)
+        if b and len(b["arms"]) == 2:
+            out[f["key"]] = b["arms"][1]["id"]
+    return out
 
 
 def all_arms(pmap=None) -> list[dict]:

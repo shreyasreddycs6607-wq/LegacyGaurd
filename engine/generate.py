@@ -7,7 +7,7 @@ from engine.analyze import numbered_source
 from engine.gemini_client import call_json
 from runner.codec import encode
 from runner.copybook import layout
-from runner.paths import INPUT_KEYS, SOURCE, sample_records
+from runner.paths import FAULT_KEYS, INPUT_KEYS, MISSING, SOURCE, sample_records
 
 
 def _field_schema(f):
@@ -102,11 +102,21 @@ NUMBERED SOURCE
 
 def encode_inputs(inputs: dict) -> dict[str, list[str]]:
     files = {}
-    for key in INPUT_KEYS:
+    for key in FAULT_KEYS:
         rows = inputs.get(key)
-        if rows:  # an empty or missing file means "use the sample"
+        if rows == MISSING:
+            files[key] = MISSING
+        elif rows and key in INPUT_KEYS:  # an empty or absent file means "use the sample"
             files[key] = [encode(layout(key), row) for row in rows]
     return files
+
+
+def fault_tests(open_errors: dict[str, str]) -> list[dict]:
+    """One test per file with that file missing: its OPEN fails and the program abends. No record
+    contents can reach these arms, so the engine writes these tests itself; Gemini is not asked."""
+    return [{"target_arm": arm, "inputs": {key: MISSING},
+             "rationale": f"{key} is missing, so its OPEN fails and the program takes the open-error path and abends."}
+            for key, arm in open_errors.items()]
 
 
 def generate(analysis: dict, target_arms: list[str], history: list[dict], on_event=None) -> tuple[list[dict], list[dict], dict]:

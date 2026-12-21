@@ -3,7 +3,7 @@ import importlib
 
 from runner.codec import decode, fmt
 from runner.copybook import layout
-from runner.paths import INPUT_KEYS, sample_records
+from runner.paths import INPUT_KEYS, MISSING, sample_records
 
 # Fields that vary between runs even with pinned COB_CURRENT_DATE.
 # GnuCOBOL's FUNCTION CURRENT-DATE reads wall-clock time regardless of
@@ -156,6 +156,8 @@ def check(translation: str, cases: list[dict], mod: str = "CBACT04C", pymod=None
         # For CBACT04C (original behaviour), fill in missing input keys from sample data
         if mod == "CBACT04C":
             files = {k: c.get("files", {}).get(k) or sample_records(k) for k in INPUT_KEYS}
+            if c.get("files", {}).get("TRANSACT") == MISSING:
+                files["TRANSACT"] = MISSING
         else:
             files = c.get("files", {})
         actual = pymod.run(files)

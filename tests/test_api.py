@@ -104,7 +104,7 @@ def test_full_flow(client):
     assert client.post("/api/modules/CBACT04C/parity", json={"translation": "correct"}).json()["diffs"] == []
     bug = client.post("/api/modules/CBACT04C/parity", json={"translation": "bug"}).json()
     assert any(d["expected"] == "12.50" and d["actual"] == "12.51" for d in bug["diffs"])
-    t0 = tests[0]
+    t0 = next(t for t in tests if "missing" not in t["inputs"].values())  # not a fault-injection test
     edited = dict(t0["inputs"])
     r = client.patch(f"/api/tests/{t0['id']}", json={"inputs": edited}).json()
     assert r["edits"] == 1
