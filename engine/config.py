@@ -1,5 +1,11 @@
 """Model IDs. Keep in step with docs/models.md (re-check before the final sprint)."""
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load .env before reading any setting; later imports would be too late for the model names below.
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 # "-latest" aliases point at the current Flash / Flash-Lite models in the Gemini API.
 # Pin exact IDs here once docs/models.md is filled in from AI Studio.
