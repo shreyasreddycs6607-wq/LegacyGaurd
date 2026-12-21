@@ -13,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from api import report_html
 from engine import config, db, gemini_client, loop
 from engine.analyze import OUT as ANALYSIS_PATH, analyze
 from engine.generate import encode_inputs
@@ -333,15 +334,7 @@ def report(mid: str, format: str = "json"):
                                    " FROM gemini_calls GROUP BY task, model")
     res["available"] = path.exists()
     if format == "html":
-        rows = "".join(f"<tr><td>{r['source']}</td><td>{r['line_pct']}</td><td>{r['arm_pct']}</td>"
-                       f"<td>{r.get('wrong_expected')}</td><td>{r['gemini_calls']}</td><td>{r['tokens_in']}/{r['tokens_out']}</td>"
-                       f"<td>{r['seconds']}</td><td>{r['cost_usd']}</td></tr>" for r in res["rows"])
-        return HTMLResponse(f"<html><body style='font-family:sans-serif'><h1>LegacyGuard report: {mid}</h1>"
-                            f"<table border=1 cellpadding=4><tr><th>Source</th><th>Line %</th><th>Arm %</th>"
-                            f"<th>Wrong expected %</th><th>Gemini calls</th><th>Tokens</th><th>Seconds</th><th>Cost USD</th></tr>"
-                            f"{rows}</table><h2>Assumptions</h2><ul>"
-                            + "".join(f"<li>{a}</li>" for a in res["assumptions"]) +
-                            "</ul><p>Evidence within the tested inputs, not a guarantee of equivalence.</p></body></html>")
+        return HTMLResponse(report_html.render(mid, res))
     return res
 
 
