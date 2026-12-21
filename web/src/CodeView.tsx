@@ -14,7 +14,9 @@ export default function CodeView({ source, hit, executable, focus }: { source: s
     const list: any[] = (executable ?? []).map((n) => {
       const ok = hitSet.has(n)
       return { range: { startLineNumber: n, startColumn: 1, endLineNumber: n, endColumn: 1 },
-        options: { isWholeLine: true, className: ok ? 'lg-hit' : 'lg-miss', linesDecorationsClassName: ok ? 'lg-hit-glyph' : 'lg-miss-glyph' } }
+        options: { isWholeLine: true, className: ok ? 'lg-hit' : 'lg-miss', linesDecorationsClassName: ok ? 'lg-hit-glyph' : 'lg-miss-glyph',
+          // the scrollbar shows where covered and uncovered lines are in the whole program
+          overviewRuler: { color: ok ? '#4ade80' : '#f87171', position: 7 } } }
     })
     if (focus) list.push({ range: { startLineNumber: focus.start, startColumn: 1, endLineNumber: focus.end, endColumn: 1 }, options: { isWholeLine: true, className: 'lg-focus' } })
     if (decos.current) decos.current.set(list)
@@ -31,7 +33,14 @@ export default function CodeView({ source, hit, executable, focus }: { source: s
       value={source}
       theme="vs-dark"
       options={{ readOnly: true, domReadOnly: true, minimap: { enabled: false }, fontSize: 13, lineNumbers: 'on', scrollBeyondLastLine: false, renderLineHighlight: 'none', fontFamily: 'Consolas, ui-monospace, monospace' }}
-      onMount={(e) => { ed.current = e; paint(); if (focus) e.revealLinesInCenter(focus.start, focus.end) }}
+      onMount={(e) => {
+        ed.current = e; paint()
+        if (focus) e.revealLinesInCenter(focus.start, focus.end)
+        else { // open at the logic, not the licence header
+          const n = source.split('\n').findIndex((l) => /PROCEDURE\s+DIVISION/i.test(l))
+          if (n >= 0) e.revealLineNearTop(n + 1)
+        }
+      }}
     />
   )
 }

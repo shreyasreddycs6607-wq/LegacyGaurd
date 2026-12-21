@@ -129,6 +129,12 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
             job["line_pct"], job["arm_pct"] = s["line_pct"], s["arm_pct"]
             job["lines_hit"], job["executable"], job["arms_covered"] = sorted(hit), sorted(executable), sorted(covered)
             log(f"After fault injection: lines {s['line_pct']}%, arms {s['arm_pct']}%")
+            ok_n = sum(t["target_arm"] in covered for t in faults)
+            job["rounds"].append({"round": 0, "targets": [t["target_arm"] for t in faults], "tests": len(faults),
+                                  "verified": ok_n, "encode_errors": 0, "line_pct": s["line_pct"], "arm_pct": s["arm_pct"]})
+            db.execute("INSERT INTO rounds (job_id, round, targets, tests, verified, encode_errors, line_pct, arm_pct)"
+                       " VALUES (?,?,?,?,?,?,?,?)", (job["job_id"], 0, db.dumps(job["rounds"][-1]["targets"]),
+                                                     len(faults), ok_n, 0, s["line_pct"], s["arm_pct"]))
         for rnd in range(1, config.MAX_ROUNDS + 1):
             job["round"] = rnd
             targets = [a["id"] for a in arms if a["id"] not in covered][: config.MAX_ARMS_PER_CALL]
