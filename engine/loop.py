@@ -171,6 +171,8 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                (job["status"], stop, job["line_pct"], job["arm_pct"], job["round"], calls["n"], calls["ti"],
                 calls["tout"], job["seconds"], job.get("error"), job["job_id"]))
     log(f"Stopped: {stop}")
+    # The whole finished job, so a reload or a server restart shows its log, rounds and covered lines.
+    db.execute("UPDATE jobs SET snapshot=? WHERE job_id=?", (db.dumps(job), job["job_id"]))
     if not quiet:
         print(f"\n{'round':>5} {'tests':>5} {'verif':>5} {'lines%':>7} {'arms%':>6}")
         for r in job["rounds"]:

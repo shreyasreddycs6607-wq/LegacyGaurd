@@ -26,6 +26,16 @@ def test_analysis_lines_from_parser_and_flags():
     assert arm["verified"] and arm["rule"] == "use DEFAULT"
 
 
+
+def test_analysis_missing_line_number_is_not_a_wrong_one():
+    gc._client = lambda m, p, s: ({"paragraphs": [{"name": "1200-GET-INTEREST-RATE", "purpose": "x"}],
+                                   "arms": [{"id": "B31.then", "rule": "use DEFAULT"},
+                                            {"id": "B01.then", "start": 1, "rule": "wrong"}], "files": []}, 1, 1)
+    a = analyze.analyze()
+    arms = {x["id"]: x["verified"] for b in a["branches"] for x in b["arms"]}
+    assert arms["B31.then"] is True and arms["B01.then"] is False
+    assert next(p for p in a["paragraphs"] if p["name"] == "1200-GET-INTEREST-RATE")["verified"] is True
+
 def test_loop_raises_coverage_and_logs_bad_records():
     analyze.analyze()
     job = loop.run(quiet=True)

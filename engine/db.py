@@ -30,8 +30,10 @@ CREATE TABLE IF NOT EXISTS modules (
 CREATE TABLE IF NOT EXISTS jobs (
   job_id TEXT PRIMARY KEY, module TEXT, status TEXT, stop_reason TEXT, line_pct REAL,
   arm_pct REAL, rounds INTEGER, gemini_calls INTEGER, tokens_in INTEGER, tokens_out INTEGER,
-  seconds REAL, error TEXT, created_at TEXT DEFAULT (datetime('now')));
+  seconds REAL, error TEXT, snapshot TEXT, created_at TEXT DEFAULT (datetime('now')));
 """
+# Columns added after a table existed: CREATE TABLE IF NOT EXISTS does not add them to old databases.
+MIGRATIONS = ("ALTER TABLE jobs ADD COLUMN snapshot TEXT",)
 
 
 def conn() -> sqlite3.Connection:
@@ -39,6 +41,11 @@ def conn() -> sqlite3.Connection:
     c = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
+    for m in MIGRATIONS:
+        try:
+            c.execute(m)
+        except sqlite3.OperationalError:
+            pass  # already applied
     return c
 
 

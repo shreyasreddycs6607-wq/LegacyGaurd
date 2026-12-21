@@ -38,9 +38,16 @@ def _upsert(mid, name, source, copy_dir, status, reason):
                (mid, name, str(source), str(copy_dir), status, reason))
 
 
+NO_HARNESS = ("It compiles, but it has no test harness yet (driver, file loaders, record layouts), "
+              "so it cannot be run. Only CBACT04C has one in this prototype.")
+
+
 def ensure_bundled() -> None:
     for mid, (src, cpy) in BUNDLED.items():
         _upsert(mid, mid, src, cpy, "ready", "")
+    # Rows saved as ready before uploads stopped being marked ready without a harness.
+    db.execute(f"UPDATE modules SET status='unsupported', reason=? WHERE status='ready'"
+               f" AND id NOT IN ({','.join('?' * len(BUNDLED))})", (NO_HARNESS, *BUNDLED))
 
 
 def list_modules() -> list[dict]:
@@ -78,7 +85,6 @@ def register_upload(filename: str, text: str, copybooks: dict[str, str]) -> dict
         if p.returncode != 0:
             status, reason = "failed", f"cobc could not compile {filename}:\n" + (p.stderr or p.stdout).replace(str(root) + "/", "").strip()
         else:
-            status, reason = "unsupported", ("It compiles, but it has no test harness yet (driver, file loaders, "
-                                             "record layouts), so it cannot be run. Only CBACT04C has one in this prototype.")
+            status, reason = "unsupported", NO_HARNESS
     _upsert(mid, mid, src, root / "cpy", status, reason)
     return get(mid)

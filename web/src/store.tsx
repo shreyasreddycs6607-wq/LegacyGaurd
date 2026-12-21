@@ -83,9 +83,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { refreshHealth(); const t = setInterval(refreshHealth, 10_000); return () => clearInterval(t) }, [refreshHealth])
 
-  // Restore the loaded module's source after a reload.
+  // Restore the loaded module's source after a reload. Forget it only if the server no longer has it,
+  // not on a network blip (an API restart mid-demo must not reset the session).
   useEffect(() => {
-    if (moduleLoaded && !source) api.source().then((s) => setSource(s.source)).catch(() => { setModuleLoaded(false); localStorage.removeItem('lg.module.' + currentId) })
+    if (!moduleLoaded || source) return
+    let tries = 0
+    const load = () => api.source().then((s) => setSource(s.source)).catch((e) => {
+      if (asApiError(e).code === 'not_found') { setModuleLoaded(false); localStorage.removeItem('lg.module.' + currentId) }
+      else if (++tries < 30) setTimeout(load, 2000)
+    })
+    load()
   }, [moduleLoaded, source, currentId])
 
   // No job remembered in this browser (new browser, cleared storage): pick up the module's latest job on the server.
