@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21 17:39:32",
+  "generated_at": "2026-12-21 17:51:40",
   "runs_per_source": 1,
   "models": {
     "analysis": "gemini-3.1-flash-lite",
@@ -11,7 +11,7 @@
       "runs": 1,
       "failed_runs": 0,
       "line_pct": 67.3,
-      "arm_pct": 52.2,
+      "arm_pct": 53.3,
       "wrong_expected": null,
       "bugs_caught": null,
       "bugs_total": null,
@@ -26,30 +26,30 @@
       "runs": 1,
       "failed_runs": 0,
       "line_pct": 74.5,
-      "arm_pct": 59.8,
+      "arm_pct": 60.9,
       "wrong_expected": 100.0,
       "bugs_caught": null,
       "bugs_total": null,
       "gemini_calls": 1,
       "tokens_in": 9626,
       "tokens_out": 2706,
-      "seconds": 2.0,
+      "seconds": 2.2,
       "cost_usd": 0.00204
     },
     {
       "source": "legacyguard",
       "runs": 1,
       "failed_runs": 0,
-      "line_pct": 71.1,
-      "arm_pct": 58.7,
+      "line_pct": 78.9,
+      "arm_pct": 71.7,
       "wrong_expected": null,
       "bugs_caught": 1,
       "bugs_total": 1,
       "gemini_calls": 4,
-      "tokens_in": 51492,
-      "tokens_out": 3298,
-      "seconds": 6.0,
-      "cost_usd": 0.00647
+      "tokens_in": 51508,
+      "tokens_out": 3034,
+      "seconds": 26.4,
+      "cost_usd": 0.00636
     }
   ],
   "module_rows": [
@@ -59,7 +59,7 @@
       "runs": 1,
       "failed_runs": 0,
       "line_pct": 67.3,
-      "arm_pct": 52.2,
+      "arm_pct": 53.3,
       "wrong_expected": null,
       "bugs_caught": null,
       "bugs_total": null,
@@ -75,14 +75,14 @@
       "runs": 1,
       "failed_runs": 0,
       "line_pct": 74.5,
-      "arm_pct": 59.8,
+      "arm_pct": 60.9,
       "wrong_expected": 100.0,
       "bugs_caught": null,
       "bugs_total": null,
       "gemini_calls": 1,
       "tokens_in": 9626,
       "tokens_out": 2706,
-      "seconds": 2.0,
+      "seconds": 2.2,
       "cost_usd": 0.00204
     },
     {
@@ -90,16 +90,16 @@
       "source": "legacyguard",
       "runs": 1,
       "failed_runs": 0,
-      "line_pct": 71.1,
-      "arm_pct": 58.7,
+      "line_pct": 78.9,
+      "arm_pct": 71.7,
       "wrong_expected": null,
       "bugs_caught": 1,
       "bugs_total": 1,
       "gemini_calls": 4,
-      "tokens_in": 51492,
-      "tokens_out": 3298,
-      "seconds": 6.0,
-      "cost_usd": 0.00647
+      "tokens_in": 51508,
+      "tokens_out": 3034,
+      "seconds": 26.4,
+      "cost_usd": 0.00636
     }
   ],
   "modules": [
@@ -112,7 +112,7 @@
           "runs": 1,
           "failed_runs": 0,
           "line_pct": 67.3,
-          "arm_pct": 52.2,
+          "arm_pct": 53.3,
           "wrong_expected": null,
           "bugs_caught": null,
           "bugs_total": null,
@@ -128,14 +128,14 @@
           "runs": 1,
           "failed_runs": 0,
           "line_pct": 74.5,
-          "arm_pct": 59.8,
+          "arm_pct": 60.9,
           "wrong_expected": 100.0,
           "bugs_caught": null,
           "bugs_total": null,
           "gemini_calls": 1,
           "tokens_in": 9626,
           "tokens_out": 2706,
-          "seconds": 2.0,
+          "seconds": 2.2,
           "cost_usd": 0.00204
         },
         {
@@ -143,16 +143,16 @@
           "source": "legacyguard",
           "runs": 1,
           "failed_runs": 0,
-          "line_pct": 71.1,
-          "arm_pct": 58.7,
+          "line_pct": 78.9,
+          "arm_pct": 71.7,
           "wrong_expected": null,
           "bugs_caught": 1,
           "bugs_total": 1,
           "gemini_calls": 4,
-          "tokens_in": 51492,
-          "tokens_out": 3298,
-          "seconds": 6.0,
-          "cost_usd": 0.00647
+          "tokens_in": 51508,
+          "tokens_out": 3034,
+          "seconds": 26.4,
+          "cost_usd": 0.00636
         }
       ],
       "bugs_caught": 1,
@@ -165,10 +165,10 @@
         "cost_usd": 0.00264
       },
       "gemini_calls": 6,
-      "tokens_in": 73565,
-      "tokens_out": 9497,
-      "seconds": 8.3,
-      "cost_usd": 0.01115
+      "tokens_in": 73581,
+      "tokens_out": 9233,
+      "seconds": 28.9,
+      "cost_usd": 0.01104
     }
   ],
   "unsupported": [],
@@ -181,7 +181,7 @@
       "error": null,
       "wrong_expected": null,
       "line_pct": 67.3,
-      "arm_pct": 52.2,
+      "arm_pct": 53.3,
       "gemini_calls": 0,
       "cached_calls": 0,
       "tokens_in": 0,
@@ -197,7 +197,7 @@
       "error": null,
       "wrong_expected": 100.0,
       "line_pct": 74.5,
-      "arm_pct": 59.8,
+      "arm_pct": 60.9,
       "fields_wrong": 413,
       "fields_guessed": 413,
       "gemini_calls": 1,
@@ -205,7 +205,7 @@
       "tokens_in": 9626,
       "tokens_out": 2706,
       "cost_usd": 0.00204,
-      "seconds": 2.0
+      "seconds": 2.2
     },
     {
       "module": "CBACT04C",
@@ -214,35 +214,35 @@
       "ok": true,
       "error": null,
       "wrong_expected": null,
-      "line_pct": 71.1,
-      "arm_pct": 58.7,
+      "line_pct": 78.9,
+      "arm_pct": 71.7,
       "rounds": 4,
       "stop_reason": "round_limit",
-      "job_id": "J0012",
+      "job_id": "J0014",
       "parity": {
-        "tests": 13,
-        "correct_passed": 13,
+        "tests": 18,
+        "correct_passed": 18,
         "bugs_caught": 1,
         "bugs_total": 1,
         "bug_caught": true,
         "bug_diffs": [
           {
-            "test_id": "T013",
+            "test_id": "T030",
             "file": "TRANSACT",
-            "record": 0,
+            "record": 1,
             "field": "TRAN-AMT",
-            "expected": "12.50",
-            "actual": "12.51",
+            "expected": "4.16",
+            "actual": "4.17",
             "variant": "bug"
           }
         ]
       },
       "gemini_calls": 4,
-      "cached_calls": 4,
-      "tokens_in": 51492,
-      "tokens_out": 3298,
-      "cost_usd": 0.00647,
-      "seconds": 6.0
+      "cached_calls": 1,
+      "tokens_in": 51508,
+      "tokens_out": 3034,
+      "cost_usd": 0.00636,
+      "seconds": 26.4
     }
   ],
   "assumptions": [
