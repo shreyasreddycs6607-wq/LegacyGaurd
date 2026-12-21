@@ -50,8 +50,9 @@ What this shows, and what it doesn't:
   gives 12.50 and `round()` gives 12.51. Gemini named the wrong branch arm for that test, so it shows
   as Unverified, but its expected output came from GnuCOBOL like every other test. Review's
   "Accept all that ran" keeps it; the evaluation does the same.
-- One run per source. Rounds 1 to 3 of this run were served from the reply cache after Gemini
-  returned HTTP 503 (high demand), so the time column in `eval/results.md` is not a fair speed figure.
+- One run per source. The Gemini replies were recorded live on 21 Dec and replayed from `cache/`
+  (`LG_REPLAY=1`) for the final run, so the time column in `eval/results.md` is not a fair speed figure.
+  Calls, tokens and cost are those of the live calls.
 
 Programs that use `EXEC CICS` or `EXEC SQL` cannot run on GnuCOBOL. They are reported as unsupported with
 the reason, not left out. Check the current status in the app.
