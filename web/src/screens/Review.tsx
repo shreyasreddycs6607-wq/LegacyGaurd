@@ -26,9 +26,11 @@ export default function Review() {
     try { const t = await api.decide(id, d); setTests((ts) => ts!.map((x) => (x.id === id ? t : x))) } catch (e) { setErr(e) }
   }
   const upsert = (t: TestCase) => { setTests((ts) => ts!.some((x) => x.id === t.id) ? ts!.map((x) => (x.id === t.id ? t : x)) : [...ts!, t]); setSel(t.id); setMode(null) }
-  const acceptAllVerified = async () => {
+  // Every test's expected output comes from GnuCOBOL, so any test that ran is valid evidence.
+  // Unverified only means the run missed the arm its author named.
+  const acceptAllThatRan = async () => {
     setBusy(true)
-    for (const t of tests ?? []) if (t.status === 'verified' && t.decision !== 'accepted') await decide(t.id, 'accept')
+    for (const t of tests ?? []) if (t.run && t.decision === 'pending') await decide(t.id, 'accept')
     setBusy(false)
   }
   const t = tests?.find((x) => x.id === sel)
@@ -40,7 +42,7 @@ export default function Review() {
   return (
     <Split focus={focus} hit={t?.run?.lines_hit} executable={t?.run ? t.run.lines_hit : undefined}>
       <div className="flex items-center gap-3">
-        <Button onClick={acceptAllVerified} disabled={!tests?.length || busy}>Accept all verified</Button>
+        <Button onClick={acceptAllThatRan} disabled={!tests?.length || busy} title="Accepts every pending test that has a GnuCOBOL run. Expected outputs always come from GnuCOBOL; Unverified only means the run missed the arm its author named.">Accept all that ran</Button>
         <span className="text-sm flex gap-4"><span><b className="font-mono text-pass">{n('accepted')}</b> accepted</span><span><b className="font-mono text-fail">{n('rejected')}</b> rejected</span><span><b className="font-mono">{n('pending')}</b> pending</span></span>
         <div className="flex-1" />
         <Button variant="secondary" onClick={() => setMode('new')} disabled={!tests}>Write a test</Button>

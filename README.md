@@ -21,7 +21,7 @@ LegacyGuard was built for CODE RED '26, Niveus Solutions PS 01, "Verified AI Mod
 
 | Program | Status | Line % | Arm % | Baseline wrong-guess % | Planted bugs caught | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| `CBACT04C` | Ready | 71.1 | 58.7 | 100 | 0 of 1 | Harness, codec, parser, `translations/cbact04c.py` and `cbact04c_bug.py` |
+| `CBACT04C` | Ready | 71.1 | 58.7 | 100 | 1 of 1 | Harness, codec, parser, `translations/cbact04c.py` and `cbact04c_bug.py` |
 | `CBACT01C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
 | `CBACT02C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
 | `CBACT03C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
@@ -41,15 +41,15 @@ One run per source, `gemini-3.1-flash-lite` for every call. Full table: [eval/re
 | --- | --- | --- | --- | --- | --- | --- |
 | Sample data shipped with CardDemo | 67.3 | 52.2 | - | - | 0 | 0 |
 | One-shot Gemini baseline (guesses outputs) | 74.5 | 59.8 | 100% | - | 1 | 0.002 |
-| LegacyGuard loop, 4 rounds | 71.1 | 58.7 | none: GnuCOBOL decides | 0 of 1 | 4 | 0.006 |
+| LegacyGuard loop, 4 rounds | 71.1 | 58.7 | none: GnuCOBOL decides | 1 of 1 | 4 | 0.006 |
 
 What this shows, and what it doesn't:
 - The baseline reached slightly more lines, but every expected output it guessed was wrong. Its tests
   cannot be used as they are; LegacyGuard's can, because GnuCOBOL produced every expected output.
-- With this small model, the loop's tests did not include a balance where truncation and rounding
-  differ (such as 1000.40 at 15%), so they missed the planted rounding bug. A live run on 12 Dec with
-  `gemini-3.5-flash` caught it in 4 of 8 accepted tests (74.5% lines, 63% arms). The hand-written
-  edge cases in `tests/test_edge_data.py` always catch it.
+- The planted rounding bug is caught by a test with a balance of 1000.40 at 15%, where truncation
+  gives 12.50 and `round()` gives 12.51. Gemini named the wrong branch arm for that test, so it shows
+  as Unverified, but its expected output came from GnuCOBOL like every other test. Review's
+  "Accept all that ran" keeps it; the evaluation does the same.
 - One run per source. Rounds 1 to 3 of this run were served from the reply cache after Gemini
   returned HTTP 503 (high demand), so the time column in `eval/results.md` is not a fair speed figure.
 

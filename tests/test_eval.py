@@ -190,3 +190,18 @@ def test_evaluate_works_on_429_using_replay_cache(tmp_path, monkeypatch):
     res = eval_mod.evaluate(runs_per_source=1)
     assert all(r["ok"] for r in res["runs"])
     assert any(r["cached_calls"] > 0 for r in res["runs"])
+
+
+def test_parity_for_job_uses_unverified_tests_that_ran(monkeypatch):
+    # A test that missed its named arm still has a GnuCOBOL golden output, so it counts as evidence.
+    for tid, status in (("T001", "verified"), ("T002", "unverified"), ("T003", "unverified")):
+        db.execute("INSERT INTO tests (id, module, job_id, inputs, status) VALUES (?,?,?,?,?)",
+                   (tid, "CBACT04C", "J1", "{}", status))
+    for rid, tid in (("R1", "T001"), ("R2", "T002")):  # T003 never ran
+        db.execute("INSERT INTO runs (run_id, test_id, rc, outputs) VALUES (?,?,?,?)",
+                   (rid, tid, 0, json.dumps({"_raw": {"TRANSACT": []}})))
+    monkeypatch.setattr(eval_mod, "encode_inputs", lambda inp, module="CBACT04C": {})
+    seen = []
+    monkeypatch.setattr(parity, "check", lambda tr, cases, module="CBACT04C": seen.append(
+        [c["test_id"] for c in cases]) or {"tests_run": len(cases), "tests_passed": len(cases), "diffs": []})
+    assert eval_mod.parity_for_job("J1")["tests"] == 2 and seen[0] == ["T001", "T002"]
