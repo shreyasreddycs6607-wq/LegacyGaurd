@@ -29,7 +29,15 @@ jobs:
         run: python -m runner.build --force
 
       - name: Run pytest
-        run: pytest -v
+        shell: bash
+        run: |
+          set +e
+          python -m pytest -v -rfE --tb=short 2>&1 | tee pytest.log
+          status=${PIPESTATUS[0]}
+          # Logs need a GitHub sign-in; annotations and the summary do not.
+          grep -E '^(FAILED|ERROR) ' pytest.log | head -n 20 | sed 's/^/::error title=pytest::/'
+          { echo '### pytest'; echo '```'; tail -n 120 pytest.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
 
   web:
     runs-on: ubuntu-latest

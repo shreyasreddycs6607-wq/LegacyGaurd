@@ -184,7 +184,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and on pull reque
 
 ## Facts the runner relies on
 
-- Compile flags: `cobc -m -std=ibm -fsign=EBCDIC -g -A "--coverage -fno-lto -O0" -Q "--coverage -fno-lto"`. Without `-fsign=EBCDIC`, a balance of `-500.00` is read as `+500.00`.
+- Compile flags: `cobc -m -std=ibm -fsign=EBCDIC -fdefaultbyte=32 -g -A "--coverage -fno-lto -O0" -Q "--coverage -fno-lto"`. Without `-fsign=EBCDIC`, a balance of `-500.00` is read as `+500.00`. Without `-fdefaultbyte=32`, the unwritten tail of a text field holds spaces on one machine and NUL bytes on another.
 - `COMPUTE` without `ROUNDED` truncates. `1000.40` at 15% gives `12.50`. Python's `round()` gives `12.51`.
 - The date is pinned with `COB_CURRENT_DATE`. `TRAN-ORIG-TS` and `TRAN-PROC-TS` are masked before comparing.
 - `runner/harness/` holds `RUNINT` (the driver that takes the PARM date), `CEE3ABD` (a stub for IBM's abend service), `LOADIDX` (text into indexed files) and `UNLOADACCT` (the indexed `ACCTFILE` back to text).

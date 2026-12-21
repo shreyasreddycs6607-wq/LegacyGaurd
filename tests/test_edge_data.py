@@ -63,7 +63,7 @@ def test_translation_matches_cobol_on_edge_data(name):
     golden = run_test(files)
     # Non-zero rc is a legitimate COBOL outcome (abend) for the error cases; the translation must agree on it.
     r = check("correct", [{"test_id": name, "files": files, "golden": golden}])
-    assert r["tests_passed"] == 1, (name, golden["rc"], r["diffs"][:3])
+    assert r["tests_passed"] == 1, (name, golden["rc"], [(d["field"], d["expected"], d["actual"]) for d in r["diffs"][:3]])
 
 
 def test_planted_bug_is_caught_by_the_truncation_case():
