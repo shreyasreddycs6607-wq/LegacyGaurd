@@ -1,33 +1,16 @@
 """Module registry: which COBOL programs the app knows, and whether each can run.
 
 Status: ready (has a test harness and compiles), unsupported (CICS, SQL or no harness yet),
-failed (cobc rejects it). Only CBACT04C has a hand-written harness today; other programs become
-ready once runner/gen_harness.py (another teammate's work) exists and can build them.
+failed (cobc rejects it). Only CBACT04C has a harness, so it is the only program that can be ready.
 """
-import importlib.util
 import re
 import subprocess
 from pathlib import Path
-from typing import Protocol
 
 from engine import db
 from runner.paths import CPY, SOURCE
 
 BUNDLED = {"CBACT04C": (SOURCE, CPY)}
-
-
-class Harness(Protocol):
-    """What the API needs from a harness generator."""
-    def build(self, module_id: str, source: Path, copy_dir: Path) -> None: ...
-
-
-def get_harness(module_id: str) -> Harness | None:
-    """Harness for a module, or None. CBACT04C uses runner.build; others use runner.gen_harness if present."""
-    if module_id in BUNDLED:
-        return None  # handled by runner.build.build() directly
-    if importlib.util.find_spec("runner.gen_harness") is None:
-        return None
-    return importlib.import_module("runner.gen_harness")  # expected to expose build(module_id, source, copy_dir)
 
 
 def store_dir() -> Path:
@@ -94,10 +77,8 @@ def register_upload(filename: str, text: str, copybooks: dict[str, str]) -> dict
                            capture_output=True, text=True)
         if p.returncode != 0:
             status, reason = "failed", f"cobc could not compile {filename}:\n" + (p.stderr or p.stdout).replace(str(root) + "/", "").strip()
-        elif get_harness(mid) is None:
-            status, reason = "unsupported", ("It compiles, but no test harness (driver, loaders, file layouts) "
-                                             "has been generated for it yet.")
         else:
-            status, reason = "ready", ""
+            status, reason = "unsupported", ("It compiles, but it has no test harness yet (driver, file loaders, "
+                                             "record layouts), so it cannot be run. Only CBACT04C has one in this prototype.")
     _upsert(mid, mid, src, root / "cpy", status, reason)
     return get(mid)

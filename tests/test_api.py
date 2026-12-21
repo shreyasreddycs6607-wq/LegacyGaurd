@@ -43,12 +43,13 @@ def test_upload_compile_error_shows_line(client):
     assert r.json()["error"] == "compile_error" and "bad.cbl:4" in r.json()["message"].lower()
 
 
-def test_upload_other_program(client):
-    # A plain batch program gets a generated harness and is ready.
+def test_upload_other_program_compiles_but_is_unsupported(client):
+    # Only CBACT04C has a harness. Marking another program ready would run CBACT04C under its name.
     ok = (b"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n       PROCEDURE DIVISION.\n"
           b"           DISPLAY 'HI'.\n           STOP RUN.\n")
     r = client.post("/api/modules", files={"file": ("hello.cbl", ok, "text/plain")})
-    assert r.json() == {"module_id": "HELLO", "status": "ready"}
+    assert r.status_code == 400 and r.json()["error"] == "invalid_input" and "no test harness" in r.json()["message"]
+    assert next(m for m in client.get("/api/modules").json()["modules"] if m["id"] == "HELLO")["status"] == "unsupported"
 
 
 def test_upload_cics_program_is_unsupported(client):
@@ -165,5 +166,6 @@ def test_upload_with_null_bytes_or_too_big_is_rejected(client):
 @pytest.mark.skipif(shutil.which("cobc") is None, reason="needs GnuCOBOL")
 def test_upload_accepts_latin1_comments(client):
     data = HELLO_SRC % b"LAT1" + "      * caf\xe9\n".encode("latin-1")
-    assert _upload(client, "lat1.cbl", data).json() == {"module_id": "LAT1", "status": "ready"}
+    r = _upload(client, "lat1.cbl", data).json()
+    assert "no test harness" in r["message"]  # decoded and compiled; only the harness is missing
 
