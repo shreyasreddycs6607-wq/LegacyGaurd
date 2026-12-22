@@ -33,6 +33,9 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
   edit one line) and see which accepted tests catch it. The change runs in a separate process with a
   timeout; the translation file is never written. Line editing is off by default because it runs the
   posted code on the server.
+- **Portfolio.** "All programs" lists every program with its status, coverage, tests, live parity, planted-bug
+  result and mutation score, filterable by status, plus who calls or hands control to whom and which
+  copybooks programs share (`GET /api/portfolio`, `runner.programs.dependencies`).
 - **Uploads.** A batch program uploaded with its copybooks is read from its own `SELECT`/`FD` entries and
   runs end to end, or the app says exactly what is missing.
 - **Coverage and evaluation numbers** come from `python eval.py` (results in `eval/results.md`). Only

@@ -241,3 +241,14 @@ def test_cbstm03a_table_overflow_is_kept_and_the_unbounded_copy_is_caught():
     assert xs[1][:16] in "".join(case[0]["golden"]["STMTFILE"][:30])  # the 11th slot shows the next card
     assert check("correct", case, mod="CBSTM03A")["tests_passed"] == 1
     assert check("bug", case, mod="CBSTM03A")["tests_passed"] == 0
+
+
+def test_dependencies_find_calls_transfers_and_copybooks():
+    src = ("       IDENTIFICATION DIVISION.\n       PROGRAM-ID. COX01C.\n       WORKING-STORAGE SECTION.\n"
+           "       COPY COCOM01Y.\n           EXEC SQL INCLUDE DCLX END-EXEC.\n       PROCEDURE DIVISION.\n"
+           "           CALL 'CEE3ABD'\n           MOVE 'COMEN01C' TO CDEMO-TO-PROGRAM\n"
+           "           MOVE 'HELLO' TO WS-X\n      *    CALL 'NOTME'\n")
+    d = programs.dependencies(src, {"COMEN01C", "COX01C", "CBACT01C"}, "COX01C")
+    assert d == {"calls": ["CEE3ABD"], "transfers": ["COMEN01C"], "copies": ["COCOM01Y", "DCLX"]}
+    real = programs.dependencies(programs.source_path("CBSTM03A").read_text(encoding="latin-1"), set(), "CBSTM03A")
+    assert "CBSTM03B" in real["calls"] and "COSTM01" in real["copies"]

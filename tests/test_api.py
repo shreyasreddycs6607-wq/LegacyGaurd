@@ -107,6 +107,10 @@ def test_full_flow(client):
     assert 0 < m["caught"] <= m["mutants"] and m["tests"] > 0
     assert any("round" in x["change"] for x in m["survivors"]) is False  # the tests see rounding vs truncation
     assert client.get("/api/modules/CBACT04C/report").json()["mutation"]["caught"] == m["caught"]
+    pf = {x["id"]: x for x in client.get("/api/portfolio").json()["programs"]}
+    assert len(pf) == 44 and pf["CBACT04C"]["parity"] == {"passed": pf["CBACT04C"]["accepted"], "run": pf["CBACT04C"]["accepted"], "bug_caught": True}
+    assert pf["CBACT04C"]["mutation"]["caught"] == m["caught"] and pf["CBACT04C"]["arm_pct"] > 0
+    assert "CBSTM03B" in pf["CBSTM03A"]["calls"] and pf["COSGN00C"]["parity"] is None and pf["COSGN00C"]["copies"]
     tr = client.get("/api/modules/CBACT04C/translation").json()
     rounding = next(x for x in tr["mutants"] if "round" in x["change"])
     tried = client.post("/api/modules/CBACT04C/parity/try", json={"mutant": rounding["id"]}).json()

@@ -9,6 +9,7 @@ import Generate from './screens/Generate'
 import Review from './screens/Review'
 import Parity from './screens/Parity'
 import Report from './screens/Report'
+import Portfolio from './screens/Portfolio'
 
 export default function App() {
   const [about, setAbout] = useState(false)
@@ -38,6 +39,10 @@ export default function App() {
               </li>
             ))}
           </ol>
+          <NavLink to="/portfolio" className={({ isActive }) =>
+            `mt-4 mx-3 px-3 py-2.5 rounded-[4px] border-2 text-[16px] font-display font-semibold ${isActive ? 'bg-ink text-page border-ink' : 'border-rule text-ink hover:bg-page'}`}>
+            All programs
+          </NavLink>
           <div className="flex-1" />
           <button onClick={() => setAbout(true)} className="text-left px-4 py-3 text-sm font-semibold text-muted hover:text-ink">About and settings</button>
         </nav>
@@ -50,6 +55,7 @@ export default function App() {
             <Route path="/review" element={<NeedsModule><Review /></NeedsModule>} />
             <Route path="/parity" element={<NeedsModule><Parity /></NeedsModule>} />
             <Route path="/report" element={<Report />} />
+            <Route path="/portfolio" element={<Portfolio />} />
           </Routes>
         </main>
       </div>
