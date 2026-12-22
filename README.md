@@ -19,8 +19,10 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
   `runner/genrun.py` builds, loads, runs and unloads them with line coverage.
 - **1 is a subroutine** (`CBSTM03B`), tested through `CBSTM03A`, which calls it.
 - **30 cannot run here.** They use CICS screens, DB2, IMS or MQ, and the app says which.
-- **Parity** runs for the 6 programs with a Python translation checked against GnuCOBOL. Each has a copy with
-  one planted bug.
+- **Parity** runs for all 13. Each Python translation matches GnuCOBOL byte for byte on the sample data, on edge
+  inputs and with each file missing (`tests/test_programs.py`), and each has a copy with one planted bug.
+  Legacy quirks are kept, not fixed: the translation must behave like the original, and a "tidied" copy is
+  exactly what parity should catch.
 - **Coverage and evaluation numbers** come from `python eval.py` (results in `eval/results.md`). Only
   CBACT04C has a full evaluation so far.
 
@@ -32,13 +34,13 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
 | `CBACT02C` | Lists cards | Yes (CVV bug) | |
 | `CBACT03C` | Lists card cross-references | Yes (width bug) | |
 | `CBCUS01C` | Lists customers | Yes (float bug) | |
-| `CBACT01C` | Account extracts (COMP-3, arrays, variable records) | Not yet | |
-| `CBTRN03C` | Transaction report | Not yet | |
-| `CBEXPORT` | Exports customers, accounts, cards, transactions | Not yet | Patched: its RECORD KEY was declared in WORKING-STORAGE |
-| `CBIMPORT` | Imports the export file | Not yet | Same patch as CBEXPORT |
-| `CBSTM03A` | Account statements (calls `CBSTM03B`) | Not yet | Patched: lines 266-292 read z/OS control blocks |
-| `COBSWAIT` | Waits a number of centiseconds | Not yet | `MVSWAIT` is a no-op stub |
-| `CSUTLDTC` | Date validation | Not yet | `CEEDAYS` stub in `runner/harness/CEEDAYS.c` |
+| `CBACT01C` | Account extracts (COMP-3, arrays, variable records) | Yes (tidy-up bug) | Keeps the cycle debit left from the previous record |
+| `CBTRN03C` | Transaction report | Yes (end-date bug) | An out-of-range date ends the report (`NEXT SENTENCE`); the last amount is counted twice |
+| `CBEXPORT` | Exports customers, accounts, cards, transactions | Yes (sign bug) | Patched: its RECORD KEY was declared in WORKING-STORAGE |
+| `CBIMPORT` | Imports the export file | Yes (silent-skip bug) | Same patch as CBEXPORT |
+| `CBSTM03A` | Account statements (calls `CBSTM03B`) | Yes (table bug) | Patched: lines 266-292 read z/OS control blocks. An 11th transaction on a card spills into the next card's slot |
+| `COBSWAIT` | Waits a number of centiseconds | Yes (validation bug) | `MVSWAIT` is a no-op stub |
+| `CSUTLDTC` | Date validation | Yes (leap-year bug) | `CEEDAYS` stub in `runner/harness/CEEDAYS.c` |
 
 Patches keep every line number, so coverage and the analysis still point at the original source.
 

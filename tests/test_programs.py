@@ -94,7 +94,7 @@ def test_cbimport_reads_what_cbexport_wrote():
     assert r["rc"] == 0 and len(r["CUSTOUT"]) == 50 and len(r["TRNXOUT"]) == 300 and not r["ERROUT"]
 
 
-MATCHED = ["CBACT02C", "CBACT03C", "CBCUS01C", "CBTRN01C", "CBTRN02C", "CSUTLDTC", "CBEXPORT", "CBACT01C", "CBIMPORT"]
+MATCHED = ["CBACT02C", "CBACT03C", "CBCUS01C", "CBTRN01C", "CBTRN02C", "CSUTLDTC", "CBEXPORT", "CBACT01C", "CBIMPORT", "CBTRN03C", "COBSWAIT", "CBSTM03A"]
 
 
 def _golden(mid, files=None):
@@ -108,7 +108,7 @@ def test_translation_matches_gnucobol_and_the_planted_bug_is_caught(mid):
     from runner.parity import check
     case = [{"test_id": "S", "files": {}, "golden": _golden(mid)}]
     assert check("correct", case, mod=mid)["tests_passed"] == 1
-    if mid not in ("CBTRN02C", "CSUTLDTC", "CBACT01C", "CBIMPORT"):  # their bugs need an edge input (tests below)
+    if mid not in ("CBTRN02C", "CSUTLDTC", "CBACT01C", "CBIMPORT", "CBTRN03C", "COBSWAIT", "CBSTM03A"):  # their bugs need an edge input (tests below)
         assert check("bug", case, mod=mid)["tests_passed"] == 0
 
 
@@ -195,3 +195,49 @@ def test_cbimport_logs_unknown_record_types_and_the_silent_copy_is_caught():
     assert case[0]["golden"]["ERROUT"][0][16:].startswith("+0000     |Z|2345678|Unknown record type")  # hundredths vary
     assert check("correct", case, mod="CBIMPORT")["tests_passed"] == 1
     assert check("bug", case, mod="CBIMPORT")["tests_passed"] == 0
+
+
+@needs_cobc
+def test_cbtrn03c_report_quirks_and_the_exclusive_end_date_is_caught():
+    from runner.parity import check
+    from runner.programs import sample_records
+    t = sample_records("CBTRN03C", "TRANFILE")
+    on_end = t[1][:304] + "2022-07-18-23.59.59.000000" + t[1][330:]
+    after = t[2][:304] + "2023-01-05-00.00.00.000000" + t[2][330:]
+    files = {"TRANFILE": [t[0], on_end, t[3], after, t[4]], "DATEPARM": ["2022-01-01 2022-07-18"]}
+    case = [{"test_id": "R", "files": files, "golden": _golden("CBTRN03C", files)}]
+    rep = case[0]["golden"]["TRANREPT"]
+    assert not any(r.startswith(("Page Total", "Grand Total")) for r in rep)  # the out-of-range one ended it
+    assert check("correct", case, mod="CBTRN03C")["tests_passed"] == 1
+    assert check("bug", case, mod="CBTRN03C")["tests_passed"] == 0
+    assert cbtrn03c_edited("-", -919) == "-        919.00" and cbtrn03c_edited("+", 0) == " " * 15
+
+
+def cbtrn03c_edited(sign, v):
+    from decimal import Decimal
+    from translations.cbtrn03c import edited
+    return edited(Decimal(v), sign)
+
+
+@needs_cobc
+def test_cobswait_ignores_a_non_numeric_wait_and_the_validating_copy_is_caught():
+    from runner.parity import check
+    files = {"SYSIN": ["ABC     "]}
+    case = [{"test_id": "W", "files": files, "golden": _golden("COBSWAIT", files)}]
+    assert case[0]["golden"]["rc"] == 0
+    assert check("correct", case, mod="COBSWAIT")["tests_passed"] == 1
+    assert check("bug", case, mod="COBSWAIT")["tests_passed"] == 0
+
+
+@needs_cobc
+def test_cbstm03a_table_overflow_is_kept_and_the_unbounded_copy_is_caught():
+    from runner.parity import check
+    from runner.programs import sample_records
+    t, xs = sample_records("CBSTM03A", "TRNXFILE"), sorted(sample_records("CBSTM03A", "XREFFILE"))[:2]
+    first = next(r for r in t if r[:16] == xs[0][:16])
+    trnx = [first[:16] + f"{i:016d}" + first[32:] for i in range(12)] + [r for r in t if r[:16] == xs[1][:16]]
+    files = {"TRNXFILE": trnx, "XREFFILE": xs}
+    case = [{"test_id": "O", "files": files, "golden": _golden("CBSTM03A", files)}]
+    assert xs[1][:16] in "".join(case[0]["golden"]["STMTFILE"][:30])  # the 11th slot shows the next card
+    assert check("correct", case, mod="CBSTM03A")["tests_passed"] == 1
+    assert check("bug", case, mod="CBSTM03A")["tests_passed"] == 0

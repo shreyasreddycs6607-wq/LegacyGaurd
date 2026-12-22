@@ -12,6 +12,13 @@ export const BUGS: Record<string, [string, string]> = {
   CBCUS01C: ['float bug', 'Shows CUST-FICO-CREDIT-SCORE as a float, so 750 reads 750.0.'],
   CBTRN01C: ['lookup bug', 'Drops leading zeros from card numbers in the XREF table, so those cards are not found.'],
   CBTRN02C: ['limit bug', 'Uses > where the program uses >= for the credit limit, so a transaction exactly at the limit is rejected.'],
+  CBTRN03C: ['end-date bug', 'Treats the end of the date range as exclusive, so a transaction on the last day ends the report early.'],
+  CBACT01C: ['tidy-up bug', 'Writes the account\'s own cycle debit where the original keeps the value left from the previous record.'],
+  CBEXPORT: ['sign bug', 'Exports transaction amounts without their sign, so refunds become charges.'],
+  CBIMPORT: ['silent-skip bug', 'Counts records of an unknown type but never writes them to the error file.'],
+  CBSTM03A: ['table bug', 'Gives the transaction table room to spare, so a card with more than 10 transactions no longer spills into the next card\'s slot as the original does.'],
+  CSUTLDTC: ['leap-year bug', 'Forgets the century rule, so 1900-02-29 and 2100-02-29 pass as valid dates.'],
+  COBSWAIT: ['validation bug', 'Fails with return code 12 on a non-numeric wait time; the original carries on.'],
 }
 
 export default function Parity() {

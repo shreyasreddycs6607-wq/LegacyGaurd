@@ -76,10 +76,19 @@ def pack(value, kind: str, length: int, decimals: int = 0) -> str:
 
 
 def num(rec: str, offset: int, length: int, decimals: int = 0, signed: bool = False):
-    """A DISPLAY numeric field read straight from a record."""
+    """A DISPLAY numeric field read straight from a record. Bytes that are not digits count as their low
+    four bits, as GnuCOBOL reads them (a space is 0)."""
+    from decimal import Decimal
     from runner.codec import decode
     from runner.copybook import Field
-    return decode([Field("F", offset, length, "S9" if signed else "9", decimals)], rec)["F"]
+    try:
+        return decode([Field("F", offset, length, "S9" if signed else "9", decimals)], rec)["F"]
+    except ValueError:
+        raw = rec[offset:offset + length].ljust(length)
+        neg = signed and raw[-1] in "}JKLMNOPQR"
+        n = int("".join(str(ord(c) & 0x0F if ord(c) & 0x0F < 10 else 0) for c in raw))
+        v = Decimal(n).scaleb(-decimals) if decimals else Decimal(n)
+        return -v if neg else v
 
 
 def unpack(rec: str, offset: int, kind: str, length: int, decimals: int = 0):
