@@ -49,6 +49,18 @@ TRANSLATIONS = {
         "correct": "translations.cbimport",
         "bug":     "translations.cbimport_bug",
     },
+    "CBTRN03C": {
+        "correct": "translations.cbtrn03c",
+        "bug":     "translations.cbtrn03c_bug",
+    },
+    "COBSWAIT": {
+        "correct": "translations.cobswait",
+        "bug":     "translations.cobswait_bug",
+    },
+    "CBSTM03A": {
+        "correct": "translations.cbstm03a",
+        "bug":     "translations.cbstm03a_bug",
+    },
     "CBEXPORT": {
         "correct": "translations.cbexport",
         "bug":     "translations.cbexport_bug",
