@@ -59,3 +59,31 @@ def put(rec: str, layout, name: str, value) -> str:
     from runner.codec import encode
     f = field(layout, name)
     return rec[:f.offset] + encode([f], {name: trunc(value, f.length, f.decimals)}) + rec[f.offset + f.length:]
+
+
+def pack(value, kind: str, length: int, decimals: int = 0) -> str:
+    """One numeric field as COBOL stores it: COMP3/SCOMP3 packed, COMP/SCOMP big-endian binary
+    (truncated to its digits, as a MOVE without SIZE ERROR does), 9/S9 display."""
+    from decimal import Decimal
+    from runner.codec import encode
+    from runner.copybook import Field
+    if kind in ("COMP", "SCOMP"):
+        digits = {2: 4, 4: 9, 8: 18}[length]
+        n = int(trunc(Decimal(value), digits, decimals) * 10 ** decimals)
+        return n.to_bytes(length, "big", signed=kind == "SCOMP").decode("latin-1")
+    digits = length * 2 - 1 if kind in ("COMP3", "SCOMP3") else length
+    return encode([Field("F", 0, length, kind, decimals)], {"F": trunc(Decimal(value), digits, decimals)})
+
+
+def num(rec: str, offset: int, length: int, decimals: int = 0, signed: bool = False):
+    """A DISPLAY numeric field read straight from a record."""
+    from runner.codec import decode
+    from runner.copybook import Field
+    return decode([Field("F", offset, length, "S9" if signed else "9", decimals)], rec)["F"]
+
+
+def unpack(rec: str, offset: int, kind: str, length: int, decimals: int = 0):
+    """A COMP / COMP-3 / DISPLAY numeric field read from a record."""
+    from runner.codec import decode
+    from runner.copybook import Field
+    return decode([Field("F", offset, length, kind, decimals)], rec)["F"]

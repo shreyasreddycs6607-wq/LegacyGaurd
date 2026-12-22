@@ -8,7 +8,9 @@ from runner.paths import INPUT_KEYS, MISSING, sample_records
 # Fields that vary between runs even with pinned COB_CURRENT_DATE.
 # GnuCOBOL's FUNCTION CURRENT-DATE reads wall-clock time regardless of
 # COB_CURRENT_DATE, so TRAN-ORIG-TS and TRAN-PROC-TS differ across runs.
-MASKED = {"TRAN-ORIG-TS", "TRAN-PROC-TS", "DALYTRAN-ORIG-TS", "DALYTRAN-PROC-TS", "EXPORT-TIMESTAMP"}
+# Fields that hold the wall clock (fractions of a second vary run to run): never compared.
+MASKED = {"TRAN-ORIG-TS", "TRAN-PROC-TS", "DALYTRAN-ORIG-TS", "DALYTRAN-PROC-TS", "EXPORT-TIMESTAMP", "EXPORT-DATE",
+          "EXPORT-TIME", "ERR-TIMESTAMP"}
 
 NOTE = "Evidence within the tested inputs. Inputs outside them were not checked."
 
@@ -38,6 +40,22 @@ TRANSLATIONS = {
     "CBTRN02C": {
         "correct": "translations.cbtrn02c",
         "bug":     "translations.cbtrn02c_bug",
+    },
+    "CBACT01C": {
+        "correct": "translations.cbact01c",
+        "bug":     "translations.cbact01c_bug",
+    },
+    "CBIMPORT": {
+        "correct": "translations.cbimport",
+        "bug":     "translations.cbimport_bug",
+    },
+    "CBEXPORT": {
+        "correct": "translations.cbexport",
+        "bug":     "translations.cbexport_bug",
+    },
+    "CSUTLDTC": {
+        "correct": "translations.csutldtc",
+        "bug":     "translations.csutldtc_bug",
     },
 }
 

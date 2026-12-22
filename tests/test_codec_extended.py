@@ -54,18 +54,18 @@ class TestComp3ByteLayout:
     """
 
     def test_positive_integer(self):
-        # PIC 9(4) COMP-3: 3 bytes.  Value 1234 → nibbles [0,1,2,3,4,C]
-        # → bytes 0x01, 0x23, 0x4C
+        # PIC 9(4) COMP-3: 3 bytes.  Value 1234 → nibbles [0,1,2,3,4,F] (unsigned: sign F, as GnuCOBOL writes it)
+        # → bytes 0x01, 0x23, 0x4F
         f = _field(name="A", length=3, kind="COMP3", decimals=0)
         b = _encode_comp3(f, 1234)
-        assert b == bytes([0x01, 0x23, 0x4C]), f"got {b.hex()}"
+        assert b == bytes([0x01, 0x23, 0x4F]), f"got {b.hex()}"
         assert _decode_comp3(f, b) == 1234
 
     def test_zero(self):
-        # Value 0 → nibbles [0,0,0,0,0,C] → 0x00 0x00 0x0C
+        # Value 0 → nibbles [0,0,0,0,0,F] → 0x00 0x00 0x0F
         f = _field(name="A", length=3, kind="COMP3", decimals=0)
         b = _encode_comp3(f, 0)
-        assert b == bytes([0x00, 0x00, 0x0C]), f"got {b.hex()}"
+        assert b == bytes([0x00, 0x00, 0x0F]), f"got {b.hex()}"
         assert _decode_comp3(f, b) == 0
 
     def test_negative_signed(self):
@@ -102,13 +102,13 @@ class TestComp3ByteLayout:
 
     def test_cbtrn03c_line_counter(self):
         # PIC 9(09) COMP-3 (from CBTRN03C WS-LINE-COUNTER): 9 digits
-        # ceil(10/2)=5 bytes.  Value 42 → zfill 9 → "000000042", sign C
-        # nibbles: [0,0,0,0,0,0,0,4,2,C] → 10 nibbles = 5 bytes
+        # ceil(10/2)=5 bytes.  Value 42 → zfill 9 → "000000042", sign F (unsigned)
+        # nibbles: [0,0,0,0,0,0,0,4,2,F] → 10 nibbles = 5 bytes
         # (0,0)=0x00,(0,0)=0x00,(0,0)=0x00,(4,2)=0x42,(C,0)? No: exactly 10 nibbles
-        # bytes: 0x00,0x00,0x00,0x04,0x2C
+        # bytes: 0x00,0x00,0x00,0x04,0x2F
         f = _field(name="WS-LINE-COUNTER", length=5, kind="COMP3", decimals=0)
         b = _encode_comp3(f, 42)
-        assert b == bytes([0x00, 0x00, 0x00, 0x04, 0x2C]), f"got {b.hex()}"
+        assert b == bytes([0x00, 0x00, 0x00, 0x04, 0x2F]), f"got {b.hex()}"
         assert _decode_comp3(f, b) == 42
 
     def test_unsigned_rejects_negative(self):

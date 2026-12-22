@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
-from runner.copybook import Field, parse
+from runner.copybook import Field, parse, parse_code
 from runner.paths import CPY, DATA, SAMPLES
 
 # Programs that run on GnuCOBOL. "main" runs on its own, "call" is a subroutine driven by a harness
@@ -64,6 +64,9 @@ EXTRA_LAYOUTS = {
     "SYSIN": [Field("PARM-VALUE", 0, 8, "X"), Field("FILLER", 8, 72, "X")],
     "DATEPARM": [Field("WS-START-DATE", 0, 10, "X"), Field("FILLER-1", 10, 1, "X"),
                  Field("WS-END-DATE", 11, 10, "X"), Field("FILLER", 21, 59, "X")],
+    "ERROUT": [Field("ERR-TIMESTAMP", 0, 26, "X"), Field("FILLER", 26, 1, "X"), Field("ERR-RECORD-TYPE", 27, 1, "X"),
+               Field("FILLER-2", 28, 1, "X"), Field("ERR-SEQUENCE", 29, 7, "9"), Field("FILLER-3", 36, 1, "X"),
+               Field("ERR-MESSAGE", 37, 50, "X"), Field("FILLER-4", 87, 45, "X")],  # CBIMPORT's WS-ERROR-RECORD
 }
 DEFAULT_RECORDS = {"DATEPARM": ["2022-01-01 2022-12-31"], "SYSIN": ["00000001"],
                    "CALLS": ["2022-07-18YYYY-MM-DD"]}
@@ -81,6 +84,7 @@ class FileSpec:
     key_span: tuple[int, int] | None = None              # (offset, length) of the RECORD KEY
     alt_keys: list[tuple[int, int, bool]] = field(default_factory=list)  # (offset, length, duplicates)
     status: str | None = None
+    varying: bool = False    # RECORD IS VARYING: each record starts with a 4-byte length header (RDW)
 
     @property
     def is_input(self) -> bool:
@@ -204,9 +208,8 @@ def _span(block: str, name: str) -> tuple[int, int] | None:
 
 
 def parse_block(block: str) -> list[Field]:
-    """copybook.parse wants fixed-format lines; give it the block back as such."""
-    stmts = [s.strip() for s in block.split(".") if s.strip()]
-    return parse("\n".join("       " + s + "." for s in stmts))
+    """Fields of an FD or WORKING-STORAGE block (columns already stripped)."""
+    return parse_code(block)
 
 
 def _layout_for(key: str, block: str, reclen: int) -> tuple[tuple[Field, ...], str | None]:
@@ -258,7 +261,8 @@ def spec(mid: str) -> Program:
                 key=key, fd=fd, org=org, modes=modes, reclen=reclen, layout=layout, copybook=cb,
                 key_span=_span(block, rk.group(1)) if rk else None,
                 alt_keys=[(*s, d) for n, d in alts if (s := _span(block, n))],
-                status=status.group(1) if status else None))
+                status=status.group(1) if status else None,
+                varying=bool(re.search(r"\bVARYING\b", block, re.I))))
     return Program(mid, BATCH.get(mid, "main"), files, EXTRA_INPUTS.get(mid, {}))
 
 

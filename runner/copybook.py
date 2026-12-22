@@ -167,12 +167,40 @@ _ITEM_RE = re.compile(
 )
 
 
-def parse(text: str) -> list[Field]:  # noqa: C901  (complexity OK here)
-    code = _extract_code(text)
+def _expand_group_occurs(stmts: list[str]) -> list[str]:
+    """Repeat the items under a group with OCCURS n TIMES (and no PIC) n times, names suffixed -1..-n."""
+    out, i = [], 0
+    while i < len(stmts):
+        st = stmts[i].strip()
+        m = re.match(r"(\d+)\s+([\w-]+)", st)
+        occ = re.search(r"\bOCCURS\s+(\d+)\s+TIMES\b", st, re.I)
+        if not (m and occ and not re.search(r"\bPIC(?:TURE)?\b", st, re.I)):
+            out.append(st)
+            i += 1
+            continue
+        level, j = int(m.group(1)), i + 1
+        while j < len(stmts):
+            c = re.match(r"(\d+)\s", stmts[j].strip())
+            if c and int(c.group(1)) != 88 and int(c.group(1)) <= level:
+                break
+            j += 1
+        kids = _expand_group_occurs(stmts[i + 1:j])
+        out.append(st[:occ.start()] + st[occ.end():])
+        for k in range(1, int(occ.group(1)) + 1):
+            out += [re.sub(r"^(\d+\s+)(?!FILLER\b)([\w-]+)", rf"\g<1>\g<2>-{k}", c, flags=re.I) for c in kids]
+        i = j
+    return out
 
+
+def parse(text: str) -> list[Field]:
+    return parse_code(_extract_code(text))
+
+
+def parse_code(code: str) -> list[Field]:  # noqa: C901  (complexity OK here)
+    """Fields of a data description whose columns are already stripped (see _extract_code)."""
     # Split on periods that act as statement terminators.
     # A period inside a VALUE literal is possible but not in PIC/USAGE clauses.
-    stmts = code.split(".")
+    stmts = _expand_group_occurs(code.split("."))
     fields: list[Field] = []
     offset = 0
     filler_n = 0
