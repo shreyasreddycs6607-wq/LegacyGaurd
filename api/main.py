@@ -142,7 +142,8 @@ async def load_module(request: Request):
     except Exception:
         body = {}
     mid = str(body.get("sample") or "").upper()
-    if mid not in registry.BUNDLED:
+    m = registry.get(mid) if mid else None
+    if mid not in registry.BUNDLED and not (m and m["status"] == "ready"):  # an upload that runs can be reloaded
         raise ApiError(400, "invalid_input", 'Send {"sample": "CBACT04C"} (or another bundled program) or upload a .cbl file.')
     _module(mid)
     try:

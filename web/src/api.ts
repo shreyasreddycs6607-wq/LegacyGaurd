@@ -99,7 +99,14 @@ export const api = {
   setReplay: (on: boolean) => call<Health>('POST', '/api/settings', { replay_mode: on }),
   modules: () => call<{ modules: ModuleInfo[] }>('GET', '/api/modules').then((r) => r.modules),
   loadSample: (id = moduleRef.id) => call<{ module_id: string }>('POST', '/api/modules', { sample: id }),
-  upload: (f: File) => { const fd = new FormData(); fd.append('file', f); return call<{ module_id: string }>('POST', '/api/modules', fd) },
+  /** The program (.cbl/.cob) plus any copybooks it needs, in one upload. */
+  upload: (files: File[]) => {
+    const fd = new FormData()
+    const prog = files.find((f) => /\.(cbl|cob)$/i.test(f.name)) ?? files[0]
+    fd.append('file', prog)
+    files.filter((f) => f !== prog).forEach((f) => fd.append('copybooks', f))
+    return call<{ module_id: string }>('POST', '/api/modules', fd)
+  },
   source: () => call<{ module: string; source: string }>('GET', `/api/modules/${moduleRef.id}/source`),
   analyze: (refresh = false) => call<Analysis>('POST', `/api/modules/${moduleRef.id}/analyze${refresh ? '?refresh=true' : ''}`),
   generate: () => call<{ job_id: string }>('POST', `/api/modules/${moduleRef.id}/generate`),

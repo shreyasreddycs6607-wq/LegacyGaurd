@@ -13,7 +13,7 @@ from pathlib import Path
 from runner import coverage
 from runner.build import CompileError, cobc
 from runner.paths import BUILD, CPY, HARNESS, MISSING
-from runner.programs import CALLEES, patched_source, sample_records, spec
+from runner.programs import CALLEES, cpy_dirs, patched_source, sample_records, spec
 
 COB_FLAGS = ["-std=ibm", "-fsign=EBCDIC", "-fdefaultbyte=32", "-g", "-A", "--coverage -fno-lto -O0",
              "-Q", "--coverage -fno-lto", "-I", str(CPY)]
@@ -55,10 +55,12 @@ def build(mid: str) -> None:
         _compile(args, BUILD / out, hashlib.sha256(src.read_bytes()).hexdigest())
     for m in [*CALLEES.get(mid, []), mid]:
         text = patched_source(m)
-        cpys = "".join(sorted(p.name for p in CPY.iterdir()))
-        stamp = hashlib.sha256((text + cpys + " ".join(COB_FLAGS)).encode("latin-1")).hexdigest()
+        extra = [str(d) for d in cpy_dirs(m) if d != CPY]  # an upload's own copybooks come first
+        cpys = "".join(sorted(f"{p.name}{p.stat().st_mtime_ns}" for d in cpy_dirs(m) for p in d.iterdir()))
+        stamp = hashlib.sha256((text + cpys + " ".join(COB_FLAGS + extra)).encode("latin-1")).hexdigest()
         (BUILD / f"{m}.cbl").write_text(text, encoding="latin-1")  # gcov maps lines to this copy
-        _compile(["-m", *COB_FLAGS, "-o", f"{m}.so", f"{m}.cbl"], BUILD / f"{m}.so", stamp)
+        inc = [a for d in extra for a in ("-I", d)]
+        _compile(["-m", *inc, *COB_FLAGS, "-o", f"{m}.so", f"{m}.cbl"], BUILD / f"{m}.so", stamp)
 
 
 # ── generated loader / unloader for one indexed-file shape ────────────────────
