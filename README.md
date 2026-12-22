@@ -29,6 +29,10 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
 - **Mutation score.** `runner/mutate.py` makes single-change copies of a translation (a flipped comparison,
   + and - swapped, an off-by-one, int and round swapped, leading zeros dropped) and reports how many the
   accepted tests catch, with the survivors by line. Shown on Parity and in the Report.
+- **Plant a bug.** On Parity, pick any mutant (or, on a local server started with `LG_ALLOW_CODE_EDIT=1`,
+  edit one line) and see which accepted tests catch it. The change runs in a separate process with a
+  timeout; the translation file is never written. Line editing is off by default because it runs the
+  posted code on the server.
 - **Uploads.** A batch program uploaded with its copybooks is read from its own `SELECT`/`FD` entries and
   runs end to end, or the app says exactly what is missing.
 - **Coverage and evaluation numbers** come from `python eval.py` (results in `eval/results.md`). Only

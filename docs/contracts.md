@@ -19,7 +19,7 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | /api/health | `{gemini_key_loaded: bool, cobc_version, replay_mode: bool, gemini_calls_today}` |
+| GET | /api/health | `{gemini_key_loaded: bool, cobc_version, replay_mode: bool, gemini_calls_today}`. Also `code_edit: bool` (22 Dec): whether /parity/try accepts an edited line |
 | GET | /api/modules | `{modules: [{id, name, status, reason}]}`. `status` is `ready`, `subroutine` (bundled, tested through the program that calls it; added 22 Dec), `unsupported` (uses CICS, SQL, IMS or MQ, or has no test harness yet) or `failed` (cobc rejects it); `reason` is plain English: empty when ready, or a note on a line-preserving compatibility patch (added 9 Dec). All 44 CardDemo programs are listed (22 Dec) |
 | POST | /api/modules | `{module_id, status}`. Body: `{"sample": "<any bundled ready program id>"}` (any of the 13 since 22 Dec), or a multipart upload: form field `file` (.cbl/.cob) plus optional repeated field `copybooks`. The program is registered under its PROGRAM-ID. If it is not `ready` the response is a 400 (`invalid_input` or `compile_error`) with the reason, and it still appears in GET /api/modules. Since 22 Dec an upload is `ready` when it compiles and every file has a record length; `sample` then also accepts its id to reload it |
 | POST | /api/modules/{id}/analyze | Analysis |
@@ -32,6 +32,8 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 | POST | /api/modules/{id}/parity | ParityReport. Body: `{"translation": "correct"}` or `{"translation": "bug"}`. A program with no checked translation gets a 400 `invalid_input` saying so (22 Dec) |
 | POST | /api/modules/{id}/parity/suggest-fix | FixSuggestion. Body as parity. Gemini proposes one patch to the Python translation; the server re-runs the accepted tests on the patched code and sets `verified` (added 9 Dec) |
 | POST | /api/modules/{id}/mutation | MutationScore: `{module, mutants, of, caught, survivors: [{line, change}], tests, note}`. Single-change copies of the correct translation (comparison flipped, + and - swapped, a constant off by one, int/round swapped, leading zeros dropped) run against the accepted tests; a crash or a hang counts as caught. The latest result also appears as `mutation` in the Report (added 22 Dec) |
+| GET | /api/modules/{id}/translation | `{file, source, code_edit, mutants: [{id, line, change}]}`: the correct Python translation and every single-change mutant of it (added 22 Dec) |
+| POST | /api/modules/{id}/parity/try | TryResult: `{line, change, tests_run, tests_passed, caught_by: [test ids], diffs, timed_out?, note}`. Body `{"mutant": <id>}`, or `{"line": <n>, "text": "<new line>"}` when the server sets `LG_ALLOW_CODE_EDIT=1` (otherwise 400: it would run the posted code). Runs in a separate process with a timeout; the translation file is never written (added 22 Dec) |
 | GET | /api/modules/{id}/report | Report (from eval/results.json plus the run log). `?format=html` for an HTML export |
 | GET | /api/modules/{id}/source | `{module, source}`: the COBOL text for the code viewer (added 8 Dec) |
 | POST | /api/settings | Health. Body: `{"replay_mode": true}`; the About panel's replay toggle (added 8 Dec) |

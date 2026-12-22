@@ -26,3 +26,27 @@ def test_a_hanging_mutant_counts_as_caught(monkeypatch):
     files = {k: sample_records(k) for k in INPUT_KEYS}
     r = mutate.score("CBACT04C", [{"test_id": "T1", "files": files, "golden": {}}], limit=1, timeout=0.5)
     assert r["caught"] == 1 and r["survivors"] == []
+
+
+def test_edit_line_replaces_one_line_or_refuses():
+    assert mutate.edit_line("a = 1\nb = 2\n", 2, "b = 3") == "a = 1\nb = 3\n"
+    for line, text in [(9, "x"), (1, "a = (")]:
+        try:
+            mutate.edit_line("a = 1\n", line, text)
+            raise AssertionError("should refuse")
+        except ValueError:
+            pass
+
+
+def test_try_code_names_the_tests_that_catch_a_change_and_survives_hangs():
+    files = {k: sample_records(k) for k in INPUT_KEYS}
+    good = importlib.import_module(TRANSLATIONS["CBACT04C"]["correct"]).run(files)
+    cases = [{"test_id": "T1", "files": {}, "golden": good}]
+    src = mutate.source_of("CBACT04C")
+    assert mutate.try_code("CBACT04C", src, cases)["caught_by"] == []
+    boom = src + "\nrun = lambda files: 1/0\n"
+    r = mutate.try_code("CBACT04C", boom, cases)
+    assert r["caught_by"] == ["T1"] and "ZeroDivisionError" in r["diffs"][0]["actual"]
+    hang = src + "\ndef run(files):\n    while True: pass\n"
+    r = mutate.try_code("CBACT04C", hang, cases, timeout=2)
+    assert r["timed_out"] and r["caught_by"] == ["T1"]

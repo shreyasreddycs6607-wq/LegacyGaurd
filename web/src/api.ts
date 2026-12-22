@@ -64,6 +64,8 @@ export type ReportRun = {
   line_pct?: number | null; arm_pct?: number | null; rounds?: number; stop_reason?: string
   parity?: { tests: number; correct_passed: number; bug_caught: boolean }
 }
+export type TranslationSource = { file: string; source: string; code_edit: boolean; mutants: { id: number; line: number; change: string }[] }
+export type TryResult = { line: number; change: string; tests_run: number; tests_passed: number; caught_by: string[]; diffs: Diff[]; timed_out?: boolean; note: string }
 export type MutationScore = { module: string; mutants: number; of: number; caught: number; survivors: { line: number; change: string }[]; tests: number; note: string }
 
 export type Report = {
@@ -120,6 +122,8 @@ export const api = {
   edit: (id: string, inputs: TestCase['inputs']) => call<TestCase>('PATCH', `/api/tests/${id}`, { inputs }),
   addTest: (inputs: TestCase['inputs'], target_arm: string, rationale: string) => call<TestCase>('POST', `/api/modules/${moduleRef.id}/tests`, { inputs, target_arm, rationale }),
   parity: (translation: 'correct' | 'bug') => call<ParityReport>('POST', `/api/modules/${moduleRef.id}/parity`, { translation }),
+  translation: () => call<TranslationSource>('GET', `/api/modules/${moduleRef.id}/translation`),
+  tryChange: (body: { mutant: number } | { line: number; text: string }) => call<TryResult>('POST', `/api/modules/${moduleRef.id}/parity/try`, body),
   mutation: () => call<MutationScore>('POST', `/api/modules/${moduleRef.id}/mutation`),
   suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${moduleRef.id}/parity/suggest-fix`, { translation }),
   report: () => call<Report>('GET', `/api/modules/${moduleRef.id}/report`),

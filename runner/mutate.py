@@ -54,6 +54,14 @@ class _Sites(ast.NodeTransformer):
                 node.func = ast.copy_location(ast.Name(other, ast.Load()), node.func)
         return node
 
+    def visit_keyword(self, node):
+        self.generic_visit(node)
+        v = node.value
+        if node.arg == "rounding" and isinstance(v, ast.Name) and v.id == "ROUND_DOWN" \
+                and self._site(node, "ROUND_DOWN became ROUND_HALF_UP (rounding instead of truncation)"):
+            node.value = ast.Attribute(ast.Name("decimal", ast.Load()), "ROUND_HALF_UP", ast.Load())
+        return node
+
     def visit_FormattedValue(self, node):
         self.generic_visit(node)
         spec = node.format_spec
@@ -79,10 +87,15 @@ def mutants(source: str) -> list[tuple[int, str, str]]:
     return out
 
 
-def _caught(mid: str, name: str, code: str, cases: list[dict]) -> bool:
+def _module_from(name: str, code: str) -> types.ModuleType:
     mod = types.ModuleType(name)
+    exec(compile("import decimal\n" + code, name, "exec"), mod.__dict__)  # decimal: for the rounding mutant
+    return mod
+
+
+def _caught(mid: str, name: str, code: str, cases: list[dict]) -> bool:
     try:
-        exec(compile(code, name, "exec"), mod.__dict__)
+        mod = _module_from(name, code)
         r = check("mutant", cases, mod=mid, pymod=mod)
     except Exception:  # the mutant crashes on a tested input: the tests notice
         return True
@@ -135,3 +148,60 @@ def _score(mid: str, cases: list[dict], limit: int, timeout: float) -> dict:
             "survivors": survivors, "tests": len(cases),
             "note": "Mutants are single changes to the correct translation. A surviving mutant may also be "
                     "equivalent to it on every input; read the survivors before adding tests."}
+
+
+def source_of(mid: str) -> str:
+    return inspect.getsource(importlib.import_module(TRANSLATIONS[mid]["correct"]))
+
+
+def edit_line(source: str, line: int, text: str) -> str:
+    """The source with one line replaced. Raises ValueError for a line out of range or code that does not compile."""
+    lines = source.split("\n")
+    if not 1 <= line <= len(lines):
+        raise ValueError(f"Line {line} is outside the translation (1-{len(lines)}).")
+    lines[line - 1] = text
+    code = "\n".join(lines)
+    try:
+        compile(code, "edited", "exec")
+    except SyntaxError as e:
+        raise ValueError(f"The edited line does not compile: {e.msg} (line {e.lineno}).") from None
+    return code
+
+
+def _try(mid: str, code: str, cases: list[dict]) -> dict:
+    """Every case through the changed code, one at a time, so a crash is pinned to the test that caused it."""
+    mod = _module_from("changed", code)
+    caught, diffs = [], []
+    for c in cases:
+        try:
+            r = check("changed", [c], mod=mid, pymod=mod)
+        except Exception as e:
+            caught.append(c["test_id"])
+            diffs.append({"test_id": c["test_id"], "file": "-", "record": None, "field": "(crash)",
+                          "expected": "runs", "actual": f"{type(e).__name__}: {e}"[:200]})
+            continue
+        if r["tests_passed"] < r["tests_run"]:
+            caught.append(c["test_id"])
+            diffs += r["diffs"]
+    return {"tests_run": len(cases), "tests_passed": len(cases) - len(caught), "caught_by": caught, "diffs": diffs[:200]}
+
+
+def _try_child(conn, mid, code, cases):
+    conn.send(_try(mid, code, cases))
+
+
+def try_code(mid: str, code: str, cases: list[dict], timeout: float = 30.0) -> dict:
+    """Run the accepted tests against a changed copy of the translation, in a separate process with a timeout.
+    The real translation file is never written."""
+    ctx = mp.get_context("forkserver")
+    a, b = ctx.Pipe(duplex=False)
+    p = ctx.Process(target=_try_child, args=(b, mid, code, cases))
+    p.start()
+    res = a.recv() if a.poll(timeout) else None
+    p.join(1)
+    if p.is_alive():
+        p.kill()
+    if res is None:
+        return {"tests_run": len(cases), "tests_passed": 0, "caught_by": [c["test_id"] for c in cases], "diffs": [],
+                "timed_out": True}
+    return res
