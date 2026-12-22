@@ -68,7 +68,7 @@ export type TranslationSource = { file: string; source: string; code_edit: boole
 export type TryResult = { line: number; change: string; tests_run: number; tests_passed: number; caught_by: string[]; diffs: Diff[]; timed_out?: boolean; note: string }
 export type PortfolioProgram = ModuleInfo & {
   line_pct: number | null; arm_pct: number | null; tests: number; accepted: number; translation: boolean
-  parity: { passed: number; run: number; bug_caught: boolean } | { error: string } | null
+  parity: { passed: number; run: number; bug_passed: number; bug_caught: boolean } | { error: string } | null
   mutation: { caught: number; mutants: number } | null; calls: string[]; transfers: string[]; copies: string[]
 }
 export type MutationScore = { module: string; mutants: number; of: number; caught: number; survivors: { line: number; change: string }[]; tests: number; note: string }
@@ -133,6 +133,8 @@ export const api = {
   mutation: () => call<MutationScore>('POST', `/api/modules/${moduleRef.id}/mutation`),
   suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${moduleRef.id}/parity/suggest-fix`, { translation }),
   report: () => call<Report>('GET', `/api/modules/${moduleRef.id}/report`),
+  reportPdfUrl: () => `${API_BASE}/api/modules/${moduleRef.id}/report?format=pdf`,
+  portfolioPdfUrl: () => `${API_BASE}/api/portfolio?format=pdf`,
   reportHtmlUrl: () => `${API_BASE}/api/modules/${moduleRef.id}/report?format=html`,
 }
 

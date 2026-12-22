@@ -18,7 +18,10 @@ export default function Report() {
   const ready = rep && rep.available !== false && rep.rows.length > 0
   return (
     <div className="px-10 py-8 space-y-5 max-w-6xl">
-      <h1 className="text-3xl font-bold">Evaluation & Run Report</h1>
+      <div className="flex items-center gap-4 flex-wrap">
+        <h1 className="text-3xl font-bold flex-1">Evaluation & Run Report</h1>
+        <a className="text-sm font-semibold text-accent underline" href={api.reportPdfUrl()} download>Download {moduleRef.id} as PDF</a>
+      </div>
       <p className="text-sm text-muted">{SCOPE_LINE}</p>
       <ErrorPanel error={err} onRetry={load} />
       {ready && <Verdict rep={rep} />}

@@ -10,6 +10,9 @@ import types
 
 from runner.parity import TRANSLATIONS, check
 
+NOTE = ("Mutants are single changes to the correct translation. Some survivors change nothing a test could see, "
+        "such as an unused width; read them before adding tests.")
+
 SWAP_CMP = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt, ast.Eq: ast.NotEq, ast.NotEq: ast.Eq}
 SWAP_OP = {ast.Add: ast.Sub, ast.Sub: ast.Add}
 
@@ -146,8 +149,7 @@ def _score(mid: str, cases: list[dict], limit: int, timeout: float) -> dict:
             survivors.append({"line": line, "change": what})
     return {"module": mid, "mutants": len(chosen), "of": len(all_m), "caught": caught,
             "survivors": survivors, "tests": len(cases),
-            "note": "Mutants are single changes to the correct translation. A surviving mutant may also be "
-                    "equivalent to it on every input; read the survivors before adding tests."}
+            "note": NOTE}
 
 
 def source_of(mid: str) -> str:
