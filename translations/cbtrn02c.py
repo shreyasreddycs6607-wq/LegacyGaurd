@@ -1,79 +1,86 @@
-"""Python translation of CBTRN02C: validate and post daily transactions."""
-from decimal import Decimal
-from pathlib import Path
+"""Python translation of CBTRN02C: validate each daily transaction (card in XREF, account found, within
+the credit limit, not after the account's expiry), then post it: write TRANFILE, add the amount to its
+category balance in TCATBALF (creating the record if needed) and to the account in ACCTFILE.
+Rejects go to DALYREJS with a reason code. Matches GnuCOBOL record for record."""
+import datetime
 
-CPY = Path(__file__).resolve().parent.parent / "samples" / "cpy"
+from runner import programs
+from runner.paths import MISSING
+from translations._cobol import get, indexed, open_abend, put, records, trunc
+
+MID = "CBTRN02C"
+# In the order the program opens them; a reclen of 0 marks an output file.
+OPENS = [("DALYTRAN", 350, "ERROR OPENING DALYTRAN"), ("TRANFILE", 0, "ERROR OPENING TRANSACTION FILE"),
+         ("XREFFILE", 50, "ERROR OPENING CROSS REF FILE"), ("DALYREJS", 0, "ERROR OPENING DALY REJECTS FILE"),
+         ("ACCTFILE", 300, "ERROR OPENING ACCOUNT MASTER FILE"),
+         ("TCATBALF", 50, "ERROR OPENING TRANSACTION BALANCE FILE")]
+
+
+def within_limit(limit, temp_bal) -> bool:
+    return limit >= temp_bal
 
 
 def run(files: dict) -> dict:
-    from runner.codec import decode, fmt_display as fmt
-    from runner.copybook import parse
-    from runner.paths import DATA
-
-    xref_records = files.get("XREFFILE") if files else None
-    if xref_records is None:
-        src = DATA / "cardxref.txt"
-        xref_records = src.read_text().splitlines() if src.exists() else []
-    xref_layout = parse((CPY / "CVACT03Y.cpy").read_text())
-    xref_map = {}
-    for rec in xref_records:
-        vals = decode(xref_layout, rec.ljust(50)[:50])
-        xref_map[str(vals["XREF-CARD-NUM"]).strip()] = vals["XREF-ACCT-ID"]
-
-    acct_records = files.get("ACCTFILE") if files else None
-    if acct_records is None:
-        src = DATA / "acctdata.txt"
-        acct_records = src.read_text().splitlines() if src.exists() else []
-    acct_layout = parse((CPY / "CVACT01Y.cpy").read_text())
-    acct_map = {}
-    for rec in acct_records:
-        vals = decode(acct_layout, rec.ljust(300)[:300])
-        acct_map[int(vals["ACCT-ID"])] = vals
-
-    tran_records = files.get("DALYTRAN") if files else None
-    if tran_records is None:
-        src = DATA / "dailytran.txt"
-        tran_records = src.read_text().splitlines() if src.exists() else []
-    tran_layout = parse((CPY / "CVTRA06Y.cpy").read_text())
-
-    rejects = []
-    posted = 0
-    for rec in tran_records:
-        vals = decode(tran_layout, rec.ljust(350)[:350])
-        card_num = str(vals["DALYTRAN-CARD-NUM"]).strip()
-        acct_id = xref_map.get(card_num)
-        fail_reason = 0
-        fail_desc = ""
-
-        if acct_id is None:
-            fail_reason = 100
-            fail_desc = "INVALID CARD NUMBER FOUND"
+    got = {key: records(MID, key, files, reclen) if reclen else (files or {}).get(key)
+           for key, reclen, _ in OPENS}
+    for key, reclen, msg in OPENS:
+        if got[key] == MISSING:  # the run abends at this OPEN; the I-O files keep what was loaded into them
+            loaded = {k: [] if got[k] == MISSING else list(indexed(got[k], n).values())
+                      for k, n in (("ACCTFILE", 11), ("TCATBALF", 17))}
+            return {**open_abend(MID, msg, "35" if reclen else "30"), "TRANFILE": [], "DALYREJS": [], **loaded}
+    spec = programs.spec(MID)
+    DL, AL, CL = spec.layout("DALYTRAN"), spec.layout("ACCTFILE"), spec.layout("TCATBALF")
+    xref = indexed(got["XREFFILE"], 16)
+    accts = indexed(got["ACCTFILE"], 11)
+    tcat = indexed(got["TCATBALF"], 17)
+    out, posted, rejects = [f"START OF EXECUTION OF PROGRAM {MID}"], {}, []
+    now = datetime.datetime.now()
+    proc_ts = now.strftime("%Y-%m-%d-%H.%M.%S.") + f"{now.microsecond // 10000:02d}0000"
+    for d in got["DALYTRAN"]:
+        amt = get(d, DL, "DALYTRAN-AMT")
+        reason, desc = 0, ""
+        x = xref.get(d[262:278])
+        if x is None:
+            reason, desc = 100, "INVALID CARD NUMBER FOUND"
         else:
-            acct = acct_map.get(int(acct_id))
-            if acct is None:
-                fail_reason = 101
-                fail_desc = "ACCOUNT RECORD NOT FOUND"
+            acct_id = x[25:36]
+            a = accts.get(acct_id)
+            if a is None:
+                reason, desc = 101, "ACCOUNT RECORD NOT FOUND"
             else:
-                # Check credit limit: balance = credit - debit + transaction amount
-                temp_bal = (Decimal(str(acct["ACCT-CURR-CYC-CREDIT"]))
-                            - Decimal(str(acct["ACCT-CURR-CYC-DEBIT"]))
-                            + Decimal(str(vals["DALYTRAN-AMT"])))
-                if Decimal(str(acct["ACCT-CREDIT-LIMIT"])) < temp_bal:
-                    fail_reason = 102
-                    fail_desc = "OVERLIMIT TRANSACTION"
-                tran_ts = str(vals.get("DALYTRAN-ORIG-TS", ""))[:10]
-                exp_date = str(acct["ACCT-EXPIRAION-DATE"]).strip()
-                if exp_date and tran_ts and exp_date < tran_ts:
-                    fail_reason = 103
-                    fail_desc = "TRANSACTION RECEIVED AFTER ACCT EXPIRATION"
-
-        if fail_reason:
-            rejects.append(rec.ljust(350)[:350] + str(fail_reason).zfill(4) + fail_desc.ljust(76))
+                temp = trunc(get(a, AL, "ACCT-CURR-CYC-CREDIT") - get(a, AL, "ACCT-CURR-CYC-DEBIT") + amt, 11, 2)
+                if not within_limit(get(a, AL, "ACCT-CREDIT-LIMIT"), temp):
+                    reason, desc = 102, "OVERLIMIT TRANSACTION"
+                if not a[get_offset(AL, "ACCT-EXPIRAION-DATE"):][:10] >= d[278:288]:
+                    reason, desc = 103, "TRANSACTION RECEIVED AFTER ACCT EXPIRATION"
+        if reason:
+            rejects.append(d + f"{reason:04d}" + desc.ljust(76))
+            continue
+        key = acct_id + d[16:18] + d[18:22]
+        if key in tcat:
+            tcat[key] = put(tcat[key], CL, "TRAN-CAT-BAL", get(tcat[key], CL, "TRAN-CAT-BAL") + amt)
         else:
-            posted += 1
+            out.append(f"TCATBAL record not found for key : {key}.. Creating.")
+            tcat[key] = put(key + " " * 33, CL, "TRAN-CAT-BAL", amt)
+        a = put(a, AL, "ACCT-CURR-BAL", get(a, AL, "ACCT-CURR-BAL") + amt)
+        side = "ACCT-CURR-CYC-CREDIT" if amt >= 0 else "ACCT-CURR-CYC-DEBIT"
+        accts[acct_id] = put(a, AL, side, get(a, AL, side) + amt)
+        if d[:16] in posted:  # TRANFILE is indexed on TRAN-ID: a second WRITE of the same id fails (status 22)
+            out += ["ERROR WRITING TO TRANSACTION FILE", "FILE STATUS IS: NNNN0022", "ABENDING PROGRAM",
+                    "CEE3ABD: ABEND CODE +000000999"]
+            return files_out(16, out, posted, rejects, accts, tcat)
+        posted[d[:16]] = d[:304] + proc_ts + " " * 20
+    n = len(got["DALYTRAN"])
+    out += [f"TRANSACTIONS PROCESSED :{n:09d}", f"TRANSACTIONS REJECTED  :{len(rejects):09d}",
+            f"END OF EXECUTION OF PROGRAM {MID}"]
+    return files_out(4 if rejects else 0, out, posted, rejects, accts, tcat)
 
-    return {
-        "rc": 0,
-        "stdout": f"Posted: {posted} Rejected: {len(rejects)}",
-        "DALYREJS": rejects,
-    }
+
+def files_out(rc, out, posted, rejects, accts, tcat) -> dict:
+    """Indexed files read back in key order, as the run's unload sees them."""
+    return {"rc": rc, "stdout": "\n".join(out), "TRANFILE": [posted[k] for k in sorted(posted)], "DALYREJS": rejects,
+            "ACCTFILE": list(accts.values()), "TCATBALF": [tcat[k] for k in sorted(tcat)]}
+
+
+def get_offset(layout, name):
+    return next(f.offset for f in layout if f.name == name)

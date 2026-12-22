@@ -7,6 +7,7 @@ from engine.analyze import numbered_source
 from engine.gemini_client import call_json
 from runner.codec import encode
 from runner.copybook import layout
+from runner import programs
 from runner.paths import FAULT_KEYS, INPUT_KEYS, MISSING, SOURCE, sample_records
 
 
@@ -19,9 +20,21 @@ def _field_schema(f):
     return {"type": "integer", "description": f"up to {f.length} digits"}
 
 
-def file_schema(key: str) -> dict:
-    props = {f.name: _field_schema(f) for f in layout(key) if not f.name.startswith("FILLER")}
+def file_schema(key: str, fields=None) -> dict:
+    props = {f.name: _field_schema(f) for f in (fields or layout(key)) if not f.name.startswith("FILLER")}
     return {"type": "array", "items": {"type": "object", "properties": props}}
+
+
+def schema_for(mid: str) -> dict:
+    """The reply shape for one program: one array of records per input file, by copybook field names."""
+    if mid == "CBACT04C":
+        return SCHEMA
+    p = programs.spec(mid)
+    test = {"type": "object", "properties": {
+        "target_arm": {"type": "string"}, "rationale": {"type": "string"},
+        "inputs": {"type": "object", "properties": {k: file_schema(k, p.layout(k)) for k in p.inputs}}},
+        "required": ["target_arm", "rationale", "inputs"]}
+    return {"type": "object", "properties": {"tests": {"type": "array", "items": test}}, "required": ["tests"]}
 
 
 SCHEMA = {
@@ -100,7 +113,16 @@ NUMBERED SOURCE
 """
 
 
-def encode_inputs(inputs: dict) -> dict[str, list[str]]:
+def encode_inputs(inputs: dict, mid: str = "CBACT04C") -> dict[str, list[str]]:
+    if mid != "CBACT04C":
+        p, files = programs.spec(mid), {}
+        for key in p.inputs + [f.key for f in p.files if f.is_output]:
+            rows = inputs.get(key)
+            if rows == MISSING and p.file(key):
+                files[key] = MISSING
+            elif isinstance(rows, list) and rows and key in p.inputs:
+                files[key] = [encode(p.layout(key), row) for row in rows]
+        return files
     files = {}
     for key in FAULT_KEYS:
         rows = inputs.get(key)
@@ -119,19 +141,63 @@ def fault_tests(open_errors: dict[str, str]) -> list[dict]:
             for key, arm in open_errors.items()]
 
 
-def generate(analysis: dict, target_arms: list[str], history: list[dict], on_event=None) -> tuple[list[dict], list[dict], dict]:
+def build_prompt_for(mid: str, analysis: dict, target_arms: list[str], history: list[dict]) -> str:
+    """Any batch program: its files, layouts and keys come from its own SELECT and FD entries."""
+    p = programs.spec(mid)
+    purpose = {f["key"]: f.get("purpose", "") for f in analysis.get("files", [])}
+    lines = []
+    for key in p.inputs:
+        f = p.file(key)
+        names = [x.name for x in p.layout(key) if not x.name.startswith("FILLER")]
+        kind = (f"{f.org} file opened {'/'.join(sorted(f.modes))}" if f else
+                "SYSIN card image (one line per record)" if key == "SYSIN" else "one CALL per record")
+        rk = ""
+        if f and f.key_span:
+            k = [x.name for x in p.layout(key) if f.key_span[0] <= x.offset < sum(f.key_span)]
+            rk = f" Record key: {' + '.join(k)} (unique)."
+        sample = programs.sample_records(mid, key)
+        lines.append(f"- {key}: {kind}, {p.reclen(key)}-byte records, fields {', '.join(names[:40])}.{rk}"
+                     + (f" Purpose: {purpose[key]}." if purpose.get(key) else "")
+                     + (f" If omitted, the shipped sample ({len(sample)} records) is used." if sample
+                        else " If omitted, it is empty."))
+    hist = "\n".join(f"- {h['target_arm']}: {h['problem']}" for h in history[-20:]) or "none"
+    return f"""You generate test INPUT data for the COBOL batch program {mid}.
+The original program will be run on GnuCOBOL to produce the expected outputs, so do NOT predict outputs.
+
+Each test is one small, self-consistent data set given as JSON field values (copybook field names).
+Inputs:
+{chr(10).join(lines)}
+Keys and IDs must line up across files (an account in one file must exist in the others when the
+program looks it up), unless the target arm is the not-found path. Text fields must fit their PIC size,
+numbers their digits and decimals. Use boundary values, not only round numbers.
+
+Target these branch arms, at least one test per arm (one target_arm and a one-line rationale per test).
+If an arm can only be reached by an I/O failure that input data cannot cause, still try your best test.
+{chr(10).join(arm_text(analysis, a) for a in target_arms)}
+
+Earlier failed attempts (fix these):
+{hist}
+
+NUMBERED SOURCE
+{numbered_source(programs.patched_source(mid))}
+"""
+
+
+def generate(analysis: dict, target_arms: list[str], history: list[dict], on_event=None,
+             mid: str = "CBACT04C") -> tuple[list[dict], list[dict], dict]:
     """Returns (tests with encoded files, encode errors for history, provenance)."""
     target_arms = target_arms[: config.MAX_ARMS_PER_CALL]
-    prompt = build_prompt(analysis, target_arms, history)
-    reply = call_json("generate", prompt, SCHEMA, config.GENERATION_MODEL, on_event)
+    prompt = (build_prompt(analysis, target_arms, history) if mid == "CBACT04C"
+              else build_prompt_for(mid, analysis, target_arms, history))
+    reply = call_json("generate", prompt, schema_for(mid), config.GENERATION_MODEL, on_event)
     prov = {"model": config.GENERATION_MODEL,
             "prompt_sha256": hashlib.sha256((config.GENERATION_MODEL + prompt).encode()).hexdigest()}
     tests, errors = [], []
     for t in reply.get("tests", []):
         inputs = t.get("inputs") or {}
         try:
-            files = encode_inputs(inputs)
-            if not files.get("TCATBALF"):
+            files = encode_inputs(inputs, mid)
+            if mid == "CBACT04C" and not files.get("TCATBALF"):
                 raise ValueError("TCATBALF has no rows")
         except ValueError as e:
             errors.append({"target_arm": t.get("target_arm", "?"), "problem": f"invalid field value: {e}"})

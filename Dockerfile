@@ -16,5 +16,6 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 COPY --from=web /w/web/dist ./web/dist
-RUN mkdir -p data && python -m runner.build --force
+RUN mkdir -p data && python -m runner.build --force \
+    && python -c "from runner import genrun, programs; [genrun.build(m) for m in programs.BATCH if m != 'CBACT04C']"
 CMD ["sh", "-c", "uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

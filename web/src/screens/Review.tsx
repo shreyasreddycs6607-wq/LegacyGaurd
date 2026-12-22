@@ -106,8 +106,9 @@ export default function Review() {
             <h3 className="text-sm font-semibold">Expected outputs (produced by GnuCOBOL{t.run ? `, rc ${t.run.rc}, ${t.run.duration_ms} ms` : ''})</h3>
             {!t.run ? <div className="text-sm text-muted">Not run yet.</div> : (
               <>
-                {t.run.outputs.TRANSACT.length ? <Records title="TRANSACT" rows={t.run.outputs.TRANSACT} /> : <div className="text-sm font-mono">TRANSACT: no records written</div>}
-                <Records title={`ACCTFILE (first 5 of ${t.run.outputs.ACCTFILE.length})`} rows={t.run.outputs.ACCTFILE.slice(0, 5)} />
+                {Object.entries(t.run.outputs).map(([f, rows]) => rows.length
+                  ? <Records key={f} title={rows.length > 5 ? `${f} (first 5 of ${rows.length})` : f} rows={rows.slice(0, 5)} />
+                  : <div key={f} className="text-sm font-mono">{f}: no records written</div>)}
                 {t.run.stdout && <details className="text-sm"><summary className="cursor-pointer text-muted">Program output</summary><pre className="font-mono text-[13px] whitespace-pre-wrap bg-page border border-line p-2 max-h-48 overflow-auto">{t.run.stdout}</pre></details>}
               </>
             )}

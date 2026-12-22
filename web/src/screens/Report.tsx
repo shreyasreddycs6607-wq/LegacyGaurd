@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type Report as ReportT, type ReportRow } from '../api'
+import { api, moduleRef, type Report as ReportT, type ReportRow } from '../api'
 import { useStore } from '../store'
 import { Chip, Empty, ErrorPanel, Panel, SCOPE_LINE, SkeletonRows } from '../ui'
 
@@ -24,7 +24,7 @@ export default function Report() {
       <Panel title={<>Evaluation: same module, three sources {rep?.generated_at && <span className="font-mono text-xs text-muted ml-2">{rep.generated_at}, {rep.runs_per_source} run(s) per source</span>}</>}
         actions={ready ? <a className="text-sm text-accent underline" href={api.reportHtmlUrl()} target="_blank" rel="noreferrer">Export HTML</a> : undefined}>
         {!rep ? <SkeletonRows rows={3} cols={8} /> : !ready ? (
-          <Empty>No baseline evaluation file found (<span className="font-mono">eval/results.json</span>). Run <span className="font-mono">python eval.py</span> or inspect live server runs below.</Empty>
+          <Empty>No evaluation of {moduleRef.id} yet (<span className="font-mono">python eval.py --modules {moduleRef.id}</span> writes one). This server's own runs of it are below.</Empty>
         ) : (
           <table className="data">
             <thead><tr><th>Source</th><th>Line %</th><th>Arm %</th><th>Wrong expected outputs</th><th>Gemini calls</th><th>Tokens in / out</th><th>Seconds</th><th>Est. cost (USD)</th><th>Failed runs</th></tr></thead>

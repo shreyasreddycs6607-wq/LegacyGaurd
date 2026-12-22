@@ -1,25 +1,7 @@
-"""Python translation of CBACT03C: read XREFFILE (indexed) and display records."""
-from pathlib import Path
-
-CPY = Path(__file__).resolve().parent.parent / "samples" / "cpy"
+"""Python translation of CBACT03C: read XREFFILE (indexed, 50-byte CVACT03Y records) in key order.
+The program DISPLAYs each record twice: once in 1000-XREFFILE-GET-NEXT and once in the main loop."""
+from translations._cobol import display_file
 
 
 def run(files: dict) -> dict:
-    from runner.codec import decode, fmt_display as fmt
-    from runner.copybook import parse
-    from runner.paths import DATA
-
-    records = files.get("XREFFILE") if files else None
-    if records is None:
-        src = DATA / "cardxref.txt"
-        records = src.read_text().splitlines() if src.exists() else []
-
-    layout = parse((CPY / "CVACT03Y.cpy").read_text())
-    output = []
-    for rec in records:
-        rec = rec.ljust(50)[:50]
-        vals = decode(layout, rec)
-        line = "".join(fmt(f, vals[f.name]) for f in layout)
-        output.append(line)
-
-    return {"rc": 0, "stdout": "\n".join(output)}
+    return display_file("CBACT03C", "XREFFILE", 50, 16, files, times=2)

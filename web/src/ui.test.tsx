@@ -2,7 +2,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { ApiError } from './api'
+import { ApiError, type ModuleInfo } from './api'
+import { sortModules } from './screens/Home'
 import { Button, Chip, ErrorPanel, Meter } from './ui'
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el)
@@ -65,5 +66,11 @@ describe('wording', () => {
     })
     const offenders = files(__dirname).filter((f) => /guarant|equivalen/i.test(readFileSync(f, 'utf8')))
     expect(offenders).toEqual([])
+  })
+
+  it('Home lists runnable programs first, then the subroutine, then unsupported ones', () => {
+    const m = (id: string, status: ModuleInfo['status']) => ({ id, name: id, status, reason: '' })
+    const ids = sortModules([m('COSGN00C', 'unsupported'), m('CBSTM03B', 'subroutine'), m('CBTRN02C', 'ready'), m('CBACT01C', 'ready')]).map((x) => x.id)
+    expect(ids).toEqual(['CBACT01C', 'CBTRN02C', 'CBSTM03B', 'COSGN00C'])
   })
 })

@@ -15,12 +15,12 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from api import report_html
 from engine import config, db, gemini_client, loop
-from engine.analyze import OUT as ANALYSIS_PATH, analyze
+from engine.analyze import analyze, out_path
 from engine.generate import encode_inputs
-from runner.branches import all_arms
+from runner import coverage, genrun, programs
 from runner.build import CompileError, build, cobc_version
 from runner.paths import CPY, ROOT, SOURCE
-from runner.parity import check
+from runner.parity import check, translations_for
 from engine.suggest_fix import suggest_fix
 from engine import modules as registry
 
@@ -127,8 +127,8 @@ async def load_module(request: Request):
             raise ApiError(400, "invalid_input", f"{name} does not look like a COBOL program "
                            "(no IDENTIFICATION DIVISION or PROCEDURE DIVISION).")
         if registry.upload_id(name, text) in registry.BUNDLED:
-            raise ApiError(400, "invalid_input", f"{registry.upload_id(name, text)} is the bundled sample. "
-                           "Change the PROGRAM-ID of your program, or load the sample instead.")
+            raise ApiError(400, "invalid_input", f"{registry.upload_id(name, text)} is a bundled CardDemo program. "
+                           "Change the PROGRAM-ID of your program, or load the bundled one instead.")
         cpys = {}
         for c in form.getlist("copybooks"):
             if hasattr(c, "read"):
@@ -141,29 +141,34 @@ async def load_module(request: Request):
         body = await request.json()
     except Exception:
         body = {}
-    if body.get("sample") != "CBACT04C":
-        raise ApiError(400, "invalid_input", 'Send {"sample": "CBACT04C"} or upload a .cbl file.')
+    mid = str(body.get("sample") or "").upper()
+    if mid not in registry.BUNDLED:
+        raise ApiError(400, "invalid_input", 'Send {"sample": "CBACT04C"} (or another bundled program) or upload a .cbl file.')
+    _module(mid)
     try:
-        build()
+        build() if mid == "CBACT04C" else genrun.build(mid)
     except CompileError as e:
         raise ApiError(500, "compile_error", str(e))
-    return {"module_id": "CBACT04C", "status": "ready"}
+    return {"module_id": mid, "status": "ready"}
 
 
 @app.get("/api/modules/{mid}/source")
 def source(mid: str):
     m = _module(mid, ready=False)
+    if mid in registry.BUNDLED:  # the source GnuCOBOL compiles: compatibility patches are visible as such
+        return {"module": mid, "source": programs.patched_source(mid)}
     return {"module": mid, "source": Path(m["source_path"]).read_text(errors="replace").replace("\r\n", "\n")}
 
 
 @app.post("/api/modules/{mid}/analyze")
 def do_analyze(mid: str, refresh: bool = False):
     _module(mid)
-    if ANALYSIS_PATH.exists() and not refresh:
-        a = json.loads(ANALYSIS_PATH.read_text())
+    path = out_path(mid)
+    if path.exists() and not refresh:
+        a = json.loads(path.read_text())
         if not a.get("gemini_error"):
             return a
-    return analyze()
+    return analyze(mid=mid)
 
 
 @app.post("/api/modules/{mid}/generate")
@@ -171,8 +176,8 @@ def start_generate(mid: str):
     _module(mid)
     if any(j["status"] in ("queued", "running") for j in JOBS.values()):
         raise ApiError(409, "invalid_input", "A generation job is already running.")
-    if not ANALYSIS_PATH.exists():
-        analyze()
+    if not out_path(mid).exists():
+        analyze(mid=mid)
     job = loop.new_job(mid)
     JOBS[job["job_id"]] = job
     threading.Thread(target=loop.run, args=(job,), kwargs={"quiet": True}, daemon=True).start()
@@ -246,10 +251,10 @@ def add_test(mid: str, body: dict):
     inputs, arm = body.get("inputs"), body.get("target_arm") or ""
     if not isinstance(inputs, dict) or not inputs:
         raise ApiError(400, "invalid_input", 'Body must include "inputs": {FILE: [records]}.')
-    if arm and arm not in {a["id"] for a in all_arms()}:
+    if arm and arm not in {a["id"] for a in coverage.module_arms(mid)}:
         raise ApiError(400, "invalid_input", f"Unknown branch arm {arm}. Use an arm id from the analysis, e.g. B01.then.")
     try:
-        encode_inputs(inputs)
+        encode_inputs(inputs, mid)
     except ValueError as e:
         raise ApiError(400, "invalid_input", f"A value does not fit the record layout: {e}")
     test_id = db.next_id("tests", "id", "T", 3)
@@ -258,7 +263,7 @@ def add_test(mid: str, body: dict):
                " VALUES (?,?,?,?,?,?,?,?,?)",
                (test_id, mid, None, 0, arm, body.get("rationale") or "Written by an engineer",
                 db.dumps(inputs), "unverified", db.dumps(prov)))
-    loop.execute_test(test_id, inputs, arm)
+    loop.execute_test(test_id, inputs, arm, mid)
     return _test_out(db.query("SELECT * FROM tests WHERE id=?", (test_id,))[0])
 
 
@@ -279,12 +284,12 @@ def patch_test(test_id: str, body: dict):
                    (d, secs, test_id))
     elif "inputs" in body:
         try:
-            encode_inputs(body["inputs"])
+            encode_inputs(body["inputs"], t["module"])
         except ValueError as e:
             raise ApiError(400, "invalid_input", f"Edited value does not fit the record layout: {e}")
         db.execute("UPDATE tests SET inputs=?, edits=edits+1, decision='pending' WHERE id=?",
                    (db.dumps(body["inputs"]), test_id))
-        loop.execute_test(test_id, body["inputs"], t["target_arm"])
+        loop.execute_test(test_id, body["inputs"], t["target_arm"], t["module"])
     else:
         raise ApiError(400, "invalid_input", 'Body must be {"decision": ...} or {"inputs": {...}}.')
     return _test_out(db.query("SELECT * FROM tests WHERE id=?", (test_id,))[0])
@@ -297,7 +302,7 @@ def _parity_cases(mid: str) -> list[dict]:
         if not run:
             continue
         raw = json.loads(run[0]["outputs"]).get("_raw")
-        cases.append({"test_id": t["id"], "files": encode_inputs(json.loads(t["inputs"])),
+        cases.append({"test_id": t["id"], "files": encode_inputs(json.loads(t["inputs"]), mid),
                       "golden": {**raw, "rc": run[0]["rc"]}})
     if not cases:
         raise ApiError(400, "invalid_input", "No accepted tests yet. Accept tests on the Review screen first.")
@@ -314,12 +319,16 @@ def _translation(body: dict) -> str:
 @app.post("/api/modules/{mid}/parity")
 def parity(mid: str, body: dict):
     _module(mid)
+    if not translations_for(mid):
+        raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
     return check(_translation(body), _parity_cases(mid), mod=mid)
 
 
 @app.post("/api/modules/{mid}/parity/suggest-fix")
 def parity_suggest_fix(mid: str, body: dict):
     _module(mid)
+    if mid != "CBACT04C":
+        raise ApiError(400, "invalid_input", "Suggest-fix is available for CBACT04C only in this prototype.")
     return suggest_fix(_translation(body), _parity_cases(mid))
 
 
@@ -328,9 +337,16 @@ def report(mid: str, format: str = "json"):
     _module(mid)
     path = ROOT / "eval" / "results.json"
     res = json.loads(path.read_text()) if path.exists() else {"rows": [], "runs": [], "assumptions": []}
+    # eval.py measures each module it was run on; show this module's rows, never another module's
+    own = next((m for m in res.get("modules", []) if m["module"] == mid), None)
+    if own is not None:
+        res["rows"] = own["rows"]
+    elif res.get("modules") or mid != "CBACT04C":
+        res["rows"], res["runs"] = [], []
     res["run_log"] = db.query("SELECT run_id, test_id, source, rc, duration_ms, error, created_at FROM runs"
-                              " ORDER BY run_id DESC LIMIT 300")
-    res["jobs"] = db.query("SELECT * FROM jobs ORDER BY job_id DESC LIMIT 50")
+                              " WHERE test_id IN (SELECT id FROM tests WHERE module=?) ORDER BY run_id DESC LIMIT 300",
+                              (mid,))
+    res["jobs"] = db.query("SELECT * FROM jobs WHERE module=? ORDER BY job_id DESC LIMIT 50", (mid,))
     rev = db.query("SELECT decision, COUNT(*) AS n, AVG(review_seconds) AS secs, SUM(edits) AS edits"
                    " FROM tests WHERE module=? GROUP BY decision", (mid,))
     res["review"] = {r["decision"]: {"count": r["n"], "avg_seconds": r["secs"], "edits": r["edits"]} for r in rev}
@@ -338,7 +354,7 @@ def report(mid: str, format: str = "json"):
                                    " SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out,"
                                    " SUM(retries) AS retries, SUM(error IS NOT NULL) AS errors"
                                    " FROM gemini_calls GROUP BY task, model")
-    res["available"] = path.exists()
+    res["available"] = path.exists() and bool(res["rows"])
     if format == "html":
         return HTMLResponse(report_html.render(mid, res))
     return res

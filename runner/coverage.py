@@ -8,19 +8,19 @@ from runner.branches import all_arms
 from runner.paths import BUILD
 
 
-def lines_from_gcda(gcda: Path) -> dict[int, int]:
-    """{CBACT04C.cbl line: hit count} for every executable line."""
+def lines_from_gcda(gcda: Path, mid: str = "CBACT04C") -> dict[int, int]:
+    """{<mid>.cbl line: hit count} for every executable line."""
     work = gcda.parent
-    shutil.copy(BUILD / "CBACT04C.so-CBACT04C.gcno", work / "CBACT04C.gcno")
-    gcda.rename(work / "CBACT04C.gcda")
-    p = subprocess.run(["gcov", "--json-format", "--stdout", "CBACT04C.gcda"],
+    shutil.copy(BUILD / f"{mid}.so-{mid}.gcno", work / f"{mid}.gcno")
+    gcda.rename(work / f"{mid}.gcda")
+    p = subprocess.run(["gcov", "--json-format", "--stdout", f"{mid}.gcda"],
                        cwd=work, capture_output=True, text=True)
     counts: dict[int, int] = {}
     for doc in p.stdout.splitlines():
         if not doc.startswith("{"):
             continue
         for f in json.loads(doc).get("files", []):
-            if not f["file"].upper().endswith("CBACT04C.CBL"):
+            if not f["file"].upper().endswith(f"{mid}.CBL"):
                 continue
             for ln in f["lines"]:
                 n = ln["line_number"]
@@ -28,6 +28,13 @@ def lines_from_gcda(gcda: Path) -> dict[int, int]:
     if not counts:
         raise RuntimeError(f"gcov gave no line data: {p.stderr.strip()}")
     return counts
+
+
+def module_arms(mid: str) -> list[dict]:
+    """Branch arms of a program, from the source GnuCOBOL compiles (patched lines are comments)."""
+    from runner.branches import program_map
+    from runner.programs import patched_source
+    return all_arms(program_map(patched_source(mid)))
 
 
 _executable: set[int] | None = None

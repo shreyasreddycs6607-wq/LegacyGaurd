@@ -20,8 +20,8 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 | Method | Path | Returns |
 | --- | --- | --- |
 | GET | /api/health | `{gemini_key_loaded: bool, cobc_version, replay_mode: bool, gemini_calls_today}` |
-| GET | /api/modules | `{modules: [{id, name, status, reason}]}`. `status` is `ready`, `unsupported` (uses CICS or SQL, or has no test harness yet) or `failed` (cobc rejects it); `reason` is plain English, empty when ready (added 9 Dec) |
-| POST | /api/modules | `{module_id, status}`. Body: `{"sample": "CBACT04C"}`, or a multipart upload: form field `file` (.cbl/.cob) plus optional repeated field `copybooks`. The program is registered under its PROGRAM-ID. If it is not `ready` the response is a 400 (`invalid_input` or `compile_error`) with the reason, and it still appears in GET /api/modules |
+| GET | /api/modules | `{modules: [{id, name, status, reason}]}`. `status` is `ready`, `subroutine` (bundled, tested through the program that calls it; added 22 Dec), `unsupported` (uses CICS, SQL, IMS or MQ, or has no test harness yet) or `failed` (cobc rejects it); `reason` is plain English: empty when ready, or a note on a line-preserving compatibility patch (added 9 Dec). All 44 CardDemo programs are listed (22 Dec) |
+| POST | /api/modules | `{module_id, status}`. Body: `{"sample": "<any bundled ready program id>"}` (any of the 13 since 22 Dec), or a multipart upload: form field `file` (.cbl/.cob) plus optional repeated field `copybooks`. The program is registered under its PROGRAM-ID. If it is not `ready` the response is a 400 (`invalid_input` or `compile_error`) with the reason, and it still appears in GET /api/modules |
 | POST | /api/modules/{id}/analyze | Analysis |
 | POST | /api/modules/{id}/generate | `{job_id}`. Starts the repair loop in the background |
 | GET | /api/jobs/{job_id} | `{status, round, max_rounds, line_pct, arm_pct, stop_reason, log: [str]}` |
@@ -29,7 +29,7 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 | GET | /api/modules/{id}/tests | `[TestCase with its RunResult]` |
 | POST | /api/modules/{id}/tests | TestCase. Body: `{"inputs": {...}, "target_arm": "B07.then", "rationale": "..."}`; a test the engineer writes, run on GnuCOBOL. `target_arm` and `rationale` are optional; `provenance.source` is `engineer` (added 9 Dec) |
 | PATCH | /api/tests/{test_id} | TestCase. Body: `{"decision": "accept"}`, `{"decision": "reject"}`, or `{"inputs": {...}}` (an edit re-runs the test) |
-| POST | /api/modules/{id}/parity | ParityReport. Body: `{"translation": "correct"}` or `{"translation": "bug"}` |
+| POST | /api/modules/{id}/parity | ParityReport. Body: `{"translation": "correct"}` or `{"translation": "bug"}`. A program with no checked translation gets a 400 `invalid_input` saying so (22 Dec) |
 | POST | /api/modules/{id}/parity/suggest-fix | FixSuggestion. Body as parity. Gemini proposes one patch to the Python translation; the server re-runs the accepted tests on the patched code and sets `verified` (added 9 Dec) |
 | GET | /api/modules/{id}/report | Report (from eval/results.json plus the run log). `?format=html` for an HTML export |
 | GET | /api/modules/{id}/source | `{module, source}`: the COBOL text for the code viewer (added 8 Dec) |
@@ -93,6 +93,7 @@ runs, so its OPEN fails; `TRANSACT` can be `"missing"` too. LegacyGuard writes o
 Gemini rounds, with `provenance.source` `fault-injection` (added 22 Dec).
 
 ### RunResult
+`outputs` has one key per file the program writes (CBACT04C: `TRANSACT` and `ACCTFILE`). Since 22 Dec other programs return their own output files, decoded with each file's record layout. `inputs` in a TestCase likewise uses the program's own input file names.
 ```json
 {
   "test_id": "T012",

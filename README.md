@@ -12,26 +12,35 @@ LegacyGuard was built for CODE RED '26, Niveus Solutions PS 01, "Verified AI Mod
 
 ## Where things stand
 
-- **CBACT04C** (the interest calculator from AWS CardDemo) runs end to end: analysis, test generation, review,
-  parity check and report.
-- **The other CardDemo batch programs** are in `samples/`. They are being registered one at a time. The app
-  shows each one as ready or unsupported, with the reason. Nothing is marked ready until it has a harness.
-- **Coverage and evaluation numbers** come from `python eval.py` (results in `eval/results.md`). Only
-  CBACT04C has been evaluated so far.
+All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lists each one with its status.
 
-| Program | Status | Line % | Arm % | Baseline wrong-guess % | Planted bugs caught | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| `CBACT04C` | Ready | 78.9 | 71.7 | 100 | 1 of 1 | Harness, codec, parser, `translations/cbact04c.py` and `cbact04c_bug.py` |
-| `CBACT01C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
-| `CBACT02C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
-| `CBACT03C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
-| `CBCUS01C` | In samples, not ready | - | - | - | - | Harness and translation in progress |
-| `CBTRN01C` | In samples, not ready | - | - | - | - | Translation exists; harness pending |
-| `CBTRN02C` | In samples, not ready | - | - | - | - | Harness pending |
-| `CBTRN03C` | In samples, not ready | - | - | - | - | Harness pending |
-| `CBSTM03A` | In samples, not ready | - | - | - | - | Harness pending |
-| `CBSTM03B` | In samples, not ready | - | - | - | - | Harness pending |
-| `CSUTLDTC` | Utility, not a target | - | - | - | - | Called by other programs |
+- **13 run here on GnuCOBOL**, end to end: analysis, test generation, review and report. Their files, keys and
+  record layouts are read from each program's own `SELECT` and `FD` entries (`runner/programs.py`);
+  `runner/genrun.py` builds, loads, runs and unloads them with line coverage.
+- **1 is a subroutine** (`CBSTM03B`), tested through `CBSTM03A`, which calls it.
+- **30 cannot run here.** They use CICS screens, DB2, IMS or MQ, and the app says which.
+- **Parity** runs for the 6 programs with a Python translation checked against GnuCOBOL. Each has a copy with
+  one planted bug.
+- **Coverage and evaluation numbers** come from `python eval.py` (results in `eval/results.md`). Only
+  CBACT04C has a full evaluation so far.
+
+| Program | What it does | Parity translation | Notes |
+| --- | --- | --- | --- |
+| `CBACT04C` | Interest calculator | Yes (rounding bug) | 78.9% lines, 71.7% arms, planted bug caught (eval, 22 Dec) |
+| `CBTRN02C` | Posts daily transactions | Yes (credit-limit bug) | Live run: 81.7% lines, 74.5% arms; a Gemini test at the exact limit caught the bug |
+| `CBTRN01C` | Verifies daily transactions | Yes (lookup bug) | |
+| `CBACT02C` | Lists cards | Yes (CVV bug) | |
+| `CBACT03C` | Lists card cross-references | Yes (width bug) | |
+| `CBCUS01C` | Lists customers | Yes (float bug) | |
+| `CBACT01C` | Account extracts (COMP-3, arrays, variable records) | Not yet | |
+| `CBTRN03C` | Transaction report | Not yet | |
+| `CBEXPORT` | Exports customers, accounts, cards, transactions | Not yet | Patched: its RECORD KEY was declared in WORKING-STORAGE |
+| `CBIMPORT` | Imports the export file | Not yet | Same patch as CBEXPORT |
+| `CBSTM03A` | Account statements (calls `CBSTM03B`) | Not yet | Patched: lines 266-292 read z/OS control blocks |
+| `COBSWAIT` | Waits a number of centiseconds | Not yet | `MVSWAIT` is a no-op stub |
+| `CSUTLDTC` | Date validation | Not yet | `CEEDAYS` stub in `runner/harness/CEEDAYS.c` |
+
+Patches keep every line number, so coverage and the analysis still point at the original source.
 
 ### Latest evaluation (CBACT04C, 22 Dec 2026)
 
@@ -173,13 +182,11 @@ Running on Google Cloud is covered in [docs/cloud-run.md](docs/cloud-run.md). Se
 
 ## Adding a new program
 
-1. **Check it can run.** Batch COBOL only: no `EXEC CICS` and no `EXEC SQL`. If `cobc` rejects a program, mark it unsupported and say why. Don't fake a run.
-2. **Add the files.** Put the `.cbl` in `samples/`, copybooks in `samples/cpy/`, and ASCII records in `samples/data/`. Keep the source and licence notes with them.
-3. **Check the data types.** Look at every `PIC` and `USAGE` clause (`COMP-3`, `COMP`/`BINARY`, `REDEFINES`, `OCCURS`) against `runner/copybook.py` and `runner/codec.py`. Add round-trip tests in `tests/test_codec.py` for anything missing.
-4. **Wire up the harness.** Register the file keys, copybooks, record lengths and data files in `runner/paths.py`. Add the driver and file loaders in `runner/harness/`. Compile them in `runner/build.py` with the verified flags, and set the `DD_<FILEKEY>` variables and `COB_CURRENT_DATE` in `runner/run.py`.
-5. **Mask the noisy fields.** Timestamps and counters change between runs. Add them to `MASKED` in `runner/parity.py`, with a comment saying why.
-6. **Write the translations.** Write a faithful Python version, using `Decimal` and truncation where `COMPUTE` has no `ROUNDED`. Write one buggy variant too. Register both in `runner/parity.py`.
-7. **Register and test.** Add the module to `api/main.py`. Add tests for the codec, the GnuCOBOL run and the parity check. Run `pytest -v`, then `python eval.py` to update the table above.
+1. **Check it can run.** Batch COBOL only. `runner/programs.py` classifies a program as unsupported when it uses CICS, SQL, IMS or MQ, and the app shows why. Don't fake a run.
+2. **Add the files.** The `.cbl` goes in `samples/`, copybooks in `samples/cpy/`, ASCII records in `samples/data/`.
+3. **Register it** in `BATCH` in `runner/programs.py`, with sample data for each file name in `SAMPLE_DATA`. Files, keys and layouts come from the source. If the source needs a fix to compile, add a line-preserving entry to `PATCHES`.
+4. **Check it runs**: `python -m runner.programs` prints its spec, and `tests/test_programs.py` runs every registered program.
+5. **Translations (optional).** Write `translations/<id>.py` and `<id>_bug.py`, register them in `runner/parity.py`, and add the program to `MATCHED` in `tests/test_programs.py`, which checks the translation against GnuCOBOL.
 
 ## Continuous integration
 
@@ -192,14 +199,14 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and on pull reque
 - Compile flags: `cobc -m -std=ibm -fsign=EBCDIC -fdefaultbyte=32 -g -A "--coverage -fno-lto -O0" -Q "--coverage -fno-lto"`. Without `-fsign=EBCDIC`, a balance of `-500.00` is read as `+500.00`. Without `-fdefaultbyte=32`, the unwritten tail of a text field holds spaces on one machine and NUL bytes on another.
 - `COMPUTE` without `ROUNDED` truncates. `1000.40` at 15% gives `12.50`. Python's `round()` gives `12.51`.
 - The date is pinned with `COB_CURRENT_DATE`. `TRAN-ORIG-TS` and `TRAN-PROC-TS` are masked before comparing.
-- `runner/harness/` holds `RUNINT` (the driver that takes the PARM date), `CEE3ABD` (a stub for IBM's abend service), `LOADIDX` (text into indexed files) and `UNLOADACCT` (the indexed `ACCTFILE` back to text).
+- `runner/harness/` holds `RUNINT` (the driver that takes the PARM date), `CEE3ABD` (a stub for IBM's abend service), `LOADIDX` (text into indexed files) and `UNLOADACCT` (the indexed `ACCTFILE` back to text) for CBACT04C, plus the stubs the other programs call: `COBDATFT`, `CEEDAYS`, `MVSWAIT`, and `DRVDTC`, which calls `CSUTLDTC`. Loaders for the other programs' indexed files are generated per record layout.
 
 ## Limits
 
-- Batch programs only. No CICS or DB2.
+- Batch programs only. No CICS, DB2, IMS or MQ.
 - ASCII sample data, not EBCDIC binary files.
 - GnuCOBOL is not the mainframe runtime.
-- Only CBACT04C is ready in the demo right now. Uploading another program returns a clear message saying why.
+- 13 of the 44 CardDemo programs run here. The rest need CICS, DB2, IMS or MQ.
 - On unmodified code the pass rate is 100% by construction. The useful numbers are coverage and how many planted bugs the suite catches.
 
 How the pieces fit together is in [docs/architecture.md](docs/architecture.md). The plan for taking this to the rest of the CardDemo batch programs is in [docs/pilot.md](docs/pilot.md).
