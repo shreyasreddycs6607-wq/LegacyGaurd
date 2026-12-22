@@ -37,7 +37,7 @@ export default function Review() {
   const arm = t ? arms.get(t.target_arm) : undefined
   const focus: Focus = arm?.start ? { start: arm.start, end: arm.end ?? arm.start } : arm ? { start: arm.branch.line, end: arm.branch.line } : null
   const src = t?.provenance.source
-  const who = src === 'engineer' ? 'the engineer' : src === 'fault-injection' || src === 'layout' ? 'LegacyGuard' : 'Gemini'
+  const who = src === 'engineer' ? 'the engineer' : src === 'fault-injection' || src === 'layout' ? 'LegacyGuard' : t?.provenance.model && !t.provenance.model.startsWith('gemini') ? t.provenance.model : 'Gemini'
   const n = (d: string) => tests?.filter((x) => x.decision === d).length ?? 0
 
   return (
@@ -99,7 +99,7 @@ export default function Review() {
                 <div key={k as string} className={`px-3 py-1.5 ${i ? 'border-l border-line' : ''}`}><dt className="text-xs text-muted">{k}</dt><dd className="font-mono truncate">{v ?? '-'}</dd></div>
               ))}
             </dl>
-            <h3 className="text-sm font-semibold">Inputs ({who === 'Gemini' ? 'proposed by Gemini' : who === 'LegacyGuard' ? 'fault injection by LegacyGuard' : 'written by an engineer'}{t.edits ? `, edited ${t.edits} time${t.edits > 1 ? 's' : ''}` : ''})</h3>
+            <h3 className="text-sm font-semibold">Inputs ({who === 'the engineer' ? 'written by an engineer' : src === 'layout' ? 'layout values by LegacyGuard' : who === 'LegacyGuard' ? 'fault injection by LegacyGuard' : `proposed by ${who}`}{t.edits ? `, edited ${t.edits} time${t.edits > 1 ? 's' : ''}` : ''})</h3>
             {mode === 'edit'
               ? <InputsEditor key={t.id} initial={t.inputs} onCancel={() => setMode(null)} onSave={(inputs) => api.edit(t.id, inputs).then(upsert)} />
               : Object.entries(t.inputs).map(([f, rows]) => <Records key={f} title={f} rows={rows} />)}
@@ -119,8 +119,9 @@ export default function Review() {
   )
 }
 
-function Records({ title, rows }: { title: string; rows: Record_[] | 'missing' }) {
+function Records({ title, rows }: { title: string; rows: Record_[] | string }) {
   if (rows === 'missing') return <div className="text-sm"><span className="font-mono font-semibold">{title}</span>: <Chip tone="warn">missing</Chip> <span className="text-muted">The file is not there when the program runs, so its OPEN fails.</span></div>
+  if (typeof rows === 'string') return <div className="text-sm"><Chip tone="warn">I/O failure</Chip> <span className="font-mono font-semibold">{rows}</span> <span className="text-muted">This file operation returns an error status; everything else uses the shipped sample data. It is not compared with the Python translation, which has no file operations.</span></div>
   if (!rows?.length) return null
   const cols = Object.keys(rows[0])
   return (
@@ -152,7 +153,7 @@ function Why({ t, arm, who, paragraphs }: { t: TestCase; arm?: ArmInfo; who: str
         <div className="text-xs text-muted mb-0.5">Targeted branch (from the parser)</div>
         {arm ? <>
           {arm.branch.kind} at <span className="font-mono">L{arm.branch.line}</span> <span className="font-mono font-semibold">{arm.branch.condition}</span>, arm <span className="font-mono">{arm.id}</span> on <span className="font-mono">{armLines(arm)}</span>{arm.rule && <> : {arm.rule}</>}
-          {!arm.verified && <div className="mt-1"><Chip tone="fail">Contradicted</Chip> Gemini's analysis placed this arm on a different line. The lines shown are the parser's.</div>}
+          {!arm.verified && <div className="mt-1"><Chip tone="fail">Contradicted</Chip> The model's analysis placed this arm on a different line. The lines shown are the parser's.</div>}
         </> : <span className="text-muted">{t.target_arm ? `${t.target_arm} is not an arm the parser found.` : 'No target arm named.'}</span>}
       </div>
       <div className="px-3 py-2">

@@ -127,6 +127,7 @@ def parity_for_job(job_id: str, module: str = "CBACT04C") -> dict:
         files = compat_call(encode_inputs, json.loads(t["inputs"]), module=module)
         cases.append({"test_id": t["id"], "files": files, "golden": {**raw, "rc": run_rows[0]["rc"]}})
 
+    cases = parity.comparable(cases)
     correct_key, bug_keys = module_translations(module)
     correct_passed = None
     if correct_key:

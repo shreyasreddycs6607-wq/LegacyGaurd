@@ -47,7 +47,7 @@ export default function Home() {
     <div className="px-10 py-8 max-w-4xl">
       <h1 className="text-3xl font-bold">Select a COBOL module to test</h1>
       <p className="text-base text-ink/90 mt-2 max-w-2xl">
-        Gemini suggests inputs. The original COBOL program, run on GnuCOBOL, decides every expected output.
+        {s.ai} suggests inputs. The original COBOL program, run on GnuCOBOL, decides every expected output.
       </p>
       <p className="text-sm text-muted mt-1.5 max-w-2xl">{SCOPE_LINE}</p>
 
@@ -92,7 +92,9 @@ export default function Home() {
         compiles it, and says exactly what is missing if it cannot run it.
       </p>
       <p className="text-sm max-w-2xl mt-1.5 border-l-4 border-warn pl-3">
-        Analysis and test ideas send the source to Google Gemini on a free tier. Upload only code you are allowed to share.
+        {s.ai === 'Ollama'
+          ? `Analysis and test ideas use ${s.health?.models?.generation ?? 'a local model'} through Ollama on this machine or its private network. The source is not sent to a cloud service.`
+          : 'Analysis and test ideas send the source to Google Gemini on a free tier. Upload only code you are allowed to share.'}
       </p>
       <label className="mt-3 flex items-center gap-3 text-sm text-muted">
         <span>Program and copybooks</span>

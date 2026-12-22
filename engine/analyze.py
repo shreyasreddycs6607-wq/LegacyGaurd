@@ -4,6 +4,7 @@ from pathlib import Path
 
 from engine import config
 from engine.gemini_client import GeminiUnavailable, ReplayMiss, call_json
+from engine.ollama_client import pin_ids
 from runner.branches import program_map
 from runner import programs
 from runner.paths import SOURCE
@@ -70,8 +71,10 @@ def analyze(source: str | None = None, on_event=None, mid: str = "CBACT04C") -> 
     text = source
     pm = program_map(text)
     gemini_error = None
+    ids = [a["id"] for b in pm["branches"] for a in b["arms"]]
+    schema = pin_ids(SCHEMA, "arms", "id", ids) if config.LOCAL and ids else SCHEMA
     try:
-        g = call_json("analyze", build_prompt(text, pm, mid), SCHEMA, config.ANALYSIS_MODEL, on_event)
+        g = call_json("analyze", build_prompt(text, pm, mid), schema, config.ANALYSIS_MODEL, on_event)
     except (GeminiUnavailable, ReplayMiss) as e:
         g, gemini_error = {"paragraphs": [], "arms": [], "files": []}, str(e)
 
