@@ -236,6 +236,17 @@ def catalog() -> list[dict]:
     return out
 
 
+def dependencies(text: str, known: set[str], mid: str = "") -> dict:
+    """What a program uses: CALL targets, other programs it transfers to (a literal naming a known program,
+    as in MOVE 'COMEN01C' TO CDEMO-TO-PROGRAM before an EXEC CICS XCTL), and copybooks (COPY, EXEC SQL INCLUDE)."""
+    code = _code(text)
+    calls = sorted({c.upper() for c in re.findall(r"\bCALL\s+'([\w-]+)'", code, re.I)})
+    xfers = sorted({w.upper() for w in re.findall(r"'([A-Z0-9]{4,8})'", code, re.I)} & known - set(calls) - {mid})
+    copies = sorted({c.upper() for c in re.findall(r"\bCOPY\s+([\w-]+)", code, re.I)}
+                    | {c.upper() for c in re.findall(r"\bINCLUDE\s+([\w-]+)", code, re.I) if c.upper() != "SQLCA"})
+    return {"calls": calls, "transfers": xfers, "copies": copies}
+
+
 # ── reading SELECT / FD entries ───────────────────────────────────────────────
 
 def _code(text: str) -> str:

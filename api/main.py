@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import threading
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, Request, UploadFile
@@ -387,6 +388,57 @@ def parity_suggest_fix(mid: str, body: dict):
     if mid != "CBACT04C":
         raise ApiError(400, "invalid_input", "Suggest-fix is available for CBACT04C only in this prototype.")
     return suggest_fix(_translation(body), _parity_cases(mid))
+
+
+_PARITY_CACHE: dict[tuple, dict] = {}
+
+
+@lru_cache(maxsize=512)
+def _deps(path: str, mtime: int, known: frozenset, mid: str) -> dict:
+    return programs.dependencies(Path(path).read_text(encoding="latin-1"), set(known), mid)
+
+
+@app.get("/api/portfolio")
+def portfolio():
+    """Every program on one page: status, coverage of its latest finished job, tests, live parity of the
+    correct and the bug translation on the accepted tests, the latest mutation score, and what it calls,
+    transfers to and copies."""
+    rows = {r["id"]: r for r in db.query("SELECT id, source_path, status, reason FROM modules")}
+    mods = registry.list_modules()
+    known = {m["id"] for m in mods}
+    jobs = {r["module"]: r for r in db.query("SELECT module, line_pct, arm_pct, MAX(job_id) FROM jobs WHERE status='done'"
+                                             " GROUP BY module")}
+    counts = {r["module"]: r for r in db.query("SELECT module, COUNT(*) AS t, SUM(decision='accepted') AS a FROM tests"
+                                               " GROUP BY module")}
+    muts = {r["module"]: json.loads(r["result"]) for r in db.query("SELECT module, result, MAX(rowid) FROM mutations GROUP BY module")}
+    out = []
+    for m in mods:
+        mid = m["id"]
+        job = [jobs[mid]] if mid in jobs else []
+        n = counts.get(mid, {"t": 0, "a": 0})
+        par = None
+        if n["a"] and translations_for(mid) and m["status"] == "ready":
+            # Same accepted tests and runs as last time: same parity. Saves seconds on every load.
+            key = (str(db.DB_PATH), mid, n["a"], db.query("SELECT MAX(run_id) AS r FROM runs WHERE test_id IN"
+                                         " (SELECT id FROM tests WHERE module=? AND decision='accepted')", (mid,))[0]["r"])
+            par = _PARITY_CACHE.get(key)
+            if par is None:
+                try:
+                    cases = _parity_cases(mid)
+                    good, bad = check("correct", cases, mod=mid), check("bug", cases, mod=mid)
+                    par = {"passed": good["tests_passed"], "run": good["tests_run"], "bug_caught": bad["tests_passed"] < bad["tests_run"]}
+                except Exception as e:  # one program's failure must not hide the others
+                    par = {"error": f"{type(e).__name__}: {e}"[:200]}
+                _PARITY_CACHE[key] = par
+        mut = muts.get(mid)
+        src = Path(rows[mid]["source_path"]) if mid in rows and rows[mid]["source_path"] else programs.source_path(mid)
+        deps = _deps(str(src), src.stat().st_mtime_ns, frozenset(known), mid) if src.is_file() else \
+            {"calls": [], "transfers": [], "copies": []}
+        out.append({**m, "line_pct": job[0]["line_pct"] if job else None, "arm_pct": job[0]["arm_pct"] if job else None,
+                    "tests": n["t"], "accepted": n["a"], "parity": par,
+                    "mutation": {"caught": mut["caught"], "mutants": mut["mutants"]} if mut else None,
+                    "translation": bool(translations_for(mid)), **deps})
+    return {"programs": out, "note": "Parity and mutation figures are evidence within each program's accepted tests."}
 
 
 @app.get("/api/modules/{mid}/report")
