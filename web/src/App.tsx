@@ -18,7 +18,7 @@ export default function App() {
   const steps: { to: string; label: string; done: boolean; proof: string }[] = [
     { to: '/', label: 'Load module', done: s.moduleLoaded, proof: s.moduleLoaded ? `${s.currentId} compiled` : 'Not loaded' },
     { to: '/analysis', label: 'Analysis', done: !!a, proof: a ? `${a.paragraphs.length} paragraphs, ${a.branches.length} branches` : 'Parser and AI model' },
-    { to: '/generate', label: 'Generate tests', done: job?.status === 'done', proof: job ? `${job.arm_pct.toFixed(0)}% of arms covered` : 'Not started' },
+    { to: '/generate', label: 'Generate tests', done: job?.status === 'done', proof: job ? job.arm_pct == null ? 'No branches in this program' : `${job.arm_pct.toFixed(0)}% of arms covered` : 'Not started' },
     { to: '/review', label: 'Review', done: s.accepted > 0, proof: s.accepted ? `${s.accepted} tests accepted` : 'No tests accepted' },
     { to: '/parity', label: 'Parity check', done: !!par, proof: par ? `${par.translation === 'bug' ? 'Bug build' : 'Correct build'}: ${par.tests_passed}/${par.tests_run} match` : 'Not run' },
     { to: '/report', label: 'Report', done: s.reportReady, proof: s.reportReady ? 'Evaluation loaded' : 'Needs eval.py' },
@@ -87,7 +87,7 @@ function StatusBar() {
       </div>
       <div className="px-5 flex items-center font-mono text-sm font-semibold whitespace-nowrap">{moduleLoaded ? currentId : 'No module'}</div>
       <Cov k="lines" pct={job?.line_pct} />
-      <Cov k="branch arms" pct={job?.arm_pct} />
+      <Cov k="branch arms" pct={job?.arm_pct ?? undefined} />
       <div className="flex-1" />
       <div className="px-4 flex items-center gap-2">
         {ai === 'Ollama' && <Chip tone="accent" title={health?.models?.generation}>Local model</Chip>}
@@ -107,7 +107,7 @@ function About({ onClose }: { onClose: () => void }) {
   const rows = [
     ['Analysis', 'One-line purpose per paragraph, a plain-English rule per branch arm, the purpose of each file. Line numbers come from the parser; line claims by the model are checked.', health?.models?.analysis],
     ['Test generation', 'Test INPUTS as JSON field values aimed at target arms. Never expected outputs: GnuCOBOL produces those.', health?.models?.generation],
-    ['Repair loop', 'Uncovered arms and failed attempts go back to the model, up to 4 rounds.', health?.models?.generation],
+    ['Repair loop', 'Uncovered arms and failed attempts go back to the model, up to 4 rounds. Then up to 2 rounds ask for inputs that expose changes to the translation no test noticed.', health?.models?.generation],
     ['Baseline (evaluation only)', 'One-shot: 10 tests with guessed outputs, scored field by field against GnuCOBOL.', health?.models?.generation],
   ]
   return (

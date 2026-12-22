@@ -26,6 +26,11 @@ if LOCAL:
 
 MAX_ROUNDS = 4
 MAX_ARMS_PER_CALL = 8
+# Seconds to wait for one Gemini answer. The slowest good one measured took 208 (gemini-3.5-flash, a suggested fix).
+GEMINI_TIMEOUT = int(os.getenv("LG_GEMINI_TIMEOUT", "240"))
+# After the branch rounds: how often to ask for inputs that expose changes to the translation no test notices.
+# 0 turns the whole step off, including the part that needs no model.
+MUTATION_ROUNDS = int(os.getenv("LG_MUTATION_ROUNDS", "2"))
 
 # Run the layout round (boundary and random records from the PIC clauses, no Gemini) before the Gemini rounds.
 LAYOUT_ROUND = os.environ.get("LG_LAYOUT_ROUND", "1") != "0"

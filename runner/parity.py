@@ -149,6 +149,11 @@ def comparable(cases: list[dict]) -> list[dict]:
     return [c for c in cases if not c.get("files", {}).get(IO_FAULT)]
 
 
+def crash(test_id: str, e: Exception) -> dict:
+    return {"test_id": test_id, "file": "-", "record": None, "field": "(crash)", "expected": "runs",
+            "actual": f"{type(e).__name__}: {e}"[:200]}
+
+
 def check(translation: str, cases: list[dict], mod: str = "CBACT04C", pymod=None) -> dict:
     """Run cases through a Python translation and return parity results."""
     # Support legacy callers that pass mod=None or omit it entirely
@@ -181,7 +186,11 @@ def check(translation: str, cases: list[dict], mod: str = "CBACT04C", pymod=None
             files = {k: given[k] if k in given else programs.sample_records(mod, k)
                      for k in programs.spec(mod).inputs}
             files.update({k: v for k, v in given.items() if k not in files})
-        actual = pymod.run(files)
+        try:
+            actual = pymod.run(files)
+        except Exception as e:  # the program did not crash here, so this is a difference like any other
+            diffs.append(crash(c["test_id"], e))
+            continue
         d = compare(c["test_id"], c["golden"], actual, module=mod)
         if actual.get("rc", 0) != c["golden"].get("rc", 0):
             d.append({

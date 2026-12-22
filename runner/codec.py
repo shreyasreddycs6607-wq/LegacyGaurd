@@ -122,11 +122,7 @@ def _encode_comp(field, value) -> bytes:
     d = _to_decimal(field.name, value)
     if field.kind == "COMP" and d < 0:
         raise ValueError(f"{field.name}: {value!r} is negative but field is unsigned")
-    if field.decimals:
-        raise ValueError(
-            f"{field.name}: COMP/BINARY fields with decimal digits are not supported"
-        )
-    int_val = int(d)
+    int_val = int(d) if not field.decimals else _scale(d, field.decimals) * (-1 if d < 0 else 1)
     n = field.length
     if field.kind == "SCOMP":
         limit = 2 ** (n * 8 - 1)
@@ -141,9 +137,9 @@ def _encode_comp(field, value) -> bytes:
 
 
 def _decode_comp(field, raw: bytes):
-    """Decode big-endian COMP/BINARY bytes to an int."""
-    signed = (field.kind == "SCOMP")
-    return int.from_bytes(raw, "big", signed=signed)
+    """Decode big-endian COMP/BINARY bytes: an int, or a Decimal when the PIC has decimals (12550 in V99 is 125.50)."""
+    n = int.from_bytes(raw, "big", signed=field.kind == "SCOMP")
+    return Decimal(n).scaleb(-field.decimals) if field.decimals else n
 
 
 # ── Public API ────────────────────────────────────────────────────────────────

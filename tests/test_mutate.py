@@ -8,7 +8,7 @@ from runner.paths import INPUT_KEYS, sample_records
 def test_mutants_make_one_change_each():
     src = "def f(a):\n    return a < 3 and f'{a:05d}' and int(a)\n"
     got = {what: code for _, what, code in mutate.mutants(src)}
-    assert set(got) == {"< became <=", "3 became 4", "leading zeros dropped", "int() became round() (rounding)"}
+    assert set(got) == {"and became or", "< became <=", "3 became 4", "leading zeros dropped", "int() became round() (rounding)"}
     assert "a <= 3" in got["< became <="] and "a < 3" in got["3 became 4"].replace("4", "3")
     assert "{a:5d}" in got["leading zeros dropped"]
 
@@ -22,7 +22,7 @@ def test_score_counts_caught_and_surviving_mutants():
 
 
 def test_a_hanging_mutant_counts_as_caught(monkeypatch):
-    monkeypatch.setattr(mutate, "_caught", lambda *a: __import__("time").sleep(5))
+    monkeypatch.setattr(mutate, "_child_catchers", lambda *a: __import__("time").sleep(30))
     files = {k: sample_records(k) for k in INPUT_KEYS}
     r = mutate.score("CBACT04C", [{"test_id": "T1", "files": files, "golden": {}}], limit=1, timeout=0.5)
     assert r["caught"] == 1 and r["survivors"] == []
@@ -50,3 +50,34 @@ def test_try_code_names_the_tests_that_catch_a_change_and_survives_hangs():
     hang = src + "\ndef run(files):\n    while True: pass\n"
     r = mutate.try_code("CBACT04C", hang, cases, timeout=2)
     assert r["timed_out"] and r["caught_by"] == ["T1"]
+
+
+def test_conditions_and_boolean_operators_are_mutated():
+    src = "def run(files):\n    ok = files and len(files) > 1\n    if ok:\n        return 1\n    return 2 if files else 3\n"
+    got = {(line, what) for line, what, _ in mutate.mutants(src)}
+    assert {(2, "and became or"), (3, "condition negated"), (5, "condition negated"), (2, "> became >=")} <= got
+    code = next(c for line, what, c in mutate.mutants(src) if (line, what) == (3, "condition negated"))
+    assert "if not ok" in code
+
+
+def test_catchers_say_which_test_notices_which_change():
+    from runner.run import run_test
+    cases = []
+    for tid, rec in (("T1", "20240229"), ("T2", "2024-02-29")):
+        files = {"CALLS": [rec.ljust(10) + "YYYY-MM-DD"]}
+        r = run_test(files, module="CSUTLDTC")
+        cases.append({"test_id": tid, "files": files, "golden": {"RESULTS": r["RESULTS"], "stdout": r["sysout"], "rc": r["rc"]}})
+    by = mutate.catchers("CSUTLDTC", cases)
+    assert 0 < len(by) <= 150 and any(m["caught_by"] == ["T2"] for m in by.values()) and any(not m["caught_by"] for m in by.values())
+    i = next(i for i, m in by.items() if m["caught_by"])
+    assert mutate.catchers("CSUTLDTC", cases, [i]) == {i: by[i]}
+
+
+def test_a_hang_is_blamed_on_the_test_that_causes_it(monkeypatch):
+    def child(conn, mid, code, cases):
+        conn.send(False)
+        __import__("time").sleep(30)
+    monkeypatch.setattr(mutate, "_child_catchers", child)
+    files = {k: sample_records(k) for k in INPUT_KEYS}
+    cases = [{"test_id": t, "files": files, "golden": {}} for t in ("T1", "T2", "T3")]
+    assert [m["caught_by"] for m in mutate.catchers("CBACT04C", cases, [0, 1], timeout=0.5).values()] == [["T2"], ["T2"]]

@@ -1,16 +1,13 @@
 """One-shot baseline: Gemini writes 10 tests AND guesses their outputs. GnuCOBOL decides who was right."""
-import inspect
 import time
-from pathlib import Path
 
 from engine import config
 from engine.analyze import numbered_source
 from engine.gemini_client import call_json
 from engine.generate import SCHEMA as GEN_SCHEMA, WORKED_EXAMPLE, encode_inputs, file_schema
 from engine.loop import MASKED, decode_outputs, record_run
-from runner import coverage
-from runner import paths as runner_paths
-from runner.copybook import layout
+from runner import coverage, programs
+from runner.paths import SOURCE
 from runner.run import run_test
 
 GUESS_FIELDS = ["TRAN-ID", "TRAN-TYPE-CD", "TRAN-CAT-CD", "TRAN-SOURCE", "TRAN-DESC", "TRAN-AMT", "TRAN-CARD-NUM"]
@@ -30,50 +27,32 @@ SCHEMA = {
 }
 
 
-def compat_call(fn, *args, **kwargs):
-    """Call fn passing only keyword arguments its signature accepts."""
-    sig = inspect.signature(fn)
-    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
-        return fn(*args, **kwargs)
-    allowed = {k: v for k, v in kwargs.items() if k in sig.parameters}
-    return fn(*args, **allowed)
-
-
-def _module_spec(module: str) -> tuple[Path, list[str], list[str]]:
-    """Return (source_path, input_keys, output_keys) for a module."""
-    for attr in ("module_spec", "get_module"):
-        getter = getattr(runner_paths, attr, None)
-        if callable(getter):
-            spec = getter(module)
-            if isinstance(spec, dict):
-                return (
-                    Path(spec["source"]),
-                    list(spec.get("input_keys", runner_paths.INPUT_KEYS)),
-                    list(spec.get("output_keys", ["TRANSACT", "ACCTFILE"])),
-                )
-    if module == "CBACT04C":
-        return runner_paths.SOURCE, list(runner_paths.INPUT_KEYS), ["TRANSACT", "ACCTFILE"]
-    candidate = runner_paths.SAMPLES / f"{module}.cbl"
-    if candidate.exists():
-        return candidate, list(runner_paths.INPUT_KEYS), ["TRANSACT", "ACCTFILE"]
-    raise ValueError(f"Unknown module {module}: no source found in {runner_paths.SAMPLES}")
+def _output_key(module: str) -> str:
+    """The output whose records are guessed and scored: the program's first output file, or what it DISPLAYs."""
+    return "TRANSACT" if module == "CBACT04C" else (programs.spec(module).outputs or ["stdout"])[0]
 
 
 def _output_fields(module: str, out_key: str) -> list[str]:
-    if module == "CBACT04C" and out_key == "TRANSACT":
+    if module == "CBACT04C":
         return GUESS_FIELDS
-    return [f.name for f in compat_call(layout, out_key, module=module)
-            if not f.name.startswith("FILLER") and f.name not in MASKED]
+    if out_key == "stdout":
+        return ["line"]
+    return [f.name for f in programs.spec(module).layout(out_key) if not f.name.startswith("FILLER") and f.name not in MASKED]
+
+
+def _actual(module: str, result: dict, out_key: str) -> list[dict]:
+    if out_key == "stdout":
+        return [{"line": ln.rstrip()} for ln in result["sysout"].strip().splitlines()]
+    return decode_outputs(result, module).get(out_key, [])
 
 
 def schema_for(module: str = "CBACT04C") -> tuple[dict, str, str, list[str]]:
     """Return (json_schema, output_prop_name, primary_output_key, guess_fields)."""
     if module == "CBACT04C":
         return SCHEMA, "expected_transact", "TRANSACT", GUESS_FIELDS
-    _, input_keys, output_keys = _module_spec(module)
-    out_key = output_keys[0] if output_keys else "TRANSACT"
+    out_key = _output_key(module)
     fields = _output_fields(module, out_key)
-    input_props = {k: compat_call(file_schema, k, module=module) for k in input_keys}
+    input_props = {k: file_schema(k, programs.spec(module).layout(k)) for k in programs.spec(module).inputs}
     schema = {
         "type": "object",
         "properties": {"tests": {"type": "array", "items": {
@@ -91,7 +70,6 @@ def schema_for(module: str = "CBACT04C") -> tuple[dict, str, str, list[str]]:
 
 
 def prompt(module: str = "CBACT04C") -> str:
-    source_path, input_keys, _ = _module_spec(module)
     if module == "CBACT04C":
         return f"""Write 10 unit tests for the COBOL batch program CBACT04C below, covering as much of its
 logic as you can. For each test give the input records as JSON field values (copybook field names,
@@ -102,16 +80,16 @@ program runs with PARM-DATE '2022071800') and the EXPECTED TRANSACT output recor
 Example input shape: {WORKED_EXAMPLE["inputs"]}
 
 SOURCE
-{numbered_source(source_path.read_text())}
+{numbered_source(SOURCE.read_text())}
 """
     _, out_prop, out_key, fields = schema_for(module)
     return f"""Write 10 unit tests for the COBOL batch program {module} below, covering as much of its
 logic as you can. For each test give the input records as JSON field values (copybook field names,
-files {", ".join(input_keys)}; a file you omit uses the shipped sample data) and `{out_prop}` with
-the EXPECTED {out_key} output records containing the fields {", ".join(fields)} as strings.
+files {", ".join(programs.spec(module).inputs)}; a file you omit uses the shipped sample data) and `{out_prop}` with
+the EXPECTED {"DISPLAY output lines" if out_key == "stdout" else out_key + " output records"} containing the fields {", ".join(fields)} as strings.
 
 SOURCE
-{numbered_source(source_path.read_text())}
+{numbered_source(programs.patched_source(module))}
 """
 
 
@@ -136,19 +114,18 @@ def run(on_event=None, module: str = "CBACT04C") -> dict:
     tests = []
     for i, t in enumerate(reply.get("tests", [])[:10], 1):
         try:
-            files = compat_call(encode_inputs, t.get("inputs") or {}, module=module)
+            files = encode_inputs(t.get("inputs") or {}, module)
         except ValueError as e:
-            compat_call(record_run, f"BASE{i:02d}", "baseline", {}, error=f"invalid input: {e}", module=module)
+            record_run(f"BASE{i:02d}", "baseline", {}, error=f"invalid input: {e}", mid=module)
             tests.append({"n": i, "error": str(e)})
             continue
-        result = compat_call(run_test, files, module=module)
-        compat_call(record_run, f"BASE{i:02d}", "baseline", result, module=module)
+        result = run_test(files, module=module)
+        record_run(f"BASE{i:02d}", "baseline", result, mid=module)
         hit |= set(result["lines_hit"])
         covered |= set(result["arms_hit"])
         executable |= set(result["executable"])
-        decoded = compat_call(decode_outputs, result, module=module)
-        actual = decoded.get(out_key, [])
-        guessed = t.get(out_prop) or t.get("expected_transact") or t.get("expected_outputs") or []
+        actual = _actual(module, result, out_key)
+        guessed = t.get(out_prop) or []
         for k in range(max(len(actual), len(guessed))):
             a = actual[k] if k < len(actual) else {}
             g = guessed[k] if k < len(guessed) else {}
@@ -157,7 +134,7 @@ def run(on_event=None, module: str = "CBACT04C") -> dict:
                 wrong += _norm(f, g.get(f)) != _norm(f, a.get(f))
         tests.append({"n": i, "description": t.get("description"), "records_expected": len(guessed),
                       "records_actual": len(actual)})
-    s = compat_call(coverage.summary, hit, covered, executable, module=module) if executable else {"line_pct": 0, "arm_pct": 0}
+    s = coverage.summary(hit, covered, executable, coverage.module_arms(module)) if executable else {"line_pct": 0, "arm_pct": 0}
     return {"module": module, "line_pct": s["line_pct"], "arm_pct": s["arm_pct"], "fields_guessed": fields_total,
             "fields_wrong": wrong, "wrong_pct": round(100 * wrong / max(fields_total, 1), 1),
             "tests": tests, "seconds": round(time.perf_counter() - t0, 1)}

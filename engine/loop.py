@@ -6,13 +6,14 @@ from datetime import datetime, timezone
 from engine import config, db
 from engine.analyze import load as load_analysis
 from engine.gemini_client import GeminiUnavailable, ReplayMiss, provider
-from engine.generate import encode_inputs, fault_tests, generate, io_fault_tests
+from engine.generate import encode_inputs, fault_tests, generate, generate_for_mutants, io_fault_tests
 from engine.layout_inputs import layout_tests
 from runner import coverage, programs
 from runner.branches import all_arms, open_error_arms, program_map
 from runner.codec import decode, fmt
 from runner.copybook import layout
-from runner.parity import MASKED
+from runner.mutate import catchers, source_of, try_code
+from runner.parity import MASKED, comparable, translations_for
 from runner.paths import IO_FAULT
 from runner.run import run_test
 
@@ -43,6 +44,10 @@ def decode_outputs(result: dict, mid: str = "CBACT04C") -> dict:
     return out
 
 
+def arms_text(s: dict) -> str:
+    return "none in this program" if s["arm_pct"] is None else f"{s['arm_pct']}%"
+
+
 def program_messages(stdout: str, limit: int = 200) -> str:
     """The program's own error lines (e.g. ACCOUNT NOT FOUND), so Gemini learns why a test abended."""
     lines = [ln.strip() for ln in stdout.splitlines()
@@ -50,14 +55,20 @@ def program_messages(stdout: str, limit: int = 200) -> str:
     return " / ".join(lines)[:limit]
 
 
+def raw_outputs(result: dict, mid: str) -> dict:
+    """What GnuCOBOL produced, record for record: the expected side of parity."""
+    raw = {k: result[k] for k in output_keys(result, mid)}
+    if mid != "CBACT04C":  # display-only programs: the program's own output is their result
+        raw["stdout"] = result.get("sysout", result.get("stdout", ""))
+    return raw
+
+
 def record_run(test_id: str | None, source: str, result: dict, error: str | None = None,
                mid: str = "CBACT04C") -> dict:
     run_id = db.next_id("runs", "run_id", "R", 4)
     outputs = decode_outputs(result, mid) if result else {}
     if result:
-        outputs["_raw"] = {k: result[k] for k in output_keys(result, mid)}
-        if mid != "CBACT04C":  # display-only programs: the program's own output is their result
-            outputs["_raw"]["stdout"] = result.get("sysout", result.get("stdout", ""))
+        outputs["_raw"] = raw_outputs(result, mid)
     db.execute("INSERT INTO runs (run_id, test_id, source, rc, duration_ms, outputs, lines_hit, arms_hit,"
                " stdout, error) VALUES (?,?,?,?,?,?,?,?,?,?)",
                (run_id, test_id, source, result.get("rc") if result else None,
@@ -115,7 +126,11 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
         hit.update(result["lines_hit"])
         executable.update(result["executable"])
         covered.update(result["arms_hit"])
+        cases.append(case(test_id, t["inputs"], result))
         return test_id, result, t["target_arm"] in result["arms_hit"]
+
+    def case(test_id: str, inputs: dict, result: dict) -> dict:
+        return {"test_id": test_id, "files": encode_inputs(inputs, mid), "golden": {**raw_outputs(result, mid), "rc": result["rc"]}}
 
     def close(rnd: int, targets: list[str], n_tests: int, verified: int, enc_errors: int = 0) -> dict:
         s = coverage.summary(hit, covered, executable or coverage.executable_lines(), arms)
@@ -146,6 +161,8 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                 continue
             new_arms = [a for a in r["arms_hit"] if a not in covered]
             if not new_arms and set(r["lines_hit"]) <= hit:
+                if not fault:
+                    spare.append((t, r))  # no new code, but its values may still expose a mistake (mutation_step)
                 continue
             t = {**t, "target_arm": (new_arms or r["arms_hit"] or [""])[0]}
             test_id, result, ok = add(t, 0, {"source": source}, r)
@@ -153,10 +170,80 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
             log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']})")
         if kept:
             s = close(0, kept, len(kept), len(kept))
-            log(f"After the {name if name[1].isupper() or name[1] == '/' else name.lower()}: {len(kept)} tests kept, lines {s['line_pct']}%, arms {s['arm_pct']}%")
+            log(f"After the {name if name[1].isupper() or name[1] == '/' else name.lower()}: {len(kept)} tests kept, lines {s['line_pct']}%, arms {arms_text(s)}")
+
+    def mutation_step(ask: bool) -> None:
+        """Change the translation one operator at a time and look for tests that notice. First among the records
+        already tried above, then (ask) by asking the model for inputs. A test is kept only if it notices a change
+        that no earlier test noticed. GnuCOBOL still decides every expected output."""
+        found = catchers(mid, comparable(cases))
+        left = {i: m for i, m in found.items() if not m["caught_by"]}
+        if not found:  # nothing to change in the translation, so nothing can rank the boundary records: keep them all
+            for t, r in spare:
+                add({**t, "target_arm": ""}, 0, {"source": "layout"}, r)
+            log(f"The translation has nothing to change; kept all {len(spare)} boundary records as tests")
+            if spare:
+                close(0, [], len(spare), len(spare))
+            return
+        log(f"Mutation check: {len(found) - len(left)} of {len(found)} single changes to the translation are noticed by the tests so far")
+
+        def keep(cands: list[tuple[dict, dict]], rnd: int, prov: dict) -> list[str]:
+            """Add the candidates that notice something new. Returns what the others were, for the next request."""
+            named = {f"C{k}": (t, r) for k, (t, r) in enumerate(cands)}
+            tried = comparable([case(c, t["inputs"], r) for c, (t, r) in named.items()])
+            wrong = set(try_code(mid, source_of(mid), tried)["caught_by"])
+            by = catchers(mid, [c for c in tried if c["test_id"] not in wrong], list(left)) if left else {}
+            misses = []
+            for c, (t, r) in named.items():
+                new = [i for i, m in by.items() if i in left and c in m["caught_by"]]
+                if c in wrong:
+                    why = "The checked translation itself differs from GnuCOBOL on this input."
+                    log(f"  Found a difference between the checked translation and GnuCOBOL: {t['rationale']}")
+                elif new:
+                    m = left[new[0]]
+                    more = f" and {len(new) - 1} more" if len(new) > 1 else ""
+                    why = f"Notices a change no earlier test noticed: translation line {m['line']}, {m['change']}{more}."
+                else:
+                    misses.append(f"- {t.get('target_arm') or 'boundary values'}: {t['rationale']}")
+                    continue
+                test_id, _, _ = add({**t, "target_arm": "", "rationale": f"{t['rationale']} {why}"}, rnd, prov, r)
+                db.execute("UPDATE tests SET status='verified' WHERE id=?", (test_id,))  # verified against its own aim
+                log(f"  {test_id}: {why}")
+                for i in new:
+                    del left[i]
+            return misses
+
+        if left and spare:
+            before = len(cases)
+            keep(spare, 0, {"source": "layout"})
+            if len(cases) > before:
+                close(0, [], len(cases) - before, len(cases) - before)
+        history: list[str] = []
+        asked: set[int] = set()
+        for k in range(config.MUTATION_ROUNDS if ask else 0):
+            batch = {i: left[i] for i in sorted(left, key=lambda i: i in asked)[:12]}  # those not asked about first
+            if not batch:
+                break
+            asked |= set(batch)
+            rnd = config.MAX_ROUNDS + 1 + k
+            log(f"Mutation round {k + 1}: asking {provider()} ({config.GENERATION_MODEL}) for inputs that expose {len(batch)} of "
+                f"{len(left)} unnoticed changes")
+            try:
+                tests, errors, prov = generate_for_mutants(analysis, batch, history, mid, on_event=log)
+            except (GeminiUnavailable, ReplayMiss) as e:  # the branch rounds are done; this step is extra
+                log(str(e))
+                break
+            history += [f"- {e['target_arm']}: {e['problem']}" for e in errors]
+            before = len(cases)
+            history += keep([(t, run_test(encode_inputs(t["inputs"], mid), module=mid)) for t in tests], rnd, prov)
+            close(rnd, [f"M{i}" for i in batch], len(tests), len(cases) - before, len(errors))
+        job["mutation"] = {"caught": len(found) - len(left), "mutants": len(found)}
+        log(f"Mutation check done: {len(found) - len(left)} of {len(found)} changes noticed")
 
     job["status"] = "running"
     mid = job["module"]
+    cases: list[dict] = []
+    spare: list[tuple[dict, dict]] = []
     analysis = load_analysis(mid)
     pmap = program_map(programs.patched_source(mid))
     arms = sorted(all_arms(pmap), key=priority) if mid == "CBACT04C" else all_arms(pmap)
@@ -177,7 +264,7 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                 log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']}, {result['duration_ms']} ms)")
             ok_n = sum(t["target_arm"] in covered for t in faults)
             s = close(0, [t["target_arm"] for t in faults], len(faults), ok_n)
-            log(f"After fault injection: lines {s['line_pct']}%, arms {s['arm_pct']}%")
+            log(f"After fault injection: lines {s['line_pct']}%, arms {arms_text(s)}")
         if config.LAYOUT_ROUND:
             # Boundary values per PIC and seeded random records, from the layouts alone.
             keep_new(layout_tests(mid), "layout", "Layout round", "boundary and random records from the record layouts")
@@ -217,10 +304,12 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                                                + f" Rationale was: {t['rationale']}"})
                 log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']}, {result['duration_ms']} ms)")
             s = close(rnd, targets, len(tests), verified, len(errors))
-            log(f"Round {rnd} done: {len(tests)} tests, {verified} verified, lines {s['line_pct']}%, arms {s['arm_pct']}%")
+            log(f"Round {rnd} done: {len(tests)} tests, {verified} verified, lines {s['line_pct']}%, arms {arms_text(s)}")
             if len(hit) == before_lines and len(covered) == before_arms and not errors:
                 stop = "plateau"
                 break
+        if config.MUTATION_ROUNDS and translations_for(mid) and comparable(cases):
+            mutation_step(ask=stop not in ("quota", "replay_miss"))
         final = "done"
     except Exception as e:  # keep the failure visible in the UI and the report
         final, stop, job["error"] = "failed", "error", f"{type(e).__name__}: {e}"

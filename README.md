@@ -20,15 +20,22 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
 - **1 is a subroutine** (`CBSTM03B`), tested through `CBSTM03A`, which calls it.
 - **30 cannot run here.** They use CICS screens, DB2, IMS or MQ, and the app says which.
 - **Parity** runs for all 13. Each Python translation matches GnuCOBOL byte for byte on the sample data, on edge
-  inputs and with each file missing (`tests/test_programs.py`), and each has a copy with one planted bug.
+  inputs, with each file missing (`tests/test_programs.py`) and on random valid records
+  (`tests/test_random_parity.py`), and each has a copy with one planted bug.
   Legacy quirks are kept, not fixed: the translation must behave like the original, and a "tidied" copy is
   exactly what parity should catch.
-- **Tests without Gemini.** Before the Gemini rounds, a layout round sets each field to its PIC's boundary
-  values (zero or blank, largest, most negative, seeded random) and keeps the records that reach new code
-  (`engine/layout_inputs.py`). Fault injection writes the missing-file tests.
+- **Tests without Gemini.** Before asking Gemini, LegacyGuard writes its own tests and keeps those that reach new
+  code: each file missing, each field at its PIC's boundary values (`engine/layout_inputs.py`), and each file
+  operation (OPEN, READ, WRITE, REWRITE, CLOSE) made to fail (`runner/harness/IOFAULT.c`).
+- **Dead code.** A branch the parser can prove unreachable is reported with the reason, and no test is asked for it.
+  In CBACT04C that is line 220, so the last account's interest is never added to its balance.
+- **Tests that check values, not just lines.** After the branch rounds, LegacyGuard changes the translation one
+  operator at a time and looks for changes no test notices. It keeps boundary records that expose one, then asks
+  Gemini for inputs that expose the rest. A test is kept only if it notices something new.
+- **No cloud needed.** `LG_BACKEND=ollama` uses a free local model instead of Gemini.
 - **Mutation score.** `runner/mutate.py` makes single-change copies of a translation (a flipped comparison,
   + and - swapped, an off-by-one, int and round swapped, leading zeros dropped) and reports how many the
-  accepted tests catch, with the survivors by line. Shown on Parity and in the Report.
+  accepted tests catch, with the survivors by line. Shown on Generate, on Parity and in the Report.
 - **Plant a bug.** On Parity, pick any mutant (or, on a local server started with `LG_ALLOW_CODE_EDIT=1`,
   edit one line) and see which accepted tests catch it. The change runs in a separate process with a
   timeout; the translation file is never written. Line editing is off by default because it runs the
@@ -41,49 +48,54 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
   where something has not been measured.
 - **Uploads.** A batch program uploaded with its copybooks is read from its own `SELECT`/`FD` entries and
   runs end to end, or the app says exactly what is missing.
-- **Coverage and evaluation numbers** come from `python eval.py` (results in `eval/results.md`). Only
-  CBACT04C has a full evaluation so far.
+- **Coverage and evaluation numbers** come from `python eval.py` (results in `eval/results.md`), for all 13 programs.
 
-| Program | What it does | Parity translation | Notes |
-| --- | --- | --- | --- |
-| `CBACT04C` | Interest calculator | Yes (rounding bug) | 78.9% lines, 71.7% arms, planted bug caught (eval, 22 Dec) |
-| `CBTRN02C` | Posts daily transactions | Yes (credit-limit bug) | Live run: 81.7% lines, 74.5% arms; a Gemini test at the exact limit caught the bug |
-| `CBTRN01C` | Verifies daily transactions | Yes (lookup bug) | |
-| `CBACT02C` | Lists cards | Yes (CVV bug) | |
-| `CBACT03C` | Lists card cross-references | Yes (width bug) | |
-| `CBCUS01C` | Lists customers | Yes (float bug) | |
-| `CBACT01C` | Account extracts (COMP-3, arrays, variable records) | Yes (tidy-up bug) | Keeps the cycle debit left from the previous record |
-| `CBTRN03C` | Transaction report | Yes (end-date bug) | An out-of-range date ends the report (`NEXT SENTENCE`); the last amount is counted twice |
-| `CBEXPORT` | Exports customers, accounts, cards, transactions | Yes (sign bug) | Patched: its RECORD KEY was declared in WORKING-STORAGE |
-| `CBIMPORT` | Imports the export file | Yes (silent-skip bug) | Same patch as CBEXPORT |
-| `CBSTM03A` | Account statements (calls `CBSTM03B`) | Yes (table bug) | Patched: lines 266-292 read z/OS control blocks. An 11th transaction on a card spills into the next card's slot |
-| `COBSWAIT` | Waits a number of centiseconds | Yes (validation bug) | `MVSWAIT` is a no-op stub |
-| `CSUTLDTC` | Date validation | Yes (leap-year bug) | `CEEDAYS` stub in `runner/harness/CEEDAYS.c` |
+| Program | What it does | Sample data, lines / arms % | LegacyGuard, lines / arms % | Planted bug caught | Changes noticed | Planted bug | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `CBACT04C` | Interest calculator | 67.3 / 53.3 | 99.7 / 98.9 | Yes | 30 of 41 | rounding bug | |
+| `CBTRN02C` | Posts daily transactions | 68.7 / 56.9 | 100.0 / 99.0 | Yes | 45 of 65 | credit-limit bug | |
+| `CBTRN01C` | Verifies daily transactions | 63.1 / 52.9 | 100.0 / 98.6 | Yes | 17 of 25 | lookup bug | |
+| `CBACT02C` | Lists cards | 55.7 / 59.1 | 100.0 / 95.5 | Yes | 0 of 2 | CVV bug | |
+| `CBACT03C` | Lists card cross-references | 56.3 / 59.1 | 100.0 / 95.5 | Yes | 1 of 3 | width bug | |
+| `CBCUS01C` | Lists customers | 56.3 / 59.1 | 100.0 / 95.5 | Yes | 1 of 3 | float bug | |
+| `CBACT01C` | Account extracts (COMP-3, arrays, variable records) | 70.2 / 54.5 | 100.0 / 97.7 | Yes | 83 of 92 | tidy-up bug | Keeps the cycle debit left from the previous record |
+| `CBTRN03C` | Transaction report | 69.0 / 54.5 | 99.4 / 96.6 | Yes | 127 of 150 | end-date bug | An out-of-range date ends the report (`NEXT SENTENCE`); the last amount is counted twice |
+| `CBEXPORT` | Exports customers, accounts, cards, transactions | 85.8 / 50.0 | 100.0 / 100.0 | Yes | 112 of 128 | sign bug | Patched: its RECORD KEY was declared in WORKING-STORAGE |
+| `CBIMPORT` | Imports the export file | 78.8 / 52.9 | 99.5 / 97.1 | Yes | 64 of 101 | silent-skip bug | Same patch as CBEXPORT |
+| `CBSTM03A` | Account statements (calls `CBSTM03B`) | 89.7 / 61.9 | 98.6 / 90.5 | **No** | 105 of 150 | table bug | Patched: lines 266-292 read z/OS control blocks. An 11th transaction on a card spills into the next card's slot |
+| `COBSWAIT` | Waits a number of centiseconds | 100.0 / - | 100.0 / - | Yes | - | validation bug | `MVSWAIT` is a no-op stub |
+| `CSUTLDTC` | Date validation | 56.4 / 10.0 | 89.7 / 70.0 | **No** | 48 of 132 | leap-year bug | `CEEDAYS` stub in `runner/harness/CEEDAYS.c` |
 
 Patches keep every line number, so coverage and the analysis still point at the original source.
 
-### Latest evaluation (CBACT04C, 22 Dec 2026)
+### Latest evaluation (all 13 programs, 22 Dec 2026, 19:55 UTC)
 
-One live run per source, `gemini-3.1-flash-lite` for every call. Full table: [eval/results.md](eval/results.md).
+One live run per source and program, `gemini-3.1-flash-lite` for every call, no failed runs. Percentages are averages
+over the programs; the analysis calls are counted separately in the full table: [eval/results.md](eval/results.md).
 
-| Source | Line % | Arm % | Wrong expected outputs | Planted bug caught | Gemini calls | Cost USD |
+| Source | Line % | Arm % | Wrong expected outputs | Planted bugs caught | Gemini calls | Cost USD |
 | --- | --- | --- | --- | --- | --- | --- |
-| Sample data shipped with CardDemo | 67.3 | 53.3 | - | - | 0 | 0 |
-| One-shot Gemini baseline (guesses outputs) | 74.5 | 60.9 | 100% | - | 1 | 0.002 |
-| LegacyGuard: fault injection, then 4 Gemini rounds | 78.9 | 71.7 | none: GnuCOBOL decides | 1 of 1 | 4 | 0.006 |
+| Sample data shipped with CardDemo | 70.6 | 52.0 | - | - | 0 | 0 |
+| One-shot Gemini baseline (guesses outputs) | 74.8 | 59.5 | 87.4% | - | 13 | 0.020 |
+| LegacyGuard | 99.0 | 94.6 | none: GnuCOBOL decides | 11 of 13 | 31 | 0.037 |
 
 What this shows, and what it doesn't:
-- LegacyGuard reached more lines and arms than the baseline, and every expected output came from
-  GnuCOBOL. Every output the baseline guessed was wrong, so its tests cannot be used as they are.
-- Ten of the arms are OPEN failures, which no record contents can reach. LegacyGuard reaches them by
-  running one test per file with that file missing (fault injection, no Gemini call).
-- The planted rounding bug was caught by a test with two balances for the same account
-  (expected 4.16, the buggy translation gives 4.17).
-- Still uncovered: CLOSE and WRITE failures, which need faults this harness cannot inject yet, and
-  the final-account update in line 220. That line is dead code: the read loop exits before reaching it,
-  so CBACT04C never updates the last account's balance. A rewrite that "fixes" this would change behaviour.
-- One run per source on 22 Dec. Gemini answered with HTTP 503 (high demand) at times, and the client
-  retried, so the time column is not a fair speed figure.
+- **Most of the coverage needs no model.** Missing files, boundary values and failing file operations reach most arms.
+  Gemini adds the cases that need meaning, such as a date on the last day of the report range, which is what catches the
+  planted bug in CBTRN03C.
+- **Two planted bugs are still missed.** CBSTM03A's shows only with an 11th transaction on one card, and CSUTLDTC's only
+  on 29 February of a year like 1900 or 2100. No test the run kept has that input. The bugs are never shown to the model.
+- **Changes noticed** counts single changes to the checked translation that the tests catch, at most 150 per program:
+  633 of 892 overall. Coverage alone would hide this gap. Some of the rest alter nothing a test could see.
+- **The tool found mistakes in our own work.** Tests aimed at unnoticed changes showed that our CBIMPORT translation
+  crashed on malformed packed fields. Following that up with random records showed that it also read a binary amount
+  with cents 100 times too large, and that the CBACT04C loader skipped records given out of key order. All three are
+  fixed, and `tests/test_random_parity.py` now checks every translation that way. A run with 70 random
+  data sets per program found no differences; the default is 12.
+- CBACT04C's uncovered line 220 is dead code: the read loop exits before reaching it, so the last account's balance is
+  never updated. A rewrite that "fixes" this would change behaviour.
+- One run per source, so small differences between programs mean little. Times include waits for the free tier's
+  per-minute limit.
 
 Programs that use `EXEC CICS` or `EXEC SQL` cannot run on GnuCOBOL. They are reported as unsupported with
 the reason, not left out. Check the current status in the app.
@@ -95,8 +107,9 @@ the reason, not left out. Check the current status in the app.
 | Analysis | The parser lists paragraphs and every `IF`, `EVALUATE` and `READ INVALID KEY` arm, plus the files used. Gemini adds a plain-English rule for each arm. If Gemini gets a line number wrong, the item is marked Unverified | `runner/branches.py`, `engine/analyze.py` |
 | Generate | Gemini proposes test inputs as JSON field values. A fixed codec turns them into fixed-width records, with EBCDIC overpunch signs | `engine/generate.py`, `runner/codec.py` |
 | Execute | Each test runs on GnuCOBOL in its own temp folder. `gcov` gives per-line hit counts, and arm coverage is worked out from them (an empty ELSE inside a loop counts when its IF ran more often than its THEN) | `runner/run.py`, `runner/coverage.py` |
-| Fault injection | Before asking Gemini, LegacyGuard runs one test per file with that file missing, so its OPEN fails. That reaches the open-error arms, which no record contents can | `engine/generate.py` (`fault_tests`), `runner/run.py` |
-| Repair loop | Uncovered arms and failed attempts go back to Gemini, up to four rounds. It stops on a plateau, the round limit, or the quota | `engine/loop.py` |
+| Fault injection | Before asking Gemini, LegacyGuard runs one test per file with that file missing, then makes each file operation fail in turn. That reaches the I/O error arms, which no record contents can | `engine/generate.py` (`fault_tests`, `io_fault_tests`), `runner/harness/IOFAULT.c` |
+| Repair loop | Uncovered arms and failed attempts go back to Gemini, up to four rounds. It stops when only dead code is left, on a plateau, at the round limit, or on the quota | `engine/loop.py` |
+| Strengthen | Changes to the translation that no test notices go to Gemini, up to two rounds | `engine/loop.py` (`mutation_step`), `runner/mutate.py` |
 | Review | Accept, reject or edit a test, or write your own inputs (`POST /api/modules/{id}/tests`). Each test shows Verified or Unverified, depending on whether its run hit the arm it was meant for. Tests whose inputs hold card or account numbers get a Sensitive badge | `web/`, Review screen |
 | Parity | The accepted tests run against `translations/cbact04c.py` (correct) and `cbact04c_bug.py` (uses `round()` instead of truncation). The other 12 runnable programs have the same pair. For any of them Gemini can suggest a fix: it sees the code without comments (they can name the bug) and the differences, and the server re-runs the tests on a patched copy, in a separate process, to check it | `runner/parity.py`, `engine/suggest_fix.py` |
 | Evaluation | Sample data, a one-shot Gemini baseline and the repair loop, compared on coverage, wrong guesses, calls, tokens, time and cost | `eval.py` |
@@ -116,14 +129,16 @@ Parity results are **evidence within the tested inputs**. They say nothing about
 comments removed): `gemini-3.5-flash` fixed 10 of 12, and the re-run verified those 10. Its patches for CBIMPORT and
 CBSTM03A ran but still differed, and were reported as not verified. An answer took 28 to 208 seconds. With
 `gemini-3.1-flash-lite` (about 5 seconds), CBACT04C was fixed and verified on its 14 accepted tests; for CBTRN02C it quoted
-code that is not in the file, so the patch was refused.
+code that is not in the file, so the patch was refused. A patch that does not pass now gets one retry, in which the model
+sees what still differed. Tried again that way, CBIMPORT was fixed and verified (65 seconds); CBSTM03A still was not, after two attempts.
 
 The defaults in `engine/config.py` are `gemini-3.5-flash` (analysis) and `gemini-3.1-flash-lite`
 (generation), both checked live on 22 Dec. The demo server sets its own values through `.env` or the
 Render environment settings.
 
 Every call goes through `engine/gemini_client.py`. It keeps a disk cache in `cache/`, supports replay mode
-(`LG_REPLAY=1`), retries 429 and 5xx errors four times with exponential backoff and jitter, and logs each call
+(`LG_REPLAY=1`), retries 429 and 5xx errors four times with exponential backoff and jitter (or for as long as the free tier's per-minute
+limit asks), and logs each call
 to the `gemini_calls` table in `data/legacyguard.db`. The API key stays in the server's `.env`. It is never
 logged, returned by the API or shown in the UI. Only open-source CardDemo code is sent to the free tier.
 
@@ -176,8 +191,20 @@ To look at the UI without the backend or GnuCOBOL:
 cd web && npm run dev -- --mode fixtures
 ```
 
+### With a local model instead of Gemini
+
+Install [Ollama](https://ollama.com), run `ollama pull qwen2.5-coder:7b`, and set `LG_BACKEND=ollama` in `.env`.
+Every task then goes to that model, at no cost, and nothing leaves the machine: addresses outside your own network and
+Ollama's cloud models are refused, and it never falls back to Gemini. `LG_OLLAMA_MODEL`, `LG_OLLAMA_URL` and
+`LG_OLLAMA_CTX` change the model, address and context size. A 7B model explains a program well but writes weak tests and
+fixes; the measurements are in [docs/models.md](docs/models.md).
+
+If the API runs in WSL and Ollama on Windows, WSL cannot reach it by default. Either install Ollama inside WSL, or
+put `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig` and run `wsl --shutdown`.
+
 Demo switches (set in `.env`, then restart the API):
-- `LG_REPLAY=1` uses only saved replies from `cache/`. The app shows a "Replay mode" banner. You can also turn it on from the About panel.
+- `LG_DEBUG=1` shows the replay switch in the About panel. Without it the switch is hidden and the API refuses it.
+- `LG_REPLAY=1` uses only saved replies from `cache/`. The app shows a "Replay mode" banner. With `LG_DEBUG=1` you can also turn it on from the About panel.
 - `LG_SIMULATE_429=1` makes every live call return HTTP 429, so you can show the retry counter and the "Gemini quota reached - using saved replies" fallback.
 
 ## Running the demo
@@ -225,13 +252,15 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and on pull reque
 - Compile flags: `cobc -m -std=ibm -fsign=EBCDIC -fdefaultbyte=32 -g -A "--coverage -fno-lto -O0" -Q "--coverage -fno-lto"`. Without `-fsign=EBCDIC`, a balance of `-500.00` is read as `+500.00`. Without `-fdefaultbyte=32`, the unwritten tail of a text field holds spaces on one machine and NUL bytes on another.
 - `COMPUTE` without `ROUNDED` truncates. `1000.40` at 15% gives `12.50`. Python's `round()` gives `12.51`.
 - The date is pinned with `COB_CURRENT_DATE`. `TRAN-ORIG-TS` and `TRAN-PROC-TS` are masked before comparing.
-- `runner/harness/` holds `RUNINT` (the driver that takes the PARM date), `CEE3ABD` (a stub for IBM's abend service), `LOADIDX` (text into indexed files) and `UNLOADACCT` (the indexed `ACCTFILE` back to text) for CBACT04C, plus the stubs the other programs call: `COBDATFT`, `CEEDAYS`, `MVSWAIT`, and `DRVDTC`, which calls `CSUTLDTC`. Loaders for the other programs' indexed files are generated per record layout.
+- `runner/harness/` holds `RUNINT` (the driver that takes the PARM date), `CEE3ABD` (a stub for IBM's abend service), `LOADIDX` (text into indexed files), `IOFAULT` (makes a chosen file operation fail) and `UNLOADACCT` (the indexed `ACCTFILE` back to text) for CBACT04C, plus the stubs the other programs call: `COBDATFT`, `CEEDAYS`, `MVSWAIT`, and `DRVDTC`, which calls `CSUTLDTC`. Loaders for the other programs' indexed files are generated per record layout.
 
 ## Limits
 
 - Batch programs only. No CICS, DB2, IMS or MQ.
 - ASCII sample data, not EBCDIC binary files.
 - GnuCOBOL is not the mainframe runtime.
+- The translations are checked on field values that are valid for their PIC. On letters in a numeric field, where a
+  mainframe program would normally abend, six of them behave differently from GnuCOBOL.
 - 13 of the 44 CardDemo programs run here. The rest need CICS, DB2, IMS or MQ.
 - On unmodified code the pass rate is 100% by construction. The useful numbers are coverage and how many planted bugs the suite catches.
 

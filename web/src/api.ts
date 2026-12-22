@@ -30,7 +30,7 @@ export type Analysis = { module: string; paragraphs: Paragraph[]; branches: Bran
 export type Round = { round: number; targets: string[]; tests: number; verified: number; encode_errors: number; line_pct: number; arm_pct: number }
 export type Job = {
   job_id?: string; status: 'queued' | 'running' | 'done' | 'failed'; round: number; max_rounds: number
-  line_pct: number; arm_pct: number; stop_reason: string | null; log: string[]
+  line_pct: number; arm_pct: number | null; stop_reason: string | null; log: string[]; mutation?: { caught: number; mutants: number }
   rounds?: Round[]; model?: string; error?: string | null
   lines_hit?: number[]; executable?: number[]; arms_covered?: string[]; gemini_calls?: number
 }
@@ -180,7 +180,7 @@ async function fixture<T>(method: string, path: string, body?: any): Promise<T> 
     const hit = full.lines_hit ?? []
     return out({ ...full, status: done ? 'done' : 'running', stop_reason: done ? full.stop_reason : null,
       log: full.log.slice(0, step), round: step < 6 ? 1 : 2, line_pct: +(full.line_pct * frac).toFixed(1),
-      arm_pct: +(full.arm_pct * frac).toFixed(1), lines_hit: hit.slice(0, Math.round(hit.length * frac)) })
+      arm_pct: +((full.arm_pct ?? 0) * frac).toFixed(1), lines_hit: hit.slice(0, Math.round(hit.length * frac)) })
   }
   if (p.endsWith('/tests') && method === 'POST') {
     // Fixture mode cannot run GnuCOBOL: the new test is stored but has no run.

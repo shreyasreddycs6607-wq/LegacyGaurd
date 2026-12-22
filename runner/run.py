@@ -46,10 +46,11 @@ def run_test(files: dict[str, list[str]] | None = None, timeout: int = 30, modul
             if recs is None or recs == MISSING:  # a MISSING file is loaded, then removed before the run
                 recs = sample_records(key)
             reclen = FILES[key][1]
-            (work / f"{key}.txt").write_text("".join(r.ljust(reclen)[:reclen] + "\n" for r in recs))
+            (work / f"{key}.txt").write_text("".join(r.ljust(reclen)[:reclen] + "\n" for r in recs),
+                                             encoding="latin-1", errors="replace")
         t0 = time.perf_counter()
         load = subprocess.run([str(BUILD / "LOADIDX")], cwd=work, env=env,
-                              capture_output=True, text=True, timeout=timeout)
+                              capture_output=True, encoding="latin-1", timeout=timeout)
         # loader coverage is not ours; remove anything it wrote
         for g in work.glob("*.gcda"):
             g.unlink()
@@ -60,15 +61,15 @@ def run_test(files: dict[str, list[str]] | None = None, timeout: int = 30, modul
             elif recs == MISSING and key == "TRANSACT":
                 env["DD_TRANSACT"] = str(work / "no-such-folder" / "TRANSACT.dat")
         p = subprocess.run([str(BUILD / "RUNINT")], cwd=work, env={**env, **fault_env(module, files)},
-                           capture_output=True, text=True, timeout=timeout)
+                           capture_output=True, encoding="latin-1", timeout=timeout)
         duration_ms = int((time.perf_counter() - t0) * 1000)
         if files.get("ACCTFILE") != MISSING:  # with no ACCTFILE there is nothing to unload (UNLOADACCT would hang)
             subprocess.run([str(BUILD / "UNLOADACCT")], cwd=work, env=env,
-                           capture_output=True, text=True, timeout=timeout)
+                           capture_output=True, encoding="latin-1", timeout=timeout)
         raw = (work / "TRANSACT.dat").read_bytes().decode("latin-1") if (work / "TRANSACT.dat").exists() else ""
         transact = [raw[i:i + 350] for i in range(0, len(raw), 350)]
         acct_out = work / "acct_out.txt"
-        acct = [l.ljust(300) for l in acct_out.read_text().splitlines()] if acct_out.exists() else []
+        acct = [l.ljust(300) for l in acct_out.read_text(encoding="latin-1").split("\n") if l] if acct_out.exists() else []
         gcda = next(work.glob("*.gcda"), None)
         counts = coverage.lines_from_gcda(gcda) if gcda else {}
         if counts:

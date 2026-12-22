@@ -22,6 +22,23 @@ Fill this in from Google AI Studio on 8 Dec, and check it again on 11 Dec
 - Still to do by hand: open Google AI Studio and fill in the free-tier limits and prices above.
   This was not checked automatically.
 
+- 23 Dec: Gemini's own error message gives the free-tier limit of `gemini-3.1-flash-lite` as 15 requests per minute.
+  The client now waits as long as that message asks (up to about a minute) instead of giving up after 15 seconds.
+
+## Local models (`LG_BACKEND=ollama`)
+
+Free, and nothing leaves the machine. Measured on 22 Dec on an RTX 4060 with 8 GB:
+
+| Model | Task | Result |
+| --- | --- | --- |
+| `qwen2.5-coder:7b` | Analysis of CBTRN01C | 83 s, all 18 paragraph purposes. The rules were lost to shortened branch ids; that is fixed, but a full analysis has not been measured since |
+| `qwen2.5-coder:7b` | Test generation for CBACT02C | 6 valid tests in 28 s, no new coverage |
+| `qwen2.5-coder:7b` | Suggested fixes | 0 of 5 verified, 19-54 s each |
+| `qwen3:8b` | Suggested fixes | 1 of 4 verified, 58-147 s each |
+
+So a local model is useful for explaining a private program, and LegacyGuard's own tests need no model at all.
+Use Gemini for generation and fixes.
+
 Where to look:
 - Your project's real limits: https://aistudio.google.com/rate-limit
 - Rate-limit rules (per project, not per key; daily quota resets at midnight Pacific): https://aistudio.google.com/docs/rate-limits

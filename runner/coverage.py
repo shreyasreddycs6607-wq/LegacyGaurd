@@ -78,7 +78,7 @@ def arms_hit(hit: set[int], executable: set[int], arms=None, counts: dict[int, i
 
 
 def summary(hit: set[int], arms_covered: set[str], executable: set[int], arms=None) -> dict:
-    arms = arms or all_arms()
+    arms = all_arms() if arms is None else arms
     ids = [a["id"] for a in arms]
     return {
         "lines_total": len(executable),
@@ -86,6 +86,6 @@ def summary(hit: set[int], arms_covered: set[str], executable: set[int], arms=No
         "line_pct": round(100 * len(hit & executable) / max(len(executable), 1), 1),
         "arms_total": len(ids),
         "arms_hit": len(set(ids) & arms_covered),
-        "arm_pct": round(100 * len(set(ids) & arms_covered) / max(len(ids), 1), 1),
+        "arm_pct": round(100 * len(set(ids) & arms_covered) / len(ids), 1) if ids else None,  # no branches at all
         "uncovered_arms": [a for a in ids if a not in arms_covered],
     }

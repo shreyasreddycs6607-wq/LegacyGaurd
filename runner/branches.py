@@ -233,7 +233,9 @@ def files(text: str) -> list[dict]:
         copybook, reclen, _ = FILES.get(key, (None, None, None))
         out.append({"key": key, "fd": fd, "copybook": copybook, "record_length": reclen,
                     "org": org.group(1) if org else "SEQUENTIAL", "mode": "/".join(sorted(modes)) or "?",
-                    "status": status.group(1) if status else None})
+                    "status": status.group(1) if status else None,
+                    "open_line": next((n for n, c in code_lines(text)
+                                       if re.search(rf"\bOPEN\s+[\w-]+\s+{re.escape(fd)}\b", c, re.I)), 0)})
     return out
 
 
@@ -244,12 +246,12 @@ def program_map(source: str | None = None) -> dict:
 
 
 def open_error_arms(pmap=None) -> dict[str, str]:
-    """{file key: the arm taken when its OPEN fails}: the ELSE of the first `<status> = '00'` test,
-    which follows the OPEN in its paragraph."""
+    """{file key: the arm taken when its OPEN fails}: the ELSE of the first `<status> = '00'` test
+    after the OPEN (the paragraph that reads the file can come earlier in the source)."""
     pmap = pmap or program_map()
     out = {}
     for f in pmap["files"]:
-        b = next((b for b in pmap["branches"] if f["status"] and b["kind"] == "IF"
+        b = next((b for b in pmap["branches"] if f["status"] and b["kind"] == "IF" and b["line"] > f["open_line"]
                   and re.fullmatch(rf"{re.escape(f['status'])}\s*=\s*'00'", b["condition"].strip(), re.I)), None)
         if b and len(b["arms"]) == 2:
             out[f["key"]] = b["arms"][1]["id"]

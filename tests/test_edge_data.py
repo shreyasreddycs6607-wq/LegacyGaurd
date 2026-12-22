@@ -8,6 +8,7 @@ import pytest
 from engine.generate import encode_inputs
 from runner.parity import check
 from runner.run import run_test
+from tests.helpers import starter_tcat
 
 pytestmark = pytest.mark.skipif(shutil.which("cobc") is None, reason="needs GnuCOBOL (cobc)")
 
@@ -72,3 +73,11 @@ def test_planted_bug_is_caught_by_the_truncation_case():
     assert r["tests_passed"] == 0
     d = next(d for d in r["diffs"] if d["field"] == "TRAN-AMT")
     assert (d["expected"], d["actual"]) == ("12.50", "12.51")
+
+
+def test_records_out_of_key_order_are_all_loaded():
+    """The loader once wrote TCATBALF sequentially, so a record below the previous key was silently skipped."""
+    rows = starter_tcat()
+    a, b = run_test({"TCATBALF": rows}), run_test({"TCATBALF": rows[::-1]})
+    assert "SKIP" not in b["stdout"] and a["rc"] == b["rc"] and a["ACCTFILE"] == b["ACCTFILE"]
+    assert [t[132:143] for t in a["TRANSACT"]] == [t[132:143] for t in b["TRANSACT"]]

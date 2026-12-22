@@ -212,11 +212,14 @@ def test_load_another_bundled_program_and_read_its_patched_source(client):
     assert r.status_code == 400 and "CICS" in r.json()["message"]
 
 
-def test_report_shows_only_the_requested_modules_evaluation(client):
-    cb4 = client.get("/api/modules/CBACT04C/report").json()
-    assert {r["source"] for r in cb4["rows"]} == {"sample_data", "baseline", "legacyguard"}
+def test_report_shows_only_the_requested_modules_evaluation(client, monkeypatch):
+    for mid in ("CBACT04C", "CBTRN02C"):  # both are in the committed eval/results.json
+        r = client.get(f"/api/modules/{mid}/report").json()
+        assert {x["source"] for x in r["rows"]} == {"sample_data", "baseline", "legacyguard"}
+        assert {x["module"] for x in r["rows"] + r["runs"]} == {mid} and r["runs"]
+    monkeypatch.setattr(main, "_eval_results", lambda: {"modules": [{"module": "CBACT04C", "rows": []}], "rows": [1], "runs": [1]})
     other = client.get("/api/modules/CBTRN02C/report").json()
-    assert other["rows"] == [] and other["available"] is False and other["jobs"] == []
+    assert other["rows"] == [] and other["runs"] == [] and other["available"] is False and other["jobs"] == []
 
 
 # A small batch program of the user's own: reads PEOPLE (inline FD), writes ADULTS (record from a copybook).

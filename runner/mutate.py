@@ -1,15 +1,19 @@
 """Mutation score for a translation: make many single-change copies (mutants) of its source, run the accepted
 tests through each, and count how many the tests catch. A mutant the tests miss shows where they are thin."""
 import ast
+import functools
 import importlib
 import inspect
 import multiprocessing as mp
+import os
 import re
 import threading
+import time
 import types
 
-from runner.parity import TRANSLATIONS, check
+from runner.parity import TRANSLATIONS, check, crash
 
+PARALLEL = max(1, min(4, (os.cpu_count() or 1) // 2))  # mutants run at once
 NOTE = ("Mutants are single changes to the correct translation. Some survivors change nothing a test could see, "
         "such as an unused width; read them before adding tests.")
 
@@ -42,6 +46,22 @@ class _Sites(ast.NodeTransformer):
         if new and self._site(node, f"{_sym(node.op)} became {_sym(new())}"):
             node.op = new()
         return node
+
+    def visit_BoolOp(self, node):
+        self.generic_visit(node)
+        was, new = ("and", ast.Or) if isinstance(node.op, ast.And) else ("or", ast.And)
+        if self._site(node, f"{was} became {'or' if was == 'and' else 'and'}"):
+            node.op = new()
+        return node
+
+    def _negate(self, node):
+        """A condition that is not a comparison (those are swapped above): if x becomes if not x."""
+        self.generic_visit(node)
+        if not isinstance(node.test, ast.Compare) and self._site(node.test, "condition negated"):
+            node.test = ast.copy_location(ast.UnaryOp(ast.Not(), node.test), node.test)
+        return node
+
+    visit_If = visit_IfExp = _negate
 
     def visit_Constant(self, node):
         if type(node.value) is int and 0 < node.value < 10**6 and self._site(node, f"{node.value} became {node.value + 1}"):
@@ -79,6 +99,7 @@ def _sym(op) -> str:
             ast.Add: "+", ast.Sub: "-"}[type(op)]
 
 
+@functools.lru_cache(maxsize=32)  # half a second for a long program, and asked for several times per job
 def mutants(source: str) -> list[tuple[int, str, str]]:
     """(line, change, mutated source) for every single-change mutant of the source."""
     finder = _Sites()
@@ -96,60 +117,92 @@ def _module_from(name: str, code: str) -> types.ModuleType:
     return mod
 
 
-def _caught(mid: str, name: str, code: str, cases: list[dict]) -> bool:
-    try:
-        mod = _module_from(name, code)
-        r = check("mutant", cases, mod=mid, pymod=mod)
-    except Exception:  # the mutant crashes on a tested input: the tests notice
-        return True
-    return r["tests_passed"] < r["tests_run"]
+def _outer(conn, fn, *args):
+    conn.send(fn(*args))
 
 
-def _child(conn, mid, name, code, cases):
-    conn.send(_caught(mid, name, code, cases))
-
-
-def _outer(conn, *args):
-    conn.send(_score(*args))
-
-
-def score(mid: str, cases: list[dict], limit: int = 60, timeout: float = 10.0) -> dict:
-    """Mutants of the correct translation, run against the cases. Each runs in its own process with a
-    timeout, since a mutated loop condition can loop for ever (a hang counts as caught)."""
+def _isolated(fn, *args):
+    """Run fn, which forks, safely. Forking a multi-threaded server can deadlock the child, so there it is done
+    from a clean, single-threaded helper."""
     if threading.active_count() == 1:
-        return _score(mid, cases, limit, timeout)
-    # Forking a multi-threaded server can deadlock the child: fork from a clean, single-threaded helper instead.
+        return fn(*args)
     ctx = mp.get_context("forkserver")
     a, b = ctx.Pipe(duplex=False)
-    p = ctx.Process(target=_outer, args=(b, mid, cases, limit, timeout))
+    p = ctx.Process(target=_outer, args=(b, fn, *args))
     p.start()
     res = a.recv()
     p.join()
     return res
 
 
-def _score(mid: str, cases: list[dict], limit: int, timeout: float) -> dict:
-    name = TRANSLATIONS[mid]["correct"]
-    all_m = mutants(inspect.getsource(importlib.import_module(name)))
-    # ponytail: evenly spaced sample of at most `limit` mutants keeps a run under a minute; raise it offline
-    step = max(1, len(all_m) / limit)
-    chosen = [all_m[int(i * step)] for i in range(min(limit, len(all_m)))]
-    ctx = mp.get_context("fork")
-    survivors, caught = [], 0
-    for line, what, code in chosen:
-        a, b = ctx.Pipe(duplex=False)
-        p = ctx.Process(target=_child, args=(b, mid, name, code, cases))
-        p.start()
-        got = a.recv() if a.poll(timeout) else True
-        p.join(1)
-        if p.is_alive():
+def _notices(mid: str, mod, case: dict) -> tuple[bool, list[dict]]:
+    """(does this test fail on the module, its differences). A crash counts as noticing."""
+    try:
+        r = check("changed", [case], mod=mid, pymod=mod)
+    except Exception as e:
+        return True, [crash(case["test_id"], e)]
+    return r["tests_passed"] < r["tests_run"], r["diffs"]
+
+
+def _child_catchers(conn, mid, code, cases):
+    """Sends one answer per test, so that a hang is blamed on the test that caused it."""
+    try:
+        mod = _module_from("changed", code)
+    except Exception:  # it does not even load
+        mod = None
+    for c in cases:
+        conn.send(mod is None or _notices(mid, mod, c)[0])
+
+
+def catchers(mid: str, cases: list[dict], ids: list[int] | None = None, limit: int = 150, timeout: float = 2.0) -> dict[int, dict]:
+    """{mutant id: {line, change, caught_by: [test ids]}} for the given mutants of the correct translation, or for
+    at most `limit` of them, evenly spaced. A test on which a mutant runs far longer than the translation itself
+    (and at least `timeout` seconds) counts as noticing it; the tests after that one are not tried on that mutant."""
+    return _isolated(_catchers, mid, cases, ids, limit, timeout)
+
+
+def _catchers(mid, cases, ids, limit, timeout) -> dict[int, dict]:
+    all_m, original = mutants(source_of(mid)), importlib.import_module(TRANSLATIONS[mid]["correct"])
+    for c in cases:  # the machine's own speed today decides what "far longer" means
+        t0 = time.perf_counter()
+        _notices(mid, original, c)
+        timeout = max(timeout, 20 * (time.perf_counter() - t0))
+    if ids is None:
+        step = max(1, len(all_m) / limit)
+        ids = [int(i * step) for i in range(min(limit, len(all_m)))]
+    ctx, out = mp.get_context("fork"), {}
+    for k in range(0, len(ids), PARALLEL):
+        started = []
+        for i in ids[k:k + PARALLEL]:
+            a, b = ctx.Pipe(duplex=False)
+            p = ctx.Process(target=_child_catchers, args=(b, mid, all_m[i][2], cases))
+            p.start()
+            b.close()
+            started.append((i, a, p))
+        for i, a, p in started:
+            caught = []
+            for c in cases:
+                if not a.poll(timeout):  # still busy with this test: it hangs here
+                    caught.append(c["test_id"])
+                    break
+                try:
+                    if a.recv():
+                        caught.append(c["test_id"])
+                except EOFError:  # the process died on this test
+                    caught.append(c["test_id"])
+                    break
             p.kill()
-        caught += got
-        if not got:
-            survivors.append({"line": line, "change": what})
-    return {"module": mid, "mutants": len(chosen), "of": len(all_m), "caught": caught,
-            "survivors": survivors, "tests": len(cases),
-            "note": NOTE}
+            p.join()
+            out[i] = {"line": all_m[i][0], "change": all_m[i][1], "caught_by": caught}
+    return out
+
+
+def score(mid: str, cases: list[dict], limit: int = 60, timeout: float = 2.0) -> dict:
+    """How many of at most `limit` evenly spaced mutants of the correct translation the cases notice."""
+    found = catchers(mid, cases, None, limit, timeout)
+    survivors = [{"line": m["line"], "change": m["change"]} for m in found.values() if not m["caught_by"]]
+    return {"module": mid, "mutants": len(found), "of": len(mutants(source_of(mid))), "caught": len(found) - len(survivors),
+            "survivors": survivors, "tests": len(cases), "note": NOTE}
 
 
 def source_of(mid: str) -> str:
@@ -176,20 +229,13 @@ def _try(mid: str, code: str, cases: list[dict]) -> dict:
     try:
         mod = _module_from("changed", code)
     except Exception as e:  # it does not even load: every test fails the same way
-        crash = {"file": "-", "record": None, "field": "(crash)", "expected": "runs", "actual": f"{type(e).__name__}: {e}"[:200]}
         ids = [c["test_id"] for c in cases]
-        return {"tests_run": len(ids), "tests_passed": 0, "caught_by": ids, "diffs": [{"test_id": t, **crash} for t in ids]}
+        return {"tests_run": len(ids), "tests_passed": 0, "caught_by": ids, "diffs": [crash(t, e) for t in ids]}
     for c in cases:
-        try:
-            r = check("changed", [c], mod=mid, pymod=mod)
-        except Exception as e:
+        noticed, found = _notices(mid, mod, c)
+        if noticed:
             caught.append(c["test_id"])
-            diffs.append({"test_id": c["test_id"], "file": "-", "record": None, "field": "(crash)",
-                          "expected": "runs", "actual": f"{type(e).__name__}: {e}"[:200]})
-            continue
-        if r["tests_passed"] < r["tests_run"]:
-            caught.append(c["test_id"])
-            diffs += r["diffs"]
+            diffs += found
     return {"tests_run": len(cases), "tests_passed": len(cases) - len(caught), "caught_by": caught, "diffs": diffs[:200]}
 
 

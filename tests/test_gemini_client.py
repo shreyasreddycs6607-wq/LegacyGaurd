@@ -98,3 +98,46 @@ def test_default_mode_uses_api_key(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     gc.make_client(FakeGenai)
     assert calls == {"api_key": "test-key"}
+
+
+def test_a_cut_off_reply_is_retried(monkeypatch):
+    import types
+    texts = ['{"a": "cut', '{"a": 1}']
+    models = types.SimpleNamespace(generate_content=lambda **k: types.SimpleNamespace(text=texts.pop(0), usage_metadata=None))
+    monkeypatch.setattr(gc, "make_client", lambda genai: types.SimpleNamespace(models=models))
+    monkeypatch.setattr(gc, "_client", gc._real_client())
+    assert gc.call_json("t", "p", {}, "m") == {"a": 1} and texts == []
+    texts += [None, "{", '{"a": 2}']
+    with pytest.raises(gc.GeminiUnavailable, match="cut off"):  # once more, not four times
+        gc.call_json("t", "p2", {}, "m")
+    assert len(texts) == 1
+
+
+def test_the_per_minute_limit_is_waited_out(monkeypatch):
+    waits = []
+    monkeypatch.setattr(gc, "sleep", waits.append)
+    msgs = ["limit: 15 ... requests per minute limit exceeded. Please retry in 53.0s."]
+
+    def model(*a):
+        if msgs:
+            raise gc.RetryableError(429, msgs.pop())
+        return {"ok": 1}, 1, 1
+    gc._client = model
+    assert gc.call_json("t", "p", {}, "m") == {"ok": 1} and waits == [54.0]
+    assert gc._asked_wait("requests per day limit exceeded. Please retry in 40000s.") == 0
+
+
+@pytest.mark.parametrize("error, tries, says", [("ReadTimeout", 2, "no answer within"), ("ConnectError", 5, "connection failed")])
+def test_a_stalled_or_dropped_connection_ends_with_a_clear_message(monkeypatch, error, tries, says):
+    import types
+    import httpx
+    calls = []
+
+    def generate_content(**k):
+        calls.append(k["config"]["http_options"]["timeout"])
+        raise getattr(httpx, error)("x")
+    monkeypatch.setattr(gc, "make_client", lambda genai: types.SimpleNamespace(models=types.SimpleNamespace(generate_content=generate_content)))
+    monkeypatch.setattr(gc, "_client", gc._real_client())
+    with pytest.raises(gc.GeminiUnavailable, match=says):
+        gc.call_json("t", "p", {}, "m")
+    assert calls == [gc.config.GEMINI_TIMEOUT * 1000] * tries

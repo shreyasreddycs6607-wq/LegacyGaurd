@@ -600,11 +600,12 @@ class TestErrorHandling:
         with pytest.raises(ValueError):
             _encode_comp3(f, Decimal("1.23"))   # 2 dp but field has 1
 
-    def test_comp_field_with_decimals_raises(self):
-        # COMP/BINARY with decimal digits is not supported
+    def test_comp_field_with_decimals_round_trips(self):
         f = _field(name="A", length=4, kind="SCOMP", decimals=2)
-        with pytest.raises(ValueError, match="decimal digits"):
-            _encode_comp(f, Decimal("1.23"))
+        assert _encode_comp(f, Decimal("-1.23")) == (-123).to_bytes(4, "big", signed=True)
+        assert _decode_comp(f, _encode_comp(f, Decimal("-1.23"))) == Decimal("-1.23")
+        with pytest.raises(ValueError):
+            _encode_comp(f, Decimal("1.234"))
 
     def test_comp3_bad_sign_nibble(self):
         f = _field(name="A", length=1, kind="SCOMP3", decimals=0)

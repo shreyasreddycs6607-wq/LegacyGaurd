@@ -35,11 +35,18 @@ flowchart LR
    runs the program through the `RUNINT` driver with the date pinned, and reads the output files back.
    `gcov` gives per-line hit counts; `runner/coverage.py` works out which arms ran.
 5. **Repair.** `engine/loop.py` sends the arms still missed, and what the program printed, back to Gemini.
-   It stops when every arm is covered, when a round adds nothing, after four rounds, or when Gemini is
-   unavailable. Every run is stored with its test, round, model and job.
-6. **Review.** An engineer accepts, rejects or edits each test in the web app, or writes one. A test is
+   Before the first request, LegacyGuard's own tests run: each file missing, boundary values from the record
+   layouts, and each file operation made to fail (`runner/harness/IOFAULT.c`). Arms the parser proves
+   unreachable are reported as dead code and not asked for. The loop stops when every reachable arm is covered,
+   when a round adds nothing, after four rounds, or when Gemini is unavailable. Every run is stored with its test, round, model and job.
+6. **Strengthen.** Reaching a line does not show its value is checked. For a program with a checked translation,
+   `runner/mutate.py` changes that translation one operator at a time and finds the changes no test notices. The
+   loop keeps boundary records that expose one, then asks Gemini for inputs that expose the rest. A test is kept only
+   if it notices something new, and GnuCOBOL still decides its expected output. If the checked translation itself
+   disagrees with GnuCOBOL on such an input, the test is kept and the log says so.
+7. **Review.** An engineer accepts, rejects or edits each test in the web app, or writes one. A test is
    Verified only if its run hit the arm it claimed to target.
-7. **Parity.** `runner/parity.py` runs the accepted tests against a Python translation and compares every
+8. **Parity.** `runner/parity.py` runs the accepted tests against a Python translation and compares every
    output field, with the timestamp fields masked. The result is evidence within the tested inputs.
 
 ## Invariants
@@ -47,7 +54,8 @@ flowchart LR
 - Expected outputs come only from GnuCOBOL runs.
 - Paragraphs, branches and line numbers come only from the parser.
 - Every Gemini call goes through `engine/gemini_client.py`, which caches replies, retries 429 and 5xx
-  with backoff, supports replay mode and logs each call. The API key never leaves the server.
+  with backoff, waits out the free tier's per-minute limit, supports replay mode and logs each call. The API key
+  never leaves the server. With `LG_BACKEND=ollama` the same client asks a local model instead, and only that.
 - The API shapes in `docs/contracts.md` are fixed; the web app and the tests rely on them.
 - The build pins `-fsign=EBCDIC` (negative signs) and `-fdefaultbyte=32` (bytes the program never
   writes), so expected outputs are the same on every machine.

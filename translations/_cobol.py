@@ -96,3 +96,16 @@ def unpack(rec: str, offset: int, kind: str, length: int, decimals: int = 0):
     from runner.codec import decode
     from runner.copybook import Field
     return decode([Field("F", offset, length, kind, decimals)], rec)["F"]
+
+
+def packed_to_display(raw: str, length: int, signed: bool) -> str:
+    """MOVE of a COMP-3 field to a DISPLAY field of `length` digits, byte for byte as GnuCOBOL does it: every nibble
+    becomes a character without being checked (a B in the data prints as ';'), and any sign but D is positive."""
+    from runner.codec import NEG, POS
+    nibbles = [n for ch in raw for n in (ord(ch) >> 4, ord(ch) & 15)]
+    digits, sign = nibbles[:-1], nibbles[-1]
+    text = "".join(chr(48 + n) for n in digits).rjust(length, "0")[-length:]
+    if not signed:
+        return text
+    last = digits[-1] if digits[-1] < 10 else 0
+    return text[:-1] + (NEG if sign == 0xD else POS)[last]

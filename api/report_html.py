@@ -8,7 +8,7 @@ def render(mid: str, report: dict) -> str:
     def row(r: dict) -> str:
         cells = (r["source"], r["line_pct"], r["arm_pct"], r.get("wrong_expected"), r["gemini_calls"],
                  f"{r['tokens_in']}/{r['tokens_out']}", r["seconds"], r["cost_usd"])
-        return "<tr>" + "".join(f"<td>{escape(str(c))}</td>" for c in cells) + "</tr>"
+        return "<tr>" + "".join(f"<td>{escape('-' if c is None else str(c))}</td>" for c in cells) + "</tr>"
 
     head = "".join(f"<th>{c}</th>" for c in COLUMNS)
     rows = "".join(row(r) for r in report["rows"])
