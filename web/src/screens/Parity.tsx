@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, moduleRef, type FixSuggestion, type MutationScore } from '../api'
+import { api, moduleRef, type FixSuggestion, type MutationScore, type TranslationSource, type TryResult } from '../api'
 import { useStore } from '../store'
 import { Button, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
 
@@ -120,6 +120,7 @@ export default function Parity() {
           <div className="px-3 py-2 border-t border-line text-sm font-medium">Evidence within the tested inputs. Inputs outside them were not checked.</div>
         </Panel>
       )}
+      <TryABug disabled={s.accepted === 0} />
       <Panel title="How strong are the tests? Mutation score">
         <div className="p-3 flex items-center gap-4 flex-wrap">
           <Button variant="secondary" onClick={mutate} disabled={busy || s.accepted === 0}>{busy ? 'Running mutants, up to a minute…' : 'Run mutation test'}</Button>
@@ -152,5 +153,78 @@ export function MutationResult({ m }: { m: MutationScore }) {
         </table>
       )}
     </div>
+  )
+}
+
+/** Plant one bug in a separate copy of the correct translation (a listed mutant, or an edited line where the
+ *  server allows it) and see which accepted tests catch it. The translation file is never written. */
+function TryABug({ disabled }: { disabled: boolean }) {
+  const [tr, setTr] = useState<TranslationSource | null>(null)
+  const [pick, setPick] = useState<number>(0)
+  const [mode, setMode] = useState<'mutant' | 'edit'>('mutant')
+  const [line, setLine] = useState(1)
+  const [text, setText] = useState('')
+  const [res, setRes] = useState<TryResult | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<unknown>(null)
+  useEffect(() => { api.translation().then((t) => { setTr(t); const r = t.mutants.find((m) => m.change.includes('ROUND')) ?? t.mutants[0]; if (r) { setPick(r.id); setLine(r.line) } }).catch(setErr) }, [])
+  const lines = tr?.source.split('\n') ?? []
+  const at = mode === 'mutant' ? tr?.mutants[pick]?.line ?? 1 : line
+  const run = async () => {
+    setBusy(true); setErr(null); setRes(null)
+    try { setRes(await api.tryChange(mode === 'mutant' ? { mutant: pick } : { line, text })) } catch (e) { setErr(e) } finally { setBusy(false) }
+  }
+  return (
+    <Panel title="Plant a bug and see which tests catch it">
+      <div className="p-3 space-y-3">
+        <p className="text-sm text-muted">The change runs in a separate copy of <span className="font-mono text-ink">{tr?.file ?? 'the translation'}</span>. The file itself is never written.</p>
+        <ErrorPanel error={err} />
+        {tr && <>
+          <div className="flex items-center gap-3 flex-wrap">
+            {tr.code_edit && <div className="flex border border-rule rounded-[4px] overflow-hidden text-sm">
+              {(['mutant', 'edit'] as const).map((k) => <button key={k} onClick={() => { setMode(k); setRes(null); if (k === 'edit') { setLine(at); setText(lines[at - 1] ?? '') } }}
+                className={`px-3 py-1.5 ${mode === k ? 'bg-accent text-page' : 'bg-surface hover:bg-page'}`}>{k === 'mutant' ? 'Pick a mutant' : 'Edit a line'}</button>)}
+            </div>}
+            {mode === 'mutant' ? (
+              <select value={pick} onChange={(e) => { setPick(+e.target.value); setRes(null) }} aria-label="Mutant"
+                className="h-9 px-2 border border-rule rounded-[4px] bg-surface font-mono text-sm max-w-xl">
+                {tr.mutants.map((m) => <option key={m.id} value={m.id}>L{m.line}: {m.change}</option>)}
+              </select>
+            ) : (
+              <label className="text-sm flex items-center gap-2">Line
+                <input type="number" min={1} max={lines.length} value={line} onChange={(e) => { setLine(+e.target.value); setText(lines[+e.target.value - 1] ?? ''); setRes(null) }}
+                  className="h-9 w-20 px-2 border border-rule rounded-[4px] bg-surface font-mono" /></label>
+            )}
+            <Button onClick={run} disabled={busy || disabled}>{busy ? 'Running accepted tests…' : 'Run accepted tests'}</Button>
+            {disabled && <span className="text-sm text-muted">Accept tests on Review first.</span>}
+          </div>
+          <pre className="font-mono text-[13px] bg-page border border-line overflow-x-auto py-1">
+            {lines.slice(Math.max(0, at - 4), at + 3).map((l, i) => {
+              const n = Math.max(0, at - 4) + i + 1
+              return n === at && mode === 'edit'
+                ? <div key={n}><div className="px-2 bg-fail-bg text-fail">{String(n).padStart(4)} - {l}</div><div className="flex px-2 bg-pass-bg text-pass">{String(n).padStart(4)} + <input value={text} onChange={(e) => setText(e.target.value)} aria-label="New line" className="flex-1 bg-transparent outline-none font-mono" /></div></div>
+                : <div key={n} className={`px-2 ${n === at ? 'bg-warn-bg text-warn font-semibold' : ''}`}>{String(n).padStart(4)}   {l}</div>
+            })}
+          </pre>
+        </>}
+        {res && (
+          <div className={`border-l-4 px-4 py-3 ${res.caught_by.length ? 'border-l-pass bg-pass-bg' : 'border-l-fail bg-fail-bg'}`}>
+            <div className="font-semibold text-[17px]">
+              {res.caught_by.length
+                ? <><span className="text-pass font-mono">{res.caught_by.length}/{res.tests_run}</span> accepted tests caught it{res.timed_out ? ' (the changed code never finished)' : ''}</>
+                : <span className="text-fail">No accepted test caught L{res.line}: {res.change}</span>}
+            </div>
+            {res.caught_by.length > 0 && <div className="text-sm mt-1">Caught by <span className="font-mono">{res.caught_by.join(', ')}</span></div>}
+            {res.diffs.length > 0 && (
+              <table className="data mt-2">
+                <thead><tr><th>Test</th><th>File</th><th>Field</th><th>Expected (GnuCOBOL)</th><th>Actual (changed code)</th></tr></thead>
+                <tbody>{res.diffs.slice(0, 8).map((d, i) => <tr key={i}><td className="font-mono">{d.test_id}</td><td className="font-mono">{d.file}</td><td className="font-mono">{d.field}</td><td className="font-mono">{d.expected}</td><td className="font-mono text-fail font-semibold">{d.actual}</td></tr>)}</tbody>
+              </table>
+            )}
+            <div className="text-sm mt-2 font-medium">{res.note}</div>
+          </div>
+        )}
+      </div>
+    </Panel>
   )
 }

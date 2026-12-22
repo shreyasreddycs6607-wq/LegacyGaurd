@@ -107,6 +107,12 @@ def test_full_flow(client):
     assert 0 < m["caught"] <= m["mutants"] and m["tests"] > 0
     assert any("round" in x["change"] for x in m["survivors"]) is False  # the tests see rounding vs truncation
     assert client.get("/api/modules/CBACT04C/report").json()["mutation"]["caught"] == m["caught"]
+    tr = client.get("/api/modules/CBACT04C/translation").json()
+    rounding = next(x for x in tr["mutants"] if "round" in x["change"])
+    tried = client.post("/api/modules/CBACT04C/parity/try", json={"mutant": rounding["id"]}).json()
+    assert tried["caught_by"] and tried["line"] == rounding["line"]
+    r = client.post("/api/modules/CBACT04C/parity/try", json={"line": 1, "text": "x = 1"})
+    assert r.status_code == 400 and "LG_ALLOW_CODE_EDIT" in r.json()["message"]  # off unless the operator allows it
     t0 = next(t for t in tests if "missing" not in t["inputs"].values())  # not a fault-injection test
     edited = dict(t0["inputs"])
     r = client.patch(f"/api/tests/{t0['id']}", json={"inputs": edited}).json()
