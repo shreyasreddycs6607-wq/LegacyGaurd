@@ -74,3 +74,19 @@ describe('wording', () => {
     expect(ids).toEqual(['CBACT01C', 'CBTRN02C', 'CBSTM03B', 'COSGN00C'])
   })
 })
+
+describe('explain why', () => {
+  it('checks the lines a rationale cites against the parser', async () => {
+    const { lineClaims } = await import('./ui')
+    const got = lineClaims('Reaches line 233 (L230 is the IF); see lines 400-401 and line 999.', { start: 232, end: 235 }, 230, [400])
+    expect(got).toEqual([
+      { line: 230, status: 'target' }, { line: 233, status: 'target' },
+      { line: 400, status: 'reached' }, { line: 401, status: 'contradicted' }, { line: 999, status: 'contradicted' },
+    ])
+    expect(lineClaims('no numbers here', undefined, undefined)).toEqual([])
+  })
+  it('lists the paragraphs a run went through', async () => {
+    const { paragraphsRun } = await import('./ui')
+    expect(paragraphsRun([{ name: 'A', start: 1, end: 5 }, { name: 'B', start: 6, end: 9 }, { name: 'C', start: 10, end: 12 }], [2, 11])).toEqual(['A', 'C'])
+  })
+})

@@ -112,3 +112,24 @@ export function paragraphRisk(p: { start: number; end: number; verified: boolean
 
 /** The brief's scope line, shown on Home and Report. */
 export const SCOPE_LINE = 'Generated tests are proposals. Expected outputs come from GnuCOBOL runs, not from Gemini. It says nothing about inputs that were not tested.'
+
+type Span = { start: number | null; end: number | null }
+
+/** Line numbers a rationale cites ("line 233", "lines 230-235", "L233"), each checked against the parser:
+ *  inside the targeted arm or on its branch line, only reached by the run, or contradicted. */
+export function lineClaims(text: string, arm: Span | undefined, branchLine: number | undefined, hit: number[] = []) {
+  const cited = new Set<number>()
+  for (const m of text.matchAll(/\b(?:lines?|L)\s*(\d+)(?:\s*(?:-|to|through)\s*(\d+))?/gi)) {
+    const a = +m[1], b = m[2] ? +m[2] : a
+    for (let n = a; n <= Math.min(b, a + 50); n++) cited.add(n)
+  }
+  return [...cited].sort((x, y) => x - y).map((line) => {
+    const inArm = arm?.start != null && line >= arm.start && line <= (arm.end ?? arm.start)
+    const status: 'target' | 'reached' | 'contradicted' = inArm || line === branchLine ? 'target' : hit.includes(line) ? 'reached' : 'contradicted'
+    return { line, status }
+  })
+}
+
+/** Paragraphs that contain at least one line the run hit, in source order. */
+export const paragraphsRun = (paras: { name: string; start: number; end: number }[], hit: number[] = []) =>
+  paras.filter((p) => hit.some((l) => l >= p.start && l <= p.end)).map((p) => p.name)
