@@ -103,6 +103,10 @@ def test_full_flow(client):
     assert client.post("/api/modules/CBACT04C/parity", json={"translation": "correct"}).json()["diffs"] == []
     bug = client.post("/api/modules/CBACT04C/parity", json={"translation": "bug"}).json()
     assert any(d["expected"] == "12.50" and d["actual"] == "12.51" for d in bug["diffs"])
+    m = client.post("/api/modules/CBACT04C/mutation").json()
+    assert 0 < m["caught"] <= m["mutants"] and m["tests"] > 0
+    assert any("round" in x["change"] for x in m["survivors"]) is False  # the tests see rounding vs truncation
+    assert client.get("/api/modules/CBACT04C/report").json()["mutation"]["caught"] == m["caught"]
     t0 = next(t for t in tests if "missing" not in t["inputs"].values())  # not a fault-injection test
     edited = dict(t0["inputs"])
     r = client.patch(f"/api/tests/{t0['id']}", json={"inputs": edited}).json()

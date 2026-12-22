@@ -325,6 +325,18 @@ def parity(mid: str, body: dict):
     return check(_translation(body), _parity_cases(mid), mod=mid)
 
 
+@app.post("/api/modules/{mid}/mutation")
+def mutation(mid: str):
+    """Mutation score of the correct translation against the accepted tests; the latest is kept for the Report."""
+    _module(mid)
+    if not translations_for(mid):
+        raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
+    from runner.mutate import score
+    res = score(mid, _parity_cases(mid))
+    db.execute("INSERT INTO mutations (module, result) VALUES (?,?)", (mid, db.dumps(res)))
+    return res
+
+
 @app.post("/api/modules/{mid}/parity/suggest-fix")
 def parity_suggest_fix(mid: str, body: dict):
     _module(mid)
@@ -355,6 +367,8 @@ def report(mid: str, format: str = "json"):
                                    " SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out,"
                                    " SUM(retries) AS retries, SUM(error IS NOT NULL) AS errors"
                                    " FROM gemini_calls GROUP BY task, model")
+    last = db.query("SELECT result FROM mutations WHERE module=? ORDER BY rowid DESC LIMIT 1", (mid,))
+    res["mutation"] = json.loads(last[0]["result"]) if last else None
     res["available"] = path.exists() and bool(res["rows"])
     if format == "html":
         return HTMLResponse(report_html.render(mid, res))

@@ -20,3 +20,6 @@ PRICES = {
 
 MAX_ROUNDS = 4
 MAX_ARMS_PER_CALL = 8
+
+# Run the layout round (boundary and random records from the PIC clauses, no Gemini) before the Gemini rounds.
+LAYOUT_ROUND = os.environ.get("LG_LAYOUT_ROUND", "1") != "0"

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, moduleRef, type FixSuggestion } from '../api'
+import { api, moduleRef, type FixSuggestion, type MutationScore } from '../api'
 import { useStore } from '../store'
 import { Button, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
 
@@ -28,6 +28,7 @@ export default function Parity() {
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const [fix, setFix] = useState<FixSuggestion | null>(null)
+  const [mut, setMut] = useState<MutationScore | null>(null)
   const res = s.parity?.translation === tr ? s.parity : null
   const mid = moduleRef.id
   const bug = BUGS[mid]
@@ -41,6 +42,11 @@ export default function Parity() {
 
   // Arriving with accepted tests and no result: run the selected translation rather than show an empty panel.
   useEffect(() => { if (!s.parity && s.accepted > 0 && bug) run() }, [s.accepted]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const mutate = async () => {
+    setBusy(true); setErr(null)
+    try { setMut(await api.mutation()) } catch (e) { setErr(e) } finally { setBusy(false) }
+  }
 
   const suggest = async () => {
     setBusy(true); setErr(null)
@@ -114,8 +120,37 @@ export default function Parity() {
           <div className="px-3 py-2 border-t border-line text-sm font-medium">Evidence within the tested inputs. Inputs outside them were not checked.</div>
         </Panel>
       )}
+      <Panel title="How strong are the tests? Mutation score">
+        <div className="p-3 flex items-center gap-4 flex-wrap">
+          <Button variant="secondary" onClick={mutate} disabled={busy || s.accepted === 0}>{busy ? 'Running mutants, up to a minute…' : 'Run mutation test'}</Button>
+          <span className="text-sm text-muted max-w-2xl">Makes many one-change copies of the correct translation (a flipped comparison, an off-by-one, rounding instead of truncation, dropped leading zeros) and runs your accepted tests on each.</span>
+        </div>
+        {mut && <MutationResult m={mut} />}
+      </Panel>
       </>}
       <Button variant="secondary" onClick={() => nav('/report')}>Next: Report</Button>
+    </div>
+  )
+}
+
+/** "Caught X of N" plus the mutants the tests missed, by line of the translation. */
+export function MutationResult({ m }: { m: MutationScore }) {
+  const all = m.caught === m.mutants
+  return (
+    <div className="border-t border-line">
+      <div className={`px-5 py-4 flex items-center gap-5 border-l-4 ${all ? 'border-l-pass bg-pass-bg' : 'border-l-warn'}`}>
+        <span className={`font-mono text-4xl font-semibold tnum ${all ? 'text-pass' : 'text-warn'}`}>{m.caught}/{m.mutants}</span>
+        <div>
+          <div className="font-semibold text-[17px]">The {m.tests} accepted test{m.tests === 1 ? '' : 's'} caught {m.caught} of {m.mutants} mutants{m.of > m.mutants ? ` (an even sample of ${m.of})` : ''}</div>
+          <div className="text-sm text-muted mt-0.5">{m.note}</div>
+        </div>
+      </div>
+      {m.survivors.length > 0 && (
+        <table className="data">
+          <thead><tr><th>Line</th><th>Change the tests did not notice</th></tr></thead>
+          <tbody>{m.survivors.map((x, i) => <tr key={i}><td className="font-mono">{x.line}</td><td className="font-mono">{x.change}</td></tr>)}</tbody>
+        </table>
+      )}
     </div>
   )
 }

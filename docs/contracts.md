@@ -31,6 +31,7 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 | PATCH | /api/tests/{test_id} | TestCase. Body: `{"decision": "accept"}`, `{"decision": "reject"}`, or `{"inputs": {...}}` (an edit re-runs the test) |
 | POST | /api/modules/{id}/parity | ParityReport. Body: `{"translation": "correct"}` or `{"translation": "bug"}`. A program with no checked translation gets a 400 `invalid_input` saying so (22 Dec) |
 | POST | /api/modules/{id}/parity/suggest-fix | FixSuggestion. Body as parity. Gemini proposes one patch to the Python translation; the server re-runs the accepted tests on the patched code and sets `verified` (added 9 Dec) |
+| POST | /api/modules/{id}/mutation | MutationScore: `{module, mutants, of, caught, survivors: [{line, change}], tests, note}`. Single-change copies of the correct translation (comparison flipped, + and - swapped, a constant off by one, int/round swapped, leading zeros dropped) run against the accepted tests; a crash or a hang counts as caught. The latest result also appears as `mutation` in the Report (added 22 Dec) |
 | GET | /api/modules/{id}/report | Report (from eval/results.json plus the run log). `?format=html` for an HTML export |
 | GET | /api/modules/{id}/source | `{module, source}`: the COBOL text for the code viewer (added 8 Dec) |
 | POST | /api/settings | Health. Body: `{"replay_mode": true}`; the About panel's replay toggle (added 8 Dec) |

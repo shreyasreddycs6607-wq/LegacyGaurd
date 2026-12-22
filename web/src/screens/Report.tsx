@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, moduleRef, type Report as ReportT, type ReportRow } from '../api'
 import { useStore } from '../store'
 import { Chip, Empty, ErrorPanel, Panel, SCOPE_LINE, SkeletonRows } from '../ui'
+import { MutationResult } from './Parity'
 
 const LABEL: Record<string, string> = { sample_data: 'Shipped sample data', baseline: 'One-shot Gemini baseline', legacyguard: 'LegacyGuard loop' }
 const DEFAULT_ASSUMPTIONS = ['Batch programs only (no CICS or DB2)', 'ASCII sample data', 'TRAN-ORIG-TS and TRAN-PROC-TS masked', 'GnuCOBOL is not the mainframe runtime']
@@ -42,6 +43,7 @@ export default function Report() {
         )}
       </Panel>
 
+      {rep?.mutation && <Panel title="Mutation score of the correct translation"><MutationResult m={rep.mutation} /></Panel>}
       {ready && <Panel title="Coverage by source"><div className="p-3"><RaceChart rows={rep.rows} /></div></Panel>}
 
       {ready && (
