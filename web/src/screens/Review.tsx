@@ -4,7 +4,7 @@ import { api, type Record_, type TestCase } from '../api'
 import InputsEditor from '../components/InputsEditor'
 import type { Focus } from '../CodeView'
 import { useStore } from '../store'
-import { Button, Chip, Empty, ErrorPanel, Panel, SkeletonRows, armLines } from '../ui'
+import { Button, Chip, Empty, ErrorPanel, Panel, SkeletonRows, armLines, lineClaims, paragraphsRun } from '../ui'
 import Split from './Split'
 
 export default function Review() {
@@ -93,7 +93,7 @@ export default function Review() {
                 : !t.target_arm ? <><Chip tone="warn">Unverified</Chip> No target arm was named. The run hit {t.run.arms_hit.length} arms. Review before accepting.</>
                 : <><Chip tone="warn">Unverified</Chip> {who[0].toUpperCase() + who.slice(1)} claimed <span className="font-mono">{t.target_arm}</span>, but the run hit {t.run.arms_hit.length} other arms. Review before accepting.</>}
             </div>
-            {arm && <div className="text-sm">Target: {arm.branch.kind} at <span className="font-mono">L{arm.branch.line}</span> <span className="font-mono">{arm.branch.condition}</span>, arm <span className="font-mono">{armLines(arm)}</span>{arm.rule && <> - {arm.rule}</>}</div>}
+            <Why t={t} arm={arm} who={who} paragraphs={s.analysis?.paragraphs ?? []} />
             <dl className="grid grid-cols-5 border border-line rounded-[4px] text-[13px]">
               {[['Model', t.provenance.model], ['Round', t.round], ['Run', t.run?.run_id], ['Job', t.provenance.job_id], ['Created', t.provenance.created_at]].map(([k, v], i) => (
                 <div key={k as string} className={`px-3 py-1.5 ${i ? 'border-l border-line' : ''}`}><dt className="text-xs text-muted">{k}</dt><dd className="font-mono truncate">{v ?? '-'}</dd></div>
@@ -131,6 +131,44 @@ function Records({ title, rows }: { title: string; rows: Record_[] | 'missing' }
           <thead><tr>{cols.map((c) => <th key={c} className="font-mono">{c}</th>)}</tr></thead>
           <tbody>{rows.map((r, i) => <tr key={i}>{cols.map((c) => <td key={c} className={`font-mono whitespace-nowrap ${r[c] === '<masked>' ? 'text-muted italic' : ''}`}>{String(r[c] ?? '')}</td>)}</tr>)}</tbody>
         </table>
+      </div>
+    </div>
+  )
+}
+
+type ArmInfo = { id: string; start: number | null; end: number | null; rule: string; verified: boolean; branch: { kind: string; line: number; condition: string } }
+
+/** Why this test exists: the branch it aims at (from the parser), the author's reason with every cited line
+ *  checked against the parser, and what the GnuCOBOL run actually went through. */
+function Why({ t, arm, who, paragraphs }: { t: TestCase; arm?: ArmInfo; who: string; paragraphs: { name: string; start: number; end: number }[] }) {
+  const hit = t.run?.lines_hit ?? []
+  const claims = lineClaims(t.rationale, arm, arm?.branch.line, hit)
+  const ran = paragraphsRun(paragraphs, hit)
+  const tone = { target: 'pass', reached: 'neutral', contradicted: 'fail' } as const
+  const say = { target: 'in the targeted branch', reached: 'not the target, but the run reached it', contradicted: 'the parser contradicts this: not in the targeted branch, and the run never reached it' }
+  return (
+    <div className="border border-line rounded-[4px] divide-y divide-line text-sm">
+      <div className="px-3 py-2">
+        <div className="text-xs text-muted mb-0.5">Targeted branch (from the parser)</div>
+        {arm ? <>
+          {arm.branch.kind} at <span className="font-mono">L{arm.branch.line}</span> <span className="font-mono font-semibold">{arm.branch.condition}</span>, arm <span className="font-mono">{arm.id}</span> on <span className="font-mono">{armLines(arm)}</span>{arm.rule && <> : {arm.rule}</>}
+          {!arm.verified && <div className="mt-1"><Chip tone="fail">Contradicted</Chip> Gemini's analysis placed this arm on a different line. The lines shown are the parser's.</div>}
+        </> : <span className="text-muted">{t.target_arm ? `${t.target_arm} is not an arm the parser found.` : 'No target arm named.'}</span>}
+      </div>
+      <div className="px-3 py-2">
+        <div className="text-xs text-muted mb-0.5">Why, according to {who}</div>
+        <p className="text-[15px]">{t.rationale}</p>
+        {claims.length > 0 && <ul className="mt-1.5 space-y-1">{claims.map((c) => (
+          <li key={c.line} className="flex items-center gap-2"><Chip tone={tone[c.status]}>L{c.line}</Chip><span className={c.status === 'contradicted' ? 'text-fail' : 'text-muted'}>{say[c.status]}</span></li>
+        ))}</ul>}
+      </div>
+      <div className="px-3 py-2">
+        <div className="text-xs text-muted mb-0.5">What the GnuCOBOL run did</div>
+        {!t.run ? <span className="text-muted">Not run yet.</span> : <>
+          Hit <b className="font-mono">{hit.length}</b> lines (highlighted in the code) and <b className="font-mono">{t.run.arms_hit.length}</b> branch arms
+          {arm && <>, {t.run.arms_hit.includes(arm.id) ? <b className="text-pass">including the target</b> : <b className="text-warn">not the target</b>}</>}.
+          {ran.length > 0 && <div className="mt-1 text-muted">Paragraphs it ran, in source order: <span className="font-mono text-ink">{ran.join(', ')}</span></div>}
+        </>}
       </div>
     </div>
   )
