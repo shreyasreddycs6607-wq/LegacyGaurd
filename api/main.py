@@ -12,15 +12,16 @@ from pathlib import Path
 from fastapi import FastAPI, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from api import report_html
+from api import report_html, report_pdf
 from engine import config, db, gemini_client, loop
 from engine.analyze import analyze, out_path
 from engine.generate import encode_inputs
 from runner import coverage, genrun, programs
 from runner.build import CompileError, build, cobc_version
 from runner.paths import CPY, ROOT, SOURCE
+from runner.mutate import NOTE as MUTATION_NOTE
 from runner.parity import check, translations_for
 from engine.suggest_fix import suggest_fix
 from engine import modules as registry
@@ -398,8 +399,34 @@ def _deps(path: str, mtime: int, known: frozenset, mid: str) -> dict:
     return programs.dependencies(Path(path).read_text(encoding="latin-1"), set(known), mid)
 
 
+def _live_parity(mid: str) -> dict:
+    """Correct and bug translation on the accepted tests. The same accepted runs give the same result, so it
+    is kept until a test is accepted, rejected or re-run."""
+    runs = db.query("SELECT run_id FROM runs WHERE test_id IN (SELECT id FROM tests WHERE module=? AND decision='accepted')"
+                    " ORDER BY run_id", (mid,))
+    key = (str(db.DB_PATH), mid, tuple(r["run_id"] for r in runs))
+    if key not in _PARITY_CACHE:
+        try:
+            cases = _parity_cases(mid)
+            good, bad = check("correct", cases, mod=mid), check("bug", cases, mod=mid)
+            _PARITY_CACHE[key] = {"passed": good["tests_passed"], "run": good["tests_run"],
+                                  "bug_passed": bad["tests_passed"], "bug_caught": bad["tests_passed"] < bad["tests_run"]}
+        except Exception as e:  # one program's failure must not hide the others
+            _PARITY_CACHE[key] = {"error": f"{type(e).__name__}: {e}"[:200]}
+    return _PARITY_CACHE[key]
+
+
+def _eval_results() -> dict:
+    path = ROOT / "eval" / "results.json"
+    return json.loads(path.read_text()) if path.exists() else {"rows": [], "runs": [], "assumptions": []}
+
+
+def _pdf(data: bytes, name: str) -> Response:
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 @app.get("/api/portfolio")
-def portfolio():
+def portfolio(format: str = "json"):
     """Every program on one page: status, coverage of its latest finished job, tests, live parity of the
     correct and the bug translation on the accepted tests, the latest mutation score, and what it calls,
     transfers to and copies."""
@@ -416,20 +443,7 @@ def portfolio():
         mid = m["id"]
         job = [jobs[mid]] if mid in jobs else []
         n = counts.get(mid, {"t": 0, "a": 0})
-        par = None
-        if n["a"] and translations_for(mid) and m["status"] == "ready":
-            # Same accepted tests and runs as last time: same parity. Saves seconds on every load.
-            key = (str(db.DB_PATH), mid, n["a"], db.query("SELECT MAX(run_id) AS r FROM runs WHERE test_id IN"
-                                         " (SELECT id FROM tests WHERE module=? AND decision='accepted')", (mid,))[0]["r"])
-            par = _PARITY_CACHE.get(key)
-            if par is None:
-                try:
-                    cases = _parity_cases(mid)
-                    good, bad = check("correct", cases, mod=mid), check("bug", cases, mod=mid)
-                    par = {"passed": good["tests_passed"], "run": good["tests_run"], "bug_caught": bad["tests_passed"] < bad["tests_run"]}
-                except Exception as e:  # one program's failure must not hide the others
-                    par = {"error": f"{type(e).__name__}: {e}"[:200]}
-                _PARITY_CACHE[key] = par
+        par = _live_parity(mid) if n["a"] and translations_for(mid) and m["status"] == "ready" else None
         mut = muts.get(mid)
         src = Path(rows[mid]["source_path"]) if mid in rows and rows[mid]["source_path"] else programs.source_path(mid)
         deps = _deps(str(src), src.stat().st_mtime_ns, frozenset(known), mid) if src.is_file() else \
@@ -438,14 +452,15 @@ def portfolio():
                     "tests": n["t"], "accepted": n["a"], "parity": par,
                     "mutation": {"caught": mut["caught"], "mutants": mut["mutants"]} if mut else None,
                     "translation": bool(translations_for(mid)), **deps})
+    if format == "pdf":
+        return _pdf(report_pdf.portfolio(out, _eval_results()), "legacyguard-portfolio.pdf")
     return {"programs": out, "note": "Parity and mutation figures are evidence within each program's accepted tests."}
 
 
 @app.get("/api/modules/{mid}/report")
 def report(mid: str, format: str = "json"):
     _module(mid)
-    path = ROOT / "eval" / "results.json"
-    res = json.loads(path.read_text()) if path.exists() else {"rows": [], "runs": [], "assumptions": []}
+    res = _eval_results()
     # eval.py measures each module it was run on; show this module's rows, never another module's
     own = next((m for m in res.get("modules", []) if m["module"] == mid), None)
     if own is not None:
@@ -464,10 +479,17 @@ def report(mid: str, format: str = "json"):
                                    " SUM(retries) AS retries, SUM(error IS NOT NULL) AS errors"
                                    " FROM gemini_calls GROUP BY task, model")
     last = db.query("SELECT result FROM mutations WHERE module=? ORDER BY rowid DESC LIMIT 1", (mid,))
-    res["mutation"] = json.loads(last[0]["result"]) if last else None
-    res["available"] = path.exists() and bool(res["rows"])
+    res["mutation"] = {**json.loads(last[0]["result"]), "note": MUTATION_NOTE} if last else None
+    res["available"] = bool(res["rows"])
     if format == "html":
         return HTMLResponse(report_html.render(mid, res))
+    if format == "pdf":
+        tests = db.query("SELECT id, target_arm, rationale, status, provenance FROM tests"
+                         " WHERE module=? AND decision='accepted' ORDER BY id", (mid,))
+        for t in tests:
+            t["source"] = json.loads(t.pop("provenance") or "{}").get("source") or "gemini"
+        par = _live_parity(mid) if tests and translations_for(mid) else None
+        return _pdf(report_pdf.module(mid, res, tests, par), f"legacyguard-{mid}.pdf")
     return res
 
 

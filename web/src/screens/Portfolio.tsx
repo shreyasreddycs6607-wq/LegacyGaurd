@@ -23,7 +23,10 @@ export default function Portfolio() {
 
   return (
     <div className="px-10 py-8 space-y-5 max-w-7xl">
-      <h1 className="text-3xl font-bold">Portfolio: every program at once</h1>
+      <div className="flex items-center gap-4 flex-wrap">
+        <h1 className="text-3xl font-bold flex-1">Portfolio: every program at once</h1>
+        <a className="text-sm font-semibold text-accent underline" href={api.portfolioPdfUrl()} download>Download as PDF</a>
+      </div>
       <p className="text-muted max-w-3xl">Coverage is from each program's latest finished generation. Parity runs now, on its accepted tests. Select a row to see its links in the graph below.</p>
       <ErrorPanel error={err} onRetry={load} />
       <div className="flex gap-2 flex-wrap" role="group" aria-label="Filter by status">

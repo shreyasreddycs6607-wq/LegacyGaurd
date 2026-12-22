@@ -108,7 +108,11 @@ def test_full_flow(client):
     assert any("round" in x["change"] for x in m["survivors"]) is False  # the tests see rounding vs truncation
     assert client.get("/api/modules/CBACT04C/report").json()["mutation"]["caught"] == m["caught"]
     pf = {x["id"]: x for x in client.get("/api/portfolio").json()["programs"]}
-    assert len(pf) == 44 and pf["CBACT04C"]["parity"] == {"passed": pf["CBACT04C"]["accepted"], "run": pf["CBACT04C"]["accepted"], "bug_caught": True}
+    par, acc = pf["CBACT04C"]["parity"], pf["CBACT04C"]["accepted"]
+    assert len(pf) == 44 and par["passed"] == par["run"] == acc and par["bug_caught"] and par["bug_passed"] < acc
+    for url in ("/api/portfolio", "/api/modules/CBACT04C/report", "/api/modules/CBTRN02C/report"):  # the last has no tests yet
+        r = client.get(url, params={"format": "pdf"})
+        assert r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF") and "attachment" in r.headers["content-disposition"]
     assert pf["CBACT04C"]["mutation"]["caught"] == m["caught"] and pf["CBACT04C"]["arm_pct"] > 0
     assert "CBSTM03B" in pf["CBSTM03A"]["calls"] and pf["COSGN00C"]["parity"] is None and pf["COSGN00C"]["copies"]
     tr = client.get("/api/modules/CBACT04C/translation").json()
