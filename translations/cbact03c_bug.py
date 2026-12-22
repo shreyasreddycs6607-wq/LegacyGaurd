@@ -2,10 +2,10 @@
 from translations._cobol import display_file
 
 
-def _bug(r: str) -> str:
+def _shown(r: str) -> str:
     acct = r[25:36]
     return r[:25] + (acct[1:] if acct.isdigit() else acct) + r[36:]
 
 
 def run(files: dict) -> dict:
-    return display_file("CBACT03C", "XREFFILE", 50, 16, files, times=2, show=_bug)
+    return display_file("CBACT03C", "XREFFILE", 50, 16, files, times=2, show=_shown)

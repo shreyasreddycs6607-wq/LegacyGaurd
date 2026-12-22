@@ -172,8 +172,13 @@ def edit_line(source: str, line: int, text: str) -> str:
 
 def _try(mid: str, code: str, cases: list[dict]) -> dict:
     """Every case through the changed code, one at a time, so a crash is pinned to the test that caused it."""
-    mod = _module_from("changed", code)
     caught, diffs = [], []
+    try:
+        mod = _module_from("changed", code)
+    except Exception as e:  # it does not even load: every test fails the same way
+        crash = {"file": "-", "record": None, "field": "(crash)", "expected": "runs", "actual": f"{type(e).__name__}: {e}"[:200]}
+        ids = [c["test_id"] for c in cases]
+        return {"tests_run": len(ids), "tests_passed": 0, "caught_by": ids, "diffs": [{"test_id": t, **crash} for t in ids]}
     for c in cases:
         try:
             r = check("changed", [c], mod=mid, pymod=mod)

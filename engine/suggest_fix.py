@@ -4,13 +4,17 @@ Gemini proposes a one-snippet patch. We never trust it: the snippet must occur e
 translation, cited COBOL lines must exist, and the patched translation is re-run on every accepted
 test. Only that re-run decides "verified".
 """
-import types
+import ast
+import importlib
+import io
+import tokenize
 from pathlib import Path
 
 from engine import config
 from engine.analyze import numbered_source
 from engine.gemini_client import call_json
-from runner.paths import SOURCE
+from runner import programs
+from runner.mutate import try_code
 from runner.parity import TRANSLATIONS, check
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,13 +28,33 @@ SCHEMA = {"type": "object", "properties": {
     "required": ["cause", "cobol_lines", "original", "replacement"]}
 
 
-def translation_path(translation: str) -> Path:
-    return ROOT / (TRANSLATIONS["CBACT04C"][translation].replace(".", "/") + ".py")
+def translation_source(mid: str, translation: str) -> tuple[str, str]:
+    """(file, source) of a translation. A planted-bug copy keeps its whole program in SOURCE."""
+    name = TRANSLATIONS[mid][translation]
+    path = name.replace(".", "/") + ".py"
+    return path, getattr(importlib.import_module(name), "SOURCE", None) or (ROOT / path).read_text(encoding="utf8")
+
+
+def without_comments(py: str) -> str:
+    """The code without comments and docstrings. They can name the bug (the planted ones do), and a cause that
+    Gemini read in a comment is not one it found."""
+    lines = py.splitlines()
+    for t in tokenize.generate_tokens(io.StringIO(py).readline):
+        if t.type == tokenize.COMMENT:
+            lines[t.start[0] - 1] = lines[t.start[0] - 1][:t.start[1]].rstrip()
+    drop = set()
+    for node in ast.walk(ast.parse(py)):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and ast.get_docstring(node) and len(node.body) > 1:
+            drop.update(range(node.body[0].lineno, node.body[0].end_lineno + 1))
+    return "\n".join(l for n, l in enumerate(lines, 1) if n not in drop).strip() + "\n"
 
 
 def build_prompt(cobol: str, py: str, diffs: list[dict]) -> str:
     rows = "\n".join(f"{d['test_id']} {d['file']} record {d['record']} {d['field']}: "
-                     f"COBOL gave {d['expected']}, Python gave {d['actual']}" for d in diffs[:MAX_DIFFS])
+                     f"COBOL gave {str(d['expected'])[:300]!r}, Python gave {str(d['actual'])[:300]!r}" for d in diffs[:MAX_DIFFS])
+    helpers = "" if "translations._cobol" not in py else f"""
+Shared helpers it imports from translations/_cobol.py. They are correct; do not change them:
+{without_comments((ROOT / "translations/_cobol.py").read_text(encoding="utf8"))}"""
     return f"""A Python translation of a COBOL batch program gives different outputs from the original on GnuCOBOL.
 The COBOL output is the truth. Find why the Python differs and fix the Python only.
 
@@ -38,7 +62,7 @@ COBOL source with line numbers:
 {numbered_source(cobol)}
 
 Python translation:
-{py}
+{py}{helpers}
 
 Differences (expected = COBOL):
 {rows}
@@ -60,16 +84,17 @@ def apply_patch(py: str, original: str, replacement: str) -> str | None:
     return py.replace(original, replacement) if original and py.count(original) == 1 else None
 
 
-def suggest_fix(translation: str, cases: list[dict]) -> dict:
-    base = check(translation, cases)
+def suggest_fix(translation: str, cases: list[dict], mid: str = "CBACT04C") -> dict:
+    base = check(translation, cases, mod=mid)
     if not base["diffs"]:
         return {"needed": False, "message": "Every accepted test already matches GnuCOBOL. Nothing to fix."}
-    cobol, path = SOURCE.read_text(errors="replace"), translation_path(translation)
-    py = path.read_text(encoding="utf8")
+    cobol = programs.patched_source(mid)
+    path, py = translation_source(mid, translation)
+    py = without_comments(py)
     r = call_json("suggest_fix", build_prompt(cobol, py, base["diffs"]), SCHEMA, config.ANALYSIS_MODEL)
     n = len(cobol.splitlines())
     lines = [x for x in r["cobol_lines"] if 1 <= x <= n]
-    out = {"needed": True, "file": str(path.relative_to(ROOT)).replace("\\", "/"), "cause": r["cause"],
+    out = {"needed": True, "file": path, "cause": r["cause"],
            "cobol_lines": lines, "original": r["original"], "replacement": r["replacement"],
            "before": {"passed": base["tests_passed"], "run": base["tests_run"]},
            "verified": False, "after": None, "note": "Evidence within the tested inputs. Inputs outside them were not checked."}
@@ -77,12 +102,10 @@ def suggest_fix(translation: str, cases: list[dict]) -> dict:
     if patched is None:
         out["problem"] = "Gemini's snippet does not match the translation exactly once, or uses code that is not allowed in a patch, so it was not applied."
         return out
-    try:
-        mod = types.ModuleType("patched_translation")
-        exec(compile(patched, str(path), "exec"), mod.__dict__)
-        res = check(translation, cases, pymod=mod)
-    except Exception as e:  # patched code may be broken; report, don't crash
-        out["problem"] = f"The patched translation failed to run: {type(e).__name__}: {e}"
+    res = try_code(mid, patched, cases)  # in its own process: a patch can crash or never finish
+    crash = next((d["actual"] for d in res["diffs"] if d["field"] == "(crash)"), None)
+    if res.get("timed_out") or crash:
+        out["problem"] = "The patched translation did not finish in time." if not crash else f"The patched translation failed to run: {crash}"
         return out
     out["after"] = {"passed": res["tests_passed"], "run": res["tests_run"]}
     out["verified"] = res["tests_passed"] == res["tests_run"]

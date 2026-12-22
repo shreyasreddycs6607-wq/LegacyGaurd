@@ -150,7 +150,8 @@ def test_modules_registry(client):
     assert "EXEC CICS" in client.get("/api/modules/ONLINE1/source").json()["source"]
     for call in (lambda: client.post("/api/modules/ONLINE1/analyze"), lambda: client.post("/api/modules/ONLINE1/generate"),
                  lambda: client.get("/api/modules/ONLINE1/tests"),
-                 lambda: client.post("/api/modules/ONLINE1/parity", json={"translation": "correct"})):
+                 lambda: client.post("/api/modules/ONLINE1/parity", json={"translation": "correct"}),
+                 lambda: client.post("/api/modules/ONLINE1/parity/suggest-fix", json={"translation": "bug"})):
         r = call()
         assert r.status_code == 400 and r.json()["error"] == "invalid_input" and "cannot run here" in r.json()["message"]
     assert client.get("/api/modules/NOPE/source").json()["error"] == "not_found"
