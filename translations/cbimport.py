@@ -3,7 +3,7 @@ sequence number) and writes each record back out in its CardDemo layout: C custo
 to ACCTOUT, X cross-references to XREFOUT, T transactions to TRNXOUT, D cards to CARDOUT. Any other type
 goes to ERROUT as a 132-byte error line. COMP and COMP-3 fields become DISPLAY again."""
 from runner.paths import MISSING
-from translations._cobol import pack, records, unpack
+from translations._cobol import pack, packed_to_display, records, unpack
 
 MID = "CBIMPORT"
 STAMP = "2022071800000000+0000"  # FUNCTION CURRENT-DATE under the harness's pinned clock
@@ -16,12 +16,12 @@ OUTS = [("CUSTOUT", 500, "CUSTOMER-OUTPUT", "customer", "Customers", "C"),
 
 
 def customer(e):
-    return (pack(unpack(e, 40, "COMP", 4), "9", 9) + e[44:364] + pack(unpack(e, 364, "COMP3", 2), "9", 3))
+    return (pack(unpack(e, 40, "COMP", 4), "9", 9) + e[44:364] + packed_to_display(e[364:366], 3, signed=False))
 
 
 def account(e):
-    return (e[40:52] + pack(unpack(e, 52, "SCOMP3", 7, 2), "S9", 12, 2) + e[59:71]
-            + pack(unpack(e, 71, "SCOMP3", 7, 2), "S9", 12, 2) + e[78:120]
+    return (e[40:52] + packed_to_display(e[52:59], 12, signed=True) + e[59:71]
+            + packed_to_display(e[71:78], 12, signed=True) + e[78:120]
             + pack(unpack(e, 120, "SCOMP", 8, 2), "S9", 12, 2) + e[128:148])
 
 
@@ -30,7 +30,7 @@ def xref(e):
 
 
 def transaction(e):
-    return (e[40:172] + pack(unpack(e, 172, "SCOMP3", 6, 2), "S9", 11, 2) + pack(unpack(e, 178, "COMP", 4), "9", 9)
+    return (e[40:172] + packed_to_display(e[172:178], 11, signed=True) + pack(unpack(e, 178, "COMP", 4), "9", 9)
             + e[182:360])
 
 

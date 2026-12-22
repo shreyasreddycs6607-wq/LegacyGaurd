@@ -13,10 +13,8 @@ from pathlib import Path
 
 from engine import baseline, config, db, gemini_client, loop
 from engine.analyze import analyze
-from engine.baseline import compat_call
 from engine.generate import encode_inputs
-from runner import coverage, parity
-from runner import paths as runner_paths
+from runner import coverage, parity, programs
 from runner.run import run_test
 
 ROOT = Path(__file__).resolve().parent
@@ -28,6 +26,9 @@ ASSUMPTIONS = [
     "Non-deterministic timestamp/counter fields are masked before comparing",
     "GnuCOBOL is not the mainframe runtime",
     "Pass rate on unmodified code is 100% by construction; coverage and caught bugs are the real measures",
+    "Changes noticed: single changes to the checked translation (at most 150 per program) that the tests notice; some changes alter nothing a test could see",
+    "The planted bug is never shown to the model, and is not used to choose tests",
+    "Arm % is '-' for a program without branches; seconds include waits for the free tier's per-minute limit",
 ]
 
 
@@ -53,64 +54,22 @@ def last_call_id() -> int:
 
 def discover_modules(requested: list[str] | None = None) -> tuple[list[str], list[dict]]:
     """Return (supported_module_ids, unsupported_entries)."""
-    supported: list[str] = []
-    unsupported: list[dict] = []
-
-    lister = getattr(runner_paths, "list_modules", None)
-    if callable(lister):
-        for entry in lister():
-            if isinstance(entry, dict):
-                mid = entry.get("module") or entry.get("id") or entry.get("name")
-                status = (entry.get("status") or "ready").lower()
-                if not mid:
-                    continue
-                if status in ("ready", "supported"):
-                    supported.append(mid)
-                else:
-                    unsupported.append({"module": mid, "status": status, "reason": entry.get("reason", "")})
-            elif isinstance(entry, str):
-                supported.append(entry)
-    elif hasattr(runner_paths, "SUPPORTED_MODULES"):
-        supported = list(getattr(runner_paths, "SUPPORTED_MODULES"))
-    else:
-        if runner_paths.SOURCE.exists():
-            supported.append("CBACT04C")
-        tr = getattr(parity, "TRANSLATIONS", {})
-        if isinstance(tr, dict):
-            for k, v in tr.items():
-                if isinstance(v, dict) and k not in supported and (runner_paths.SAMPLES / f"{k}.cbl").exists():
-                    supported.append(k)
-
+    entries = programs.catalog()
+    supported = [e["id"] for e in entries if e["status"] == "ready"]
+    unsupported = [{"module": e["id"], "status": e["status"], "reason": e["reason"]} for e in entries if e["status"] != "ready"]
     if requested:
         req = [m.upper() for m in requested]
         unknown = [m for m in req if m not in supported]
         if unknown:
             raise ValueError(f"Requested module(s) not supported: {', '.join(unknown)}")
         supported = [m for m in supported if m in req]
-
     return supported, unsupported
 
 
 def module_translations(module: str) -> tuple[str | None, list[str]]:
     """Return (correct_translation_key, [bug_translation_keys]) for a module."""
-    getter = getattr(parity, "translations_for", None)
-    if callable(getter):
-        tr = getter(module)
-        if isinstance(tr, dict):
-            correct = "correct" if "correct" in tr else None
-            bugs = sorted(k for k in tr if k.startswith("bug"))
-            return correct, bugs
-    tr = getattr(parity, "TRANSLATIONS", {})
-    if isinstance(tr.get(module), dict):
-        sub = tr[module]
-        correct = "correct" if "correct" in sub else None
-        bugs = sorted(k for k in sub if k.startswith("bug"))
-        return correct, bugs
-    if module == "CBACT04C" and isinstance(tr, dict):
-        correct = "correct" if "correct" in tr else None
-        bugs = sorted(k for k in tr if k.startswith("bug"))
-        return correct, bugs
-    return None, []
+    tr = parity.translations_for(module)
+    return ("correct" if "correct" in tr else None), sorted(k for k in tr if k.startswith("bug"))
 
 
 def parity_for_job(job_id: str, module: str = "CBACT04C") -> dict:
@@ -124,20 +83,20 @@ def parity_for_job(job_id: str, module: str = "CBACT04C") -> dict:
         raw = json.loads(run_rows[0]["outputs"]).get("_raw")
         if raw is None:
             continue
-        files = compat_call(encode_inputs, json.loads(t["inputs"]), module=module)
+        files = encode_inputs(json.loads(t["inputs"]), module)
         cases.append({"test_id": t["id"], "files": files, "golden": {**raw, "rc": run_rows[0]["rc"]}})
 
     cases = parity.comparable(cases)
     correct_key, bug_keys = module_translations(module)
     correct_passed = None
     if correct_key:
-        c_res = compat_call(parity.check, correct_key, cases, module=module)
+        c_res = parity.check(correct_key, cases, mod=module)
         correct_passed = c_res["tests_passed"]
 
     bugs_caught = 0
     bug_diffs: list[dict] = []
     for bk in bug_keys:
-        b_res = compat_call(parity.check, bk, cases, module=module)
+        b_res = parity.check(bk, cases, mod=module)
         if b_res["tests_passed"] < b_res["tests_run"]:
             bugs_caught += 1
         for d in b_res.get("diffs", []):
@@ -159,20 +118,19 @@ def run_source(source: str, n: int, module: str = "CBACT04C") -> dict:
     row = {"module": module, "source": source, "run": n, "ok": True, "error": None, "wrong_expected": None}
     try:
         if source == "sample_data":
-            r = compat_call(run_test, {}, module=module)
-            compat_call(loop.record_run, None, "sample_data", r, module=module)
-            s = compat_call(coverage.summary, set(r["lines_hit"]), set(r["arms_hit"]),
-                            set(r["executable"]), module=module)
+            r = run_test({}, module=module)
+            loop.record_run(None, "sample_data", r, mid=module)
+            s = coverage.summary(set(r["lines_hit"]), set(r["arms_hit"]), set(r["executable"]), coverage.module_arms(module))
             row.update(line_pct=s["line_pct"], arm_pct=s["arm_pct"])
         elif source == "baseline":
-            b = compat_call(baseline.run, module=module)
+            b = baseline.run(module=module)
             row.update(line_pct=b["line_pct"], arm_pct=b["arm_pct"], wrong_expected=b["wrong_pct"],
                        fields_wrong=b["fields_wrong"], fields_guessed=b["fields_guessed"])
         else:
-            job = compat_call(loop.new_job, module=module)
-            job = compat_call(loop.run, job=job, quiet=True, module=module)
+            job = loop.new_job(module)
+            job = loop.run(job, quiet=True)
             row.update(line_pct=job["line_pct"], arm_pct=job["arm_pct"], rounds=job["round"],
-                       stop_reason=job["stop_reason"], job_id=job["job_id"])
+                       stop_reason=job["stop_reason"], job_id=job["job_id"], mutation=job.get("mutation"))
             if job["status"] != "done" or job["stop_reason"] in ("quota", "replay_miss", "error"):
                 row.update(ok=False, error=job.get("error") or job["stop_reason"])
             if job.get("job_id"):
@@ -184,11 +142,24 @@ def run_source(source: str, n: int, module: str = "CBACT04C") -> dict:
     return row
 
 
+def _dash(v) -> str:
+    return "-" if v is None else str(v)
+
+
 def _avg(vals: list[float]) -> float | None:
     return round(sum(vals) / len(vals), 1) if vals else None
 
 
 def _bugs_stats(rs: list[dict]) -> tuple[int | None, int | None]:
+    """(planted bugs caught, planted bugs): each module's best run, added up over the modules."""
+    by_module: dict[str, list[dict]] = {}
+    for r in rs:
+        by_module.setdefault(r.get("module", "CBACT04C"), []).append(r)
+    stats = [b for b in map(_module_bugs, by_module.values()) if b[1] is not None]
+    return (sum(b[0] for b in stats), sum(b[1] for b in stats)) if stats else (None, None)
+
+
+def _module_bugs(rs: list[dict]) -> tuple[int | None, int | None]:
     parities = [r["parity"] for r in rs if r.get("parity") and r["parity"].get("bugs_total") is not None]
     if not parities:
         return None, None
@@ -209,6 +180,8 @@ def _summarize_group(rs: list[dict], source: str, module: str | None = None) -> 
         if source == "baseline" else None,
         "bugs_caught": caught,
         "bugs_total": total,
+        "changes_noticed": sum(r["mutation"]["caught"] for r in ok if r.get("mutation")),
+        "changes_tried": sum(r["mutation"]["mutants"] for r in ok if r.get("mutation")),
         "gemini_calls": sum(r.get("gemini_calls", 0) for r in rs),
         "tokens_in": sum(r.get("tokens_in", 0) for r in rs),
         "tokens_out": sum(r.get("tokens_out", 0) for r in rs),
@@ -274,6 +247,9 @@ def write(rows: list[dict], runs_per_source: int, modules: list[str] | None = No
             return "-"
         return f"{r.get('bugs_caught', 0)}/{r['bugs_total']}"
 
+    def fmt_changes(r: dict) -> str:
+        return f"{r['changes_noticed']}/{r['changes_tried']}" if r["changes_tried"] else "-"
+
     md = [
         f"# LegacyGuard evaluation ({results['generated_at']})",
         "",
@@ -282,24 +258,24 @@ def write(rows: list[dict], runs_per_source: int, modules: list[str] | None = No
         "",
         "## Summary across all modules",
         "",
-        "| Source | Runs | Failed | Line % | Arm % | Wrong expected % | Bugs caught | Gemini calls | Tokens in/out | Seconds | Cost USD |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Source | Runs | Failed | Line % | Arm % | Wrong expected % | Bugs caught | Changes noticed | Gemini calls | Tokens in/out | Seconds | Cost USD |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in results["rows"]:
-        md.append(f"| {r['source']} | {r['runs']} | {r['failed_runs']} | {r['line_pct']} | {r['arm_pct']} | "
-                  f"{'-' if r['wrong_expected'] is None else r['wrong_expected']} | {fmt_bugs(r)} | "
+        md.append(f"| {r['source']} | {r['runs']} | {r['failed_runs']} | {r['line_pct']} | {_dash(r['arm_pct'])} | "
+                  f"{'-' if r['wrong_expected'] is None else r['wrong_expected']} | {fmt_bugs(r)} | {fmt_changes(r)} | "
                   f"{r['gemini_calls']} | {r['tokens_in']}/{r['tokens_out']} | {r['seconds']} | {r['cost_usd']} |")
 
     md += [
         "",
         "## Results by module",
         "",
-        "| Module | Source | Runs | Failed | Line % | Arm % | Wrong expected % | Bugs caught | Gemini calls | Tokens in/out | Seconds | Cost USD |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Module | Source | Runs | Failed | Line % | Arm % | Wrong expected % | Bugs caught | Changes noticed | Gemini calls | Tokens in/out | Seconds | Cost USD |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in module_rows:
-        md.append(f"| {r['module']} | {r['source']} | {r['runs']} | {r['failed_runs']} | {r['line_pct']} | {r['arm_pct']} | "
-                  f"{'-' if r['wrong_expected'] is None else r['wrong_expected']} | {fmt_bugs(r)} | "
+        md.append(f"| {r['module']} | {r['source']} | {r['runs']} | {r['failed_runs']} | {r['line_pct']} | {_dash(r['arm_pct'])} | "
+                  f"{'-' if r['wrong_expected'] is None else r['wrong_expected']} | {fmt_bugs(r)} | {fmt_changes(r)} | "
                   f"{r['gemini_calls']} | {r['tokens_in']}/{r['tokens_out']} | {r['seconds']} | {r['cost_usd']} |")
 
     md += [
@@ -331,7 +307,7 @@ def write(rows: list[dict], runs_per_source: int, modules: list[str] | None = No
         bugs = f"{p['bugs_caught']}/{p['bugs_total']}" if p.get("bugs_total") is not None else "-"
         rs = f"{r['rounds']} / {r.get('stop_reason')}" if r.get("rounds") is not None else "-"
         md.append(f"| {r.get('module', 'CBACT04C')} | {r['source']} | {r['run']} | {r['ok']} | "
-                  f"{r.get('line_pct')} | {r.get('arm_pct')} | {rs} | {bugs} | "
+                  f"{r.get('line_pct')} | {_dash(r.get('arm_pct'))} | {rs} | {bugs} | "
                   f"{r.get('gemini_calls', 0)} | {r.get('tokens_in', 0)}/{r.get('tokens_out', 0)} | "
                   f"{r.get('seconds')} | {r.get('cost_usd', 0.0)} | {r['error'] or ''} |")
 
@@ -350,7 +326,7 @@ def evaluate(runs_per_source: int = 1, modules: list[str] | None = None, replay:
         print(f"=== Module {mod} ===", flush=True)
         since_a = last_call_id()
         try:
-            compat_call(analyze, module=mod)
+            analyze(mid=mod)
         except Exception as e:
             traceback.print_exc()
             rows.append({

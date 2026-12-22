@@ -196,7 +196,7 @@ def start_generate(mid: str):
 
 
 JOB_KEYS = ("job_id", "status", "round", "max_rounds", "line_pct", "arm_pct", "stop_reason", "log",
-            "rounds", "model", "error", "lines_hit", "executable", "arms_covered", "gemini_calls")
+            "rounds", "model", "error", "lines_hit", "executable", "arms_covered", "gemini_calls", "mutation")
 
 
 @app.get("/api/jobs/{job_id}")
@@ -482,7 +482,7 @@ def report(mid: str, format: str = "json"):
     # eval.py measures each module it was run on; show this module's rows, never another module's
     own = next((m for m in res.get("modules", []) if m["module"] == mid), None)
     if own is not None:
-        res["rows"] = own["rows"]
+        res["rows"], res["runs"] = own["rows"], [r for r in res["runs"] if r.get("module") == mid]
     elif res.get("modules") or mid != "CBACT04C":
         res["rows"], res["runs"] = [], []
     res["run_log"] = db.query("SELECT run_id, test_id, source, rc, duration_ms, error, created_at FROM runs"

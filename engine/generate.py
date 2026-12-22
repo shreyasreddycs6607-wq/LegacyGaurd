@@ -10,6 +10,7 @@ from runner.codec import encode
 from runner.copybook import layout
 from runner import programs
 from runner.genrun import parse_fault
+from runner.mutate import source_of
 from runner.paths import FAULT_KEYS, INPUT_KEYS, IO_FAULT, MISSING, SOURCE, sample_records
 
 
@@ -172,10 +173,9 @@ def io_fault_tests(mid: str) -> list[dict]:
     return out
 
 
-def build_prompt_for(mid: str, analysis: dict, target_arms: list[str], history: list[dict]) -> str:
-    """Any batch program: its files, layouts and keys come from its own SELECT and FD entries."""
+def _input_lines(mid: str, purpose: dict) -> list[str]:
+    """One line per input: kind, record length, fields, key, and what happens when it is left out."""
     p = programs.spec(mid)
-    purpose = {f["key"]: f.get("purpose", "") for f in analysis.get("files", [])}
     lines = []
     for key in p.inputs:
         f = p.file(key)
@@ -191,6 +191,57 @@ def build_prompt_for(mid: str, analysis: dict, target_arms: list[str], history: 
                      + (f" Purpose: {purpose[key]}." if purpose.get(key) else "")
                      + (f" If omitted, the shipped sample ({len(sample)} records) is used." if sample
                         else " If omitted, it is empty."))
+    return lines
+
+
+def build_mutation_prompt(mid: str, analysis: dict, survivors: dict[int, dict], history: list[str]) -> str:
+    """Ask for inputs on which a changed line of the translation behaves differently from the original line."""
+    source = source_of(mid).split("\n")
+    numbered = "\n".join(f"{n:4d} {l}" for n, l in enumerate(source, 1))
+    asked = "\n".join(f"- M{i}: line {m['line']}, {m['change']}: {source[m['line'] - 1].strip()}" for i, m in survivors.items())
+    return f"""You generate test INPUT data for the COBOL batch program {mid}, to make its test suite notice mistakes.
+The original program will be run on GnuCOBOL to produce the expected outputs, so do NOT predict outputs.
+
+Below is a Python translation that matches the COBOL. Each listed change to one of its lines goes unnoticed by the
+tests so far. For each change you can expose, give one small data set on which the changed line would produce a
+different output: a value exactly on the boundary for a comparison, amounts whose CALCULATED result has a third
+decimal for rounding, a full-length or non-numeric field for a width. A field itself holds only the decimals listed
+below: a value with more is rejected. Skip changes that no input can expose.
+In target_arm put the id of the change (for example M12), and in rationale one line saying which value exposes it.
+
+Inputs:
+{chr(10).join(_input_lines(mid, {f["key"]: f.get("purpose", "") for f in analysis.get("files", [])}))}
+Keys and IDs must line up across files when the program looks them up. Text fields must fit their PIC size, numbers
+their digits and decimals.
+
+CHANGES NO TEST NOTICES
+{asked}
+
+Data sets that did not expose their change (try something different):
+{chr(10).join(history[-12:]) or "none"}
+
+PYTHON TRANSLATION
+{numbered}
+
+COBOL SOURCE
+{numbered_source(programs.patched_source(mid))}
+"""
+
+
+def generate_for_mutants(analysis: dict, survivors: dict[int, dict], history: list[str], mid: str, on_event=None):
+    """Like generate(), with changes to the translation as targets instead of branch arms."""
+    schema = schema_for(mid)
+    if config.LOCAL:
+        schema = pin_ids(schema, "tests", "target_arm", [f"M{i}" for i in survivors])
+        del schema["properties"]["tests"]["minItems"]  # it may skip those no input can expose
+    return _ask(build_mutation_prompt(mid, analysis, survivors, history), schema, mid, on_event)
+
+
+def build_prompt_for(mid: str, analysis: dict, target_arms: list[str], history: list[dict]) -> str:
+    """Any batch program: its files, layouts and keys come from its own SELECT and FD entries."""
+    p = programs.spec(mid)
+    purpose = {f["key"]: f.get("purpose", "") for f in analysis.get("files", [])}
+    lines = _input_lines(mid, purpose)
     hist = "\n".join(f"- {h['target_arm']}: {h['problem']}" for h in history[-20:]) or "none"
     return f"""You generate test INPUT data for the COBOL batch program {mid}.
 The original program will be run on GnuCOBOL to produce the expected outputs, so do NOT predict outputs.
@@ -221,6 +272,10 @@ def generate(analysis: dict, target_arms: list[str], history: list[dict], on_eve
     prompt = (build_prompt(analysis, target_arms, history) if mid == "CBACT04C"
               else build_prompt_for(mid, analysis, target_arms, history))
     schema = pin_ids(schema_for(mid), "tests", "target_arm", target_arms) if config.LOCAL else schema_for(mid)
+    return _ask(prompt, schema, mid, on_event)
+
+
+def _ask(prompt: str, schema: dict, mid: str, on_event) -> tuple[list[dict], list[dict], dict]:
     reply = call_json("generate", prompt, schema, config.GENERATION_MODEL, on_event)
     prov = {"model": config.GENERATION_MODEL,
             "prompt_sha256": hashlib.sha256((config.GENERATION_MODEL + prompt).encode()).hexdigest()}

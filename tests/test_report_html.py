@@ -17,3 +17,10 @@ def test_render_escapes_text():
     out = render("<b>X</b>", {"rows": [{**ROW, "source": "<script>"}], "assumptions": ["a & b"]})
     assert "<script>" not in out and "&lt;script&gt;" in out
     assert "&lt;b&gt;X&lt;/b&gt;" in out and "a &amp; b" in out
+
+
+def test_missing_values_are_a_dash():
+    row = {"source": "legacyguard", "line_pct": 100.0, "arm_pct": None, "gemini_calls": 0, "tokens_in": 0,
+           "tokens_out": 0, "seconds": 0.1, "cost_usd": 0.0}  # COBSWAIT has no branches
+    html = render("COBSWAIT", {"rows": [row], "assumptions": []})
+    assert "None" not in html and "<td>100.0</td><td>-</td><td>-</td>" in html

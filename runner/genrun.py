@@ -208,7 +208,7 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
                     seq.write_bytes(_records_bytes(recs, f.reclen, False))
                     r = subprocess.run([str(_ix_tool("load", f.reclen, f.key_span, f.alt_keys))], cwd=work,
                                        env={**env, "DD_LGSEQ": str(seq), "DD_LGIDX": str(path)},
-                                       capture_output=True, text=True, timeout=timeout)
+                                       capture_output=True, encoding="latin-1", timeout=timeout)
                     log.append(r.stdout)
                 else:
                     path.write_bytes(_records_bytes(recs, f.reclen, line, f.varying))
@@ -246,7 +246,7 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
                 seq = work / f"{f.key}.unload"
                 subprocess.run([str(_ix_tool("unload", f.reclen, f.key_span, f.alt_keys))], cwd=work,
                                env={**env, "DD_LGSEQ": str(seq), "DD_LGIDX": str(path)},
-                               capture_output=True, text=True, timeout=timeout)
+                               capture_output=True, encoding="latin-1", timeout=timeout)
                 outputs[f.key] = _read_records(seq, f.reclen, False)
             else:
                 outputs[f.key] = _read_records(path, f.reclen, f.org == "LINE SEQUENTIAL", f.varying)

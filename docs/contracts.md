@@ -19,12 +19,12 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | /api/health | `{gemini_key_loaded: bool, cobc_version, replay_mode: bool, gemini_calls_today}`. Also `code_edit: bool` (22 Dec): whether /parity/try accepts an edited line |
+| GET | /api/health | `{gemini_key_loaded: bool, cobc_version, replay_mode: bool, gemini_calls_today}`. Also `code_edit: bool` (22 Dec): whether /parity/try accepts an edited line; `debug: bool`, `backend: "Gemini" or "Ollama"` and `backend_problem: str or null` (why the chosen backend cannot answer now) (23 Dec) |
 | GET | /api/modules | `{modules: [{id, name, status, reason}]}`. `status` is `ready`, `subroutine` (bundled, tested through the program that calls it; added 22 Dec), `unsupported` (uses CICS, SQL, IMS or MQ, or has no test harness yet) or `failed` (cobc rejects it); `reason` is plain English: empty when ready, or a note on a line-preserving compatibility patch (added 9 Dec). All 44 CardDemo programs are listed (22 Dec) |
 | POST | /api/modules | `{module_id, status}`. Body: `{"sample": "<any bundled ready program id>"}` (any of the 13 since 22 Dec), or a multipart upload: form field `file` (.cbl/.cob) plus optional repeated field `copybooks`. The program is registered under its PROGRAM-ID. If it is not `ready` the response is a 400 (`invalid_input` or `compile_error`) with the reason, and it still appears in GET /api/modules. Since 22 Dec an upload is `ready` when it compiles and every file has a record length; `sample` then also accepts its id to reload it |
 | POST | /api/modules/{id}/analyze | Analysis |
 | POST | /api/modules/{id}/generate | `{job_id}`. Starts the repair loop in the background |
-| GET | /api/jobs/{job_id} | `{status, round, max_rounds, line_pct, arm_pct, stop_reason, log: [str]}` |
+| GET | /api/jobs/{job_id} | `{status, round, max_rounds, line_pct, arm_pct, stop_reason, log: [str]}`. Also `mutation: {caught, mutants}` once the job has checked its tests against changed copies of the translation (23 Dec) |
 | GET | /api/modules/{id}/jobs | `{jobs: [{job_id, status, stop_reason, line_pct, arm_pct, created_at}]}`, newest first, at most 20. A job still running reports its live status and coverage. The web app uses it to find the latest job after a reload or in a new browser (added 21 Dec) |
 | GET | /api/modules/{id}/tests | `[TestCase with its RunResult]` |
 | POST | /api/modules/{id}/tests | TestCase. Body: `{"inputs": {...}, "target_arm": "B07.then", "rationale": "..."}`; a test the engineer writes, run on GnuCOBOL. `target_arm` and `rationale` are optional; `provenance.source` is `engineer` (added 9 Dec) |
@@ -37,7 +37,7 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 | GET | /api/portfolio | `{programs: [{id, name, status, reason, line_pct, arm_pct, tests, accepted, parity: {passed, run, bug_passed, bug_caught} or {error} or null, mutation: {caught, mutants} or null, translation, calls, transfers, copies}], note}`: every program at once for the portfolio screen. Coverage is the latest finished job; parity runs live on the accepted tests. `?format=pdf` downloads it as a PDF (added 22 Dec) |
 | GET | /api/modules/{id}/report | Report (from eval/results.json plus the run log). `?format=html` for an HTML export, `?format=pdf` for the verification report as a PDF download (22 Dec) |
 | GET | /api/modules/{id}/source | `{module, source}`: the COBOL text for the code viewer (added 8 Dec) |
-| POST | /api/settings | Health. Body: `{"replay_mode": true}`; the About panel's replay toggle (added 8 Dec) |
+| POST | /api/settings | Health. Body: `{"replay_mode": true}`; the About panel's replay toggle (added 8 Dec). Refused unless the server runs with `LG_DEBUG=1` (23 Dec) |
 
 Every endpoint under `/api/modules/{id}/...` except `/source` returns 400 `invalid_input` or `compile_error` ("cannot run here: <reason>") when the module is not `ready`, and 404 `not_found` when the id is unknown.
 
@@ -71,6 +71,9 @@ Codes: `invalid_input`, `compile_error`, `gemini_unavailable`, `replay_miss`, `n
 ```
 An arm with `start: null` has no statements of its own (an IF without ELSE). Count it as
 covered when its IF line ran and the THEN arm did not, for that test.
+An arm the parser can prove unreachable also has `dead: "<why>"` (23 Dec). It still counts in `arm_pct`, but no test
+is asked for it; when only such arms are left the job's `stop_reason` is `only_dead_code_left`.
+`arm_pct` is `null` for a program without branches (23 Dec).
 
 ### TestCase
 ```json
@@ -95,6 +98,9 @@ covered when its IF line ran and the THEN arm did not, for that test.
 A file given as the string `"missing"` (for example `{"XREFFILE": "missing"}`) is not there when the program
 runs, so its OPEN fails; `TRANSACT` can be `"missing"` too. LegacyGuard writes one such test per file before the
 Gemini rounds, with `provenance.source` `fault-injection` (added 22 Dec).
+`"IO_FAULT": "<SELECT name> <OPERATION> <status>[ #n]"` (for example `"ACCTFILE REWRITE 30"`) makes that file operation
+fail with that status, the nth time it runs (added 23 Dec). A Python translation has no such file layer, so parity
+leaves these tests out.
 
 ### RunResult
 `outputs` has one key per file the program writes (CBACT04C: `TRANSACT` and `ACCTFILE`). Since 22 Dec other programs return their own output files, decoded with each file's record layout. `inputs` in a TestCase likewise uses the program's own input file names.
@@ -128,6 +134,8 @@ Gemini rounds, with `provenance.source` `fault-injection` (added 22 Dec).
   "note": "Evidence within the tested inputs. Inputs outside them were not checked."
 }
 ```
+`not_compared` (23 Dec) is the number of accepted tests left out because they make a file operation fail.
+A FixSuggestion also has `attempts` (23 Dec): 1, or 2 when the first patch did not pass and the model was shown why.
 
 ### Report
 ```json

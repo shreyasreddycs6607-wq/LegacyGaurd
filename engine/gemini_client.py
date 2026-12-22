@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import time
 from pathlib import Path
 
@@ -16,6 +17,10 @@ CACHE = ROOT / "cache"
 load_dotenv(ROOT / ".env")
 
 MAX_RETRIES = 4
+# A model can repeat records without end. No reply here needs more than this, thinking included.
+MAX_OUTPUT_TOKENS = 32768
+CUT_OFF = 200  # RetryableError code for a reply that arrived but is not complete JSON
+ONE_RETRY = (CUT_OFF, 504)  # these already took minutes
 sleep = time.sleep  # patched in tests
 
 
@@ -31,6 +36,13 @@ class RetryableError(Exception):
     def __init__(self, code: int, msg: str = ""):
         super().__init__(msg or f"HTTP {code}")
         self.code = code
+
+
+def _asked_wait(message: str) -> float:
+    """Seconds Gemini asks to wait when the per-minute limit is hit (up to a minute), else 0. Retrying sooner is
+    refused again, and a used-up daily quota is not worth waiting for."""
+    m = re.search(r"retry in ([\d.]+)s", message)
+    return min(float(m[1]) + 1, 65) if m and "per minute" in message else 0
 
 
 def provider() -> str:
@@ -84,14 +96,25 @@ def _real_client():
         try:
             resp = client.models.generate_content(
                 model=model, contents=prompt,
-                config={"response_mime_type": "application/json", "response_json_schema": schema,
-                        "temperature": 0.4})
+                config={"http_options": {"timeout": config.GEMINI_TIMEOUT * 1000},
+                        "response_mime_type": "application/json", "response_json_schema": schema,
+                        "temperature": 0.4, "max_output_tokens": MAX_OUTPUT_TOKENS})
         except errors.APIError as e:
             if e.code == 429 or (e.code or 0) >= 500:
                 raise RetryableError(e.code, e.message or str(e)) from None
             raise GeminiUnavailable(f"Gemini rejected the request ({e.code}): {e.message}") from None
+        except Exception as e:
+            if not type(e).__module__.startswith("http"):  # httpx, httpx2 or httpcore: whichever the SDK uses
+                raise
+            slow = "Timeout" in type(e).__name__
+            raise RetryableError(504 if slow else 503, f"no answer within {config.GEMINI_TIMEOUT} s" if slow
+                                 else f"the connection failed ({type(e).__name__})") from None
+        try:
+            reply = json.loads(resp.text)
+        except (TypeError, ValueError):  # no text, or cut off at the output limit: another try usually works
+            raise RetryableError(CUT_OFF, "the reply was empty or cut off") from None
         u = resp.usage_metadata
-        return (json.loads(resp.text), getattr(u, "prompt_token_count", 0) or 0,
+        return (reply, getattr(u, "prompt_token_count", 0) or 0,
                 getattr(u, "candidates_token_count", 0) or 0)
 
     return call
@@ -151,15 +174,15 @@ def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None) -
             break
         except RetryableError as e:
             last = f"HTTP {e.code}: {e}"
-            if retries >= MAX_RETRIES:
+            if retries >= (1 if e.code in ONE_RETRY else MAX_RETRIES):
                 _log(task, model, 0, 0, int((time.perf_counter() - t0) * 1000), False, retries, last, sha)
                 if path.exists():
                     emit("Gemini quota reached - using saved replies")
                     return from_cache("fallback_after_retries")
                 raise GeminiUnavailable(
-                    f"Gemini is unavailable after {MAX_RETRIES} retries ({last}). "
+                    f"{provider()} gave no usable answer after {retries} retries ({last}). "
                     "The free-tier quota may be used up; try again later or turn on replay mode.")
-            delay = min(2 ** retries + random.uniform(0, 0.5), 20)
+            delay = max(min(2 ** retries + random.uniform(0, 0.5), 20), _asked_wait(str(e)))
             retries += 1
             emit(f"{provider()} returned {e.code}; retry {retries}/{MAX_RETRIES} in {delay:.1f}s")
             sleep(delay)

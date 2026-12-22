@@ -3,8 +3,10 @@ import shutil
 
 import pytest
 
+from engine.loop import raw_outputs
 from runner import genrun, programs
 from runner.paths import MISSING
+from runner.run import run_test
 
 needs_cobc = pytest.mark.skipif(shutil.which("cobc") is None, reason="GnuCOBOL not installed")
 
@@ -252,3 +254,22 @@ def test_dependencies_find_calls_transfers_and_copybooks():
     assert d == {"calls": ["CEE3ABD"], "transfers": ["COMEN01C"], "copies": ["COCOM01Y", "DCLX"]}
     real = programs.dependencies(programs.source_path("CBSTM03A").read_text(encoding="latin-1"), set(), "CBSTM03A")
     assert "CBSTM03B" in real["calls"] and "COSTM01" in real["copies"]
+
+
+def test_cbimport_matches_on_bytes_that_are_not_what_the_field_expects():
+    """Packed fields holding text, and a binary debit with cents: both were wrong in the translation until random
+    records were tried. GnuCOBOL decides."""
+    import random
+    r, recs = random.Random(11), []
+    fills = [lambda n: " " * n, lambda n: "".join(r.choice("ABKMXZ 0159-.") for _ in range(n)),
+             lambda n: "".join(chr(r.randrange(256)) for _ in range(n))]
+    for fill in fills:
+        for kind in "CAXTDZ":
+            recs.append(kind + fill(26) + "\0\0\0" + chr(len(recs) + 1) + fill(469))
+    debit = recs[1][:27] + "\0\0\0\x63" + recs[1][31:120] + (12550).to_bytes(8, "big").decode("latin-1") + recs[1][128:]
+    files = {"EXPFILE": recs + [debit]}
+    got = run_test(files, module="CBIMPORT")
+    assert got["ACCTOUT"][-1][90:102] == "00000001255{"
+    from runner.parity import check
+    case = {"test_id": "T", "files": files, "golden": {**raw_outputs(got, "CBIMPORT"), "rc": got["rc"]}}
+    assert check("correct", [case], mod="CBIMPORT")["diffs"] == []

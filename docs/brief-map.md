@@ -21,9 +21,11 @@ with the test suite run on GnuCOBOL 3.1.2 in WSL Ubuntu 24.04.
 | Deployable service | Render (live) and local Docker (`docker compose up`). Cloud Run is a written guide only, not deployed |
 | Typical workflow | The seven steps, linked to their screens, under "The full workflow, step by step" on Home |
 
-## Known gap found during this check
+## Gap found during this check, since closed
 
 On the live run, all 16 generated tests ended with return code 16. Gemini supplied ACCTFILE records for
 new accounts but no matching XREFFILE records, so CBACT04C abended with `ACCOUNT NOT FOUND` /
 `ERROR READING XREF FILE`. Line coverage stopped at 30.5% and arm coverage at 25.0%. The generation prompt
-needs to require an XREFFILE record for every new account. Not fixed in this branch.
+needed to require an XREFFILE record for every new account.
+
+No longer the case: in the evaluation of 22 Dec 2026 (`eval/results.md`), CBACT04C reached 99.7% of lines and 98.9% of arms.

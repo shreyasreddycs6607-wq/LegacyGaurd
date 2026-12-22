@@ -77,3 +77,11 @@ def test_dead_else_of_a_read_loop_is_found_and_nothing_less_certain():
     assert arm["id"] == "B01.else" and arm["start"] <= 220 <= arm["end"] and "line 188" in arm["dead"]
     found = {m: dead(programs.patched_source(m)) for m in programs.BATCH}
     assert found["CBTRN02C"] == ["B01.else"] and found["CBEXPORT"] == [] == found["CBSTM03A"]
+
+
+def test_open_error_arm_is_the_check_after_the_open_not_the_first_check():
+    from runner import programs
+    from runner.branches import open_error_arms, program_map
+    pm = program_map(programs.patched_source("CBACT01C"))  # its READ paragraph comes before its OPEN paragraph
+    arm = open_error_arms(pm)["ACCTFILE"]
+    assert next(b["line"] for b in pm["branches"] if arm in [a["id"] for a in b["arms"]]) == 320

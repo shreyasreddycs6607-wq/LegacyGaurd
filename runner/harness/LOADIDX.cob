@@ -15,7 +15,7 @@
                   ORGANIZATION IS LINE SEQUENTIAL.
            SELECT TCAT-OUT ASSIGN TO TCATBALF
                   ORGANIZATION IS INDEXED
-                  ACCESS MODE IS SEQUENTIAL
+                  ACCESS MODE IS RANDOM
                   RECORD KEY IS TO-KEY
                   FILE STATUS IS WS-ST.
            SELECT XREF-OUT ASSIGN TO XREFFILE

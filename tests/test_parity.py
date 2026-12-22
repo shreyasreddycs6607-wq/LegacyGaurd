@@ -38,3 +38,10 @@ def test_missing_file_matches_gnucobol_in_both_translations(key):
     for tr in ("correct", "bug"):
         r = check(tr, case)
         assert r["tests_passed"] == 1, r["diffs"]
+
+
+def test_a_translation_that_crashes_on_one_test_is_a_difference_not_an_error():
+    import types
+    mod = types.SimpleNamespace(run=lambda files: 1 / 0)
+    r = check("correct", [{"test_id": "T1", "files": {}, "golden": {"rc": 0}}], pymod=mod)
+    assert r["tests_passed"] == 0 and r["diffs"][0]["field"] == "(crash)" and "ZeroDivisionError" in r["diffs"][0]["actual"]

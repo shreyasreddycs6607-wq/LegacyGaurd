@@ -1,13 +1,12 @@
 """Tests for multi-module baseline and eval.py (mocked runner so no cobc is needed)."""
 import json
-from pathlib import Path
+import shutil
 
 import pytest
 
 import eval as eval_mod
 from engine import analyze, baseline, db, gemini_client as gc, loop
-from runner import coverage, parity, paths as runner_paths
-from runner.copybook import Field
+from runner import coverage, parity, programs
 from tests.fakes import fake_gemini
 
 
@@ -25,44 +24,36 @@ def isolated(tmp_path, monkeypatch):
     gc._client = None
 
 
-def test_compat_call_filters_unsupported_kwargs():
-    def only_a(a, b=2):
-        return a + b
-
-    def with_kw(a, **kw):
-        return a, kw
-
-    assert baseline.compat_call(only_a, 3, module="CBACT01C", b=4) == 7
-    assert baseline.compat_call(with_kw, 3, module="CBACT01C") == (3, {"module": "CBACT01C"})
-
-
-def test_baseline_schema_and_prompt_multi_module(tmp_path, monkeypatch):
-    src = tmp_path / "CBACT01C.cbl"
-    src.write_text("       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CBACT01C.\n       PROCEDURE DIVISION.\n           STOP RUN.\n")
-    monkeypatch.setattr(runner_paths, "get_module", lambda m: {
-        "source": src, "input_keys": ["ACCTFILE"], "output_keys": ["OUTFILE"]
-    }, raising=False)
-    monkeypatch.setattr(baseline, "file_schema", lambda k: {"type": "array"})
-    monkeypatch.setattr(baseline, "layout", lambda k: [
-        Field("OUT-ID", 0, 5, "9", 0),
-        Field("OUT-AMT", 5, 7, "S9", 2),
-        Field("FILLER", 12, 10, "X", 0),
-    ])
-
+def test_baseline_schema_and_prompt_come_from_the_programs_own_files():
     schema, out_prop, out_key, fields = baseline.schema_for("CBACT01C")
-    assert out_prop == "expected_outputs" and out_key == "OUTFILE"
-    assert fields == ["OUT-ID", "OUT-AMT"]
-    assert "OUTFILE" in baseline.prompt("CBACT01C")
-    assert "CBACT04C" in baseline.prompt("CBACT04C")
-    assert baseline.schema_for("CBACT04C")[1] == "expected_transact"
+    assert out_prop == "expected_outputs" and out_key == "OUTFILE" and "OUT-ACCT-ID" in fields
+    assert list(schema["properties"]["tests"]["items"]["properties"]["inputs"]["properties"]) == ["ACCTFILE"]
+    assert "OUTFILE output records" in baseline.prompt("CBACT01C")
+    assert baseline.schema_for("CBACT02C")[2:] == ("stdout", ["line"])  # writes no file: its DISPLAY lines are guessed
+    assert "DISPLAY output lines" in baseline.prompt("CBACT02C")
+    assert "CBACT04C" in baseline.prompt("CBACT04C") and baseline.schema_for("CBACT04C")[1] == "expected_transact"
+
+
+@pytest.mark.skipif(shutil.which("cobc") is None, reason="needs GnuCOBOL")
+@pytest.mark.parametrize("mid", ["CBACT02C", "CBACT01C", "CSUTLDTC"])
+def test_every_source_really_runs_for_other_programs(mid, monkeypatch):
+    """Nothing about the runner is mocked: a program name lost on the way would fail here."""
+    monkeypatch.setattr(analyze, "out_path", lambda m: analyze.OUT.with_name(m + ".json"))
+    gc._client = lambda model, prompt, schema: (
+        {"tests": [{"description": "sample", "inputs": {}, "expected_outputs": [{"line": "?"}]}]}
+        if "Write 10 unit tests" in prompt else {}, 1, 1)
+    r = {x["source"]: x for x in eval_mod.evaluate(1, [mid])["runs"]}
+    assert all(x["ok"] for x in r.values()), r
+    assert r["baseline"]["wrong_expected"] > 50 and r["baseline"]["line_pct"] == r["sample_data"]["line_pct"] > 0
+    assert r["legacyguard"]["arm_pct"] >= r["sample_data"]["arm_pct"] and r["legacyguard"]["parity"]["correct_passed"] == r["legacyguard"]["parity"]["tests"]
 
 
 def test_discover_modules_and_translations(monkeypatch):
-    monkeypatch.setattr(runner_paths, "list_modules", lambda: [
-        {"module": "CBACT04C", "status": "ready"},
-        {"module": "CBACT01C", "status": "ready"},
-        {"module": "CBIMPORT", "status": "unsupported", "reason": "Uses unsupported clause"},
-    ], raising=False)
+    monkeypatch.setattr(programs, "catalog", lambda: [
+        {"id": "CBACT04C", "status": "ready", "reason": ""},
+        {"id": "CBACT01C", "status": "ready", "reason": ""},
+        {"id": "CBIMPORT", "status": "unsupported", "reason": "Uses unsupported clause"},
+    ])
     sup, unsup = eval_mod.discover_modules()
     assert sup == ["CBACT04C", "CBACT01C"]
     assert unsup == [{"module": "CBIMPORT", "status": "unsupported", "reason": "Uses unsupported clause"}]
@@ -82,9 +73,9 @@ def test_discover_modules_and_translations(monkeypatch):
 def test_baseline_run_counts_wrong_fields(monkeypatch):
     fake_res = {"rc": 0, "stdout": "", "TRANSACT": ["R1"], "ACCTFILE": [],
                 "duration_ms": 5, "lines_hit": [10], "executable": [10, 11], "arms_hit": ["B01.then"]}
-    monkeypatch.setattr(baseline, "run_test", lambda files: fake_res)
-    monkeypatch.setattr(baseline, "encode_inputs", lambda inp: {"TCATBALF": ["REC"]})
-    monkeypatch.setattr(baseline, "decode_outputs", lambda r: {"TRANSACT": [
+    monkeypatch.setattr(baseline, "run_test", lambda files, module: fake_res)
+    monkeypatch.setattr(baseline, "encode_inputs", lambda inp, mid: {"TCATBALF": ["REC"]})
+    monkeypatch.setattr(baseline, "decode_outputs", lambda r, mid: {"TRANSACT": [
         {"TRAN-ID": "2022071800000001", "TRAN-TYPE-CD": "01", "TRAN-CAT-CD": "1",
          "TRAN-SOURCE": "System", "TRAN-DESC": "Interest", "TRAN-AMT": "12.50", "TRAN-CARD-NUM": "4000"}
     ]})
@@ -94,19 +85,19 @@ def test_baseline_run_counts_wrong_fields(monkeypatch):
 
 
 def test_evaluate_multi_module_writes_reports_and_keeps_failures(tmp_path, monkeypatch):
-    monkeypatch.setattr(runner_paths, "list_modules", lambda: [
-        {"module": "CBACT04C", "status": "ready"},
-        {"module": "CBACT01C", "status": "ready"},
-        {"module": "CBIMPORT", "status": "unsupported", "reason": "REDEFINES"},
-    ], raising=False)
-    monkeypatch.setattr(eval_mod, "analyze", lambda module="CBACT04C": gc.call_json(
-        "analyze", f"analyze {module}", {}, "gemini-flash-latest"))
+    monkeypatch.setattr(programs, "catalog", lambda: [
+        {"id": "CBACT04C", "status": "ready", "reason": ""},
+        {"id": "CBACT01C", "status": "ready", "reason": ""},
+        {"id": "CBIMPORT", "status": "unsupported", "reason": "REDEFINES"},
+    ])
+    monkeypatch.setattr(eval_mod, "analyze", lambda mid: gc.call_json(
+        "analyze", f"analyze {mid}", {}, "gemini-flash-latest"))
     monkeypatch.setattr(eval_mod, "run_test", lambda files, module="CBACT04C": {
         "rc": 0, "stdout": "", "TRANSACT": [], "ACCTFILE": [], "duration_ms": 10,
         "lines_hit": [1, 2], "executable": [1, 2, 3, 4], "arms_hit": ["B01.then"],
     })
     monkeypatch.setattr(loop, "record_run", lambda *a, **k: {"run_id": "R0001", "outputs": {}})
-    monkeypatch.setattr(coverage, "summary", lambda hit, arms, exe: {
+    monkeypatch.setattr(coverage, "summary", lambda hit, arms, exe, all_arms: {
         "line_pct": 50.0, "arm_pct": 50.0, "lines_total": 4, "lines_hit": 2,
         "arms_total": 2, "arms_hit": 1, "uncovered_arms": ["B01.else"],
     })
@@ -116,7 +107,7 @@ def test_evaluate_multi_module_writes_reports_and_keeps_failures(tmp_path, monke
         else {"line_pct": 60.0, "arm_pct": 55.0, "wrong_pct": 25.0, "fields_wrong": 2, "fields_guessed": 8}
     ))
 
-    def fake_loop_run(job=None, quiet=True, module="CBACT04C"):
+    def fake_loop_run(job, quiet):
         db.execute("INSERT INTO tests (id, module, job_id, round, target_arm, rationale, inputs, status)"
                    " VALUES (?,?,?,?,?,?,?,?)",
                    (db.next_id("tests", "id", "T", 3), job["module"], job["job_id"], 1,
@@ -130,12 +121,12 @@ def test_evaluate_multi_module_writes_reports_and_keeps_failures(tmp_path, monke
                 "line_pct": 80.0, "arm_pct": 75.0}
 
     monkeypatch.setattr(loop, "run", fake_loop_run)
-    monkeypatch.setattr(eval_mod, "encode_inputs", lambda inp, module="CBACT04C": {"TCATBALF": ["REC"]})
+    monkeypatch.setattr(eval_mod, "encode_inputs", lambda inp, mid: {"TCATBALF": ["REC"]})
     monkeypatch.setattr(parity, "TRANSLATIONS", {
         "CBACT04C": {"correct": "c1", "bug": "b1"},
         "CBACT01C": {"correct": "c2", "bug_1": "b2", "bug_2": "b3"},
     })
-    monkeypatch.setattr(parity, "check", lambda tr, cases, module="CBACT04C": {
+    monkeypatch.setattr(parity, "check", lambda tr, cases, mod: {
         "translation": tr, "tests_run": len(cases),
         "tests_passed": len(cases) if tr == "correct" else 0,
         "diffs": [] if tr == "correct" else [{"test_id": "T001", "field": "F", "expected": "1", "actual": "2"}],
@@ -162,14 +153,14 @@ def test_evaluate_multi_module_writes_reports_and_keeps_failures(tmp_path, monke
 
 def test_evaluate_works_on_429_using_replay_cache(tmp_path, monkeypatch):
     # First warm the cache cleanly, then force LG_SIMULATE_429=1 to prove cache fallback works end-to-end.
-    monkeypatch.setattr(runner_paths, "list_modules", lambda: [{"module": "CBACT04C", "status": "ready"}], raising=False)
-    monkeypatch.setattr(eval_mod, "analyze", lambda: gc.call_json("analyze", "p-analyze", {}, "gemini-flash-latest"))
-    monkeypatch.setattr(eval_mod, "run_test", lambda files: {
+    monkeypatch.setattr(programs, "catalog", lambda: [{"id": "CBACT04C", "status": "ready", "reason": ""}])
+    monkeypatch.setattr(eval_mod, "analyze", lambda mid: gc.call_json("analyze", "p-analyze", {}, "gemini-flash-latest"))
+    monkeypatch.setattr(eval_mod, "run_test", lambda files, module: {
         "rc": 0, "stdout": "", "TRANSACT": [], "ACCTFILE": [], "duration_ms": 5,
         "lines_hit": [1], "executable": [1, 2], "arms_hit": ["B01.then"],
     })
     monkeypatch.setattr(loop, "record_run", lambda *a, **k: {"run_id": "R0001", "outputs": {}})
-    monkeypatch.setattr(coverage, "summary", lambda hit, arms, exe: {
+    monkeypatch.setattr(coverage, "summary", lambda hit, arms, exe, all_arms: {
         "line_pct": 50.0, "arm_pct": 50.0, "lines_total": 2, "lines_hit": 1,
         "arms_total": 2, "arms_hit": 1, "uncovered_arms": ["B01.else"],
     })
@@ -177,11 +168,11 @@ def test_evaluate_works_on_429_using_replay_cache(tmp_path, monkeypatch):
         gc.call_json("baseline", "p-baseline", {}, "gemini-flash-lite-latest"),
         {"line_pct": 50.0, "arm_pct": 50.0, "wrong_pct": 10.0, "fields_wrong": 1, "fields_guessed": 10},
     )[1])
-    monkeypatch.setattr(loop, "run", lambda job=None, quiet=True: (
+    monkeypatch.setattr(loop, "run", lambda job, quiet: (
         gc.call_json("generate", "p-generate", {}, "gemini-flash-lite-latest"),
         {**job, "status": "done", "round": 1, "stop_reason": "plateau", "line_pct": 75.0, "arm_pct": 75.0},
     )[1])
-    monkeypatch.setattr(parity, "check", lambda tr, cases: {
+    monkeypatch.setattr(parity, "check", lambda tr, cases, mod: {
         "translation": tr, "tests_run": 0, "tests_passed": 0, "diffs": [], "note": "ok",
     })
 
@@ -200,8 +191,15 @@ def test_parity_for_job_uses_unverified_tests_that_ran(monkeypatch):
     for rid, tid in (("R1", "T001"), ("R2", "T002")):  # T003 never ran
         db.execute("INSERT INTO runs (run_id, test_id, rc, outputs) VALUES (?,?,?,?)",
                    (rid, tid, 0, json.dumps({"_raw": {"TRANSACT": []}})))
-    monkeypatch.setattr(eval_mod, "encode_inputs", lambda inp, module="CBACT04C": {})
+    monkeypatch.setattr(eval_mod, "encode_inputs", lambda inp, mid: {})
     seen = []
-    monkeypatch.setattr(parity, "check", lambda tr, cases, module="CBACT04C": seen.append(
+    monkeypatch.setattr(parity, "check", lambda tr, cases, mod: seen.append(
         [c["test_id"] for c in cases]) or {"tests_run": len(cases), "tests_passed": len(cases), "diffs": []})
     assert eval_mod.parity_for_job("J1")["tests"] == 2 and seen[0] == ["T001", "T002"]
+
+
+def test_the_summary_adds_up_bugs_and_changes_over_the_modules():
+    row = lambda m, caught, noticed: {"module": m, "source": "legacyguard", "ok": True, "line_pct": 100.0, "arm_pct": None,
+                                      "parity": {"bugs_caught": caught, "bugs_total": 1}, "mutation": {"caught": noticed, "mutants": 10}}
+    s = eval_mod.summarize([row("A", 1, 7), row("B", 0, 3)])[-1]
+    assert (s["bugs_caught"], s["bugs_total"], s["changes_noticed"], s["changes_tried"]) == (1, 2, 10, 20) and s["arm_pct"] is None
