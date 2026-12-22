@@ -68,7 +68,7 @@ const ERROR_TITLE: Record<ErrorCode, string> = {
 const ERROR_HINT: Partial<Record<ErrorCode, string>> = {
   gemini_unavailable: 'Retries with backoff were used up. Try again later, or turn on replay mode in About to use saved replies.',
   replay_miss: 'Turn replay mode off in About to call Gemini live, then try again.',
-  not_found: 'Load the CBACT04C sample on Home first.',
+  not_found: 'Load a program on Home first.',
   compile_error: 'The compiler message below names the file and line.',
 }
 

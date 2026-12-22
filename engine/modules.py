@@ -1,16 +1,18 @@
 """Module registry: which COBOL programs the app knows, and whether each can run.
 
-Status: ready (has a test harness and compiles), unsupported (CICS, SQL or no harness yet),
-failed (cobc rejects it). Only CBACT04C has a harness, so it is the only program that can be ready.
+Status: ready (runs on GnuCOBOL with a harness), subroutine (runs through its caller), unsupported
+(CICS, DB2, IMS, MQ, or an upload with no harness), failed (cobc rejects it). The bundled programs are
+the CardDemo programs in samples/, classified by runner/programs.py.
 """
 import re
 import subprocess
 from pathlib import Path
 
 from engine import db
-from runner.paths import CPY, SOURCE
+from runner import programs
+from runner.paths import CPY
 
-BUNDLED = {"CBACT04C": (SOURCE, CPY)}
+BUNDLED = {c["id"]: c for c in programs.catalog()}
 
 
 def store_dir() -> Path:
@@ -39,12 +41,12 @@ def _upsert(mid, name, source, copy_dir, status, reason):
 
 
 NO_HARNESS = ("It compiles, but it has no test harness yet (driver, file loaders, record layouts), "
-              "so it cannot be run. Only CBACT04C has one in this prototype.")
+              "so it cannot be run. Only the bundled CardDemo batch programs have one in this prototype.")
 
 
 def ensure_bundled() -> None:
-    for mid, (src, cpy) in BUNDLED.items():
-        _upsert(mid, mid, src, cpy, "ready", "")
+    for mid, c in BUNDLED.items():
+        _upsert(mid, mid, programs.source_path(mid), CPY, c["status"], c["reason"])
     # Rows saved as ready before uploads stopped being marked ready without a harness.
     db.execute(f"UPDATE modules SET status='unsupported', reason=? WHERE status='ready'"
                f" AND id NOT IN ({','.join('?' * len(BUNDLED))})", (NO_HARNESS, *BUNDLED))

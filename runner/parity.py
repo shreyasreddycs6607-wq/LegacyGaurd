@@ -8,11 +8,11 @@ from runner.paths import INPUT_KEYS, MISSING, sample_records
 # Fields that vary between runs even with pinned COB_CURRENT_DATE.
 # GnuCOBOL's FUNCTION CURRENT-DATE reads wall-clock time regardless of
 # COB_CURRENT_DATE, so TRAN-ORIG-TS and TRAN-PROC-TS differ across runs.
-MASKED = {"TRAN-ORIG-TS", "TRAN-PROC-TS", "DALYTRAN-ORIG-TS", "DALYTRAN-PROC-TS"}
+MASKED = {"TRAN-ORIG-TS", "TRAN-PROC-TS", "DALYTRAN-ORIG-TS", "DALYTRAN-PROC-TS", "EXPORT-TIMESTAMP"}
 
 NOTE = "Evidence within the tested inputs. Inputs outside them were not checked."
 
-# Translation modules per program.
+# Translation modules per program: each one matches GnuCOBOL on the program's sample data (tests/test_programs.py).
 # 'correct' and 'bug' are the standard keys; additional bugs can be bug2, bug3...
 TRANSLATIONS = {
     "CBACT04C": {
@@ -39,14 +39,6 @@ TRANSLATIONS = {
         "correct": "translations.cbtrn02c",
         "bug":     "translations.cbtrn02c_bug",
     },
-    "CBTRN03C": {
-        "correct": "translations.cbtrn03c",
-        "bug":     "translations.cbtrn03c_bug",
-    },
-    "CBACT01C": {
-        "correct": "translations.cbact01c",
-        "bug":     "translations.cbact01c_bug",
-    },
 }
 
 
@@ -56,64 +48,53 @@ def translations_for(module: str) -> dict:
 
 
 def _output_keys_for(module: str) -> list[str]:
-    """Which output file keys to compare for a given module."""
-    output_map = {
-        "CBACT04C": ["TRANSACT", "ACCTFILE"],
-        "CBACT02C": [],   # output is stdout only
-        "CBACT03C": [],
-        "CBCUS01C": [],
-        "CBTRN01C": [],   # output is stdout only
-        "CBTRN02C": ["DALYREJS"],
-        "CBTRN03C": ["TRANREPT"],
-        "CBACT01C": ["OUTFILE"],
-    }
-    return output_map.get(module, [])
+    """What to compare: every output file the program writes, and what it DISPLAYs."""
+    if module == "CBACT04C":
+        return ["TRANSACT", "ACCTFILE"]
+    from runner import programs
+    return programs.spec(module).outputs + ["stdout"]
+
+
+def _layout(key, module):
+    if module == "CBACT04C":
+        return layout(key)
+    from runner import programs
+    return programs.spec(module).layout(key)
 
 
 def _rows(key, records, module="CBACT04C"):
-    """Decode records to field dicts, masking non-deterministic fields."""
-    # For modules whose outputs don't have copybooks (plain text), return as-is
-    plain_keys = {"DALYREJS", "TRANREPT", "OUTFILE", "CARDFILE_OUT"}
-    if key in plain_keys:
-        return [{"line": r} for r in records]
-
-    from runner.paths import FILES
-    try:
-        if key in FILES:
-            L = layout(key)
-        else:
-            return [{"line": r} for r in records]
-    except Exception:
-        return [{"line": r} for r in records]
-
+    """Decode records to field dicts, masking timestamps the program takes from the clock."""
+    L = _layout(key, module)
     out = []
     for r in records:
-        v = decode(L, r)
-        out.append({f.name: fmt(f, v[f.name]) for f in L
+        try:
+            v = decode(L, r)
+        except ValueError:  # not numeric where the layout says it should be: compare the bytes
+            out.append({"record": r.rstrip()})
+            continue
+        out.append({f.name: fmt(f, v[f.name]).rstrip() for f in L
                     if not f.name.startswith("FILLER") and f.name not in MASKED})
     return out
+
+
+def _stdout_diff(test_id, golden, actual):
+    # DISPLAY pads a record with spaces; trailing spaces carry no meaning in a listing
+    g = [l.rstrip() for l in (golden.get("stdout") or "").strip().splitlines()]
+    a = [l.rstrip() for l in (actual.get("stdout") or "").strip().splitlines()]
+    for i in range(max(len(g), len(a))):
+        gl = g[i] if i < len(g) else "<missing>"
+        al = a[i] if i < len(a) else "<missing>"
+        if gl != al:
+            return [{"test_id": test_id, "file": "stdout", "record": i, "field": "line", "expected": gl, "actual": al}]
+    return []
 
 
 def compare(test_id: str, golden: dict, actual: dict, module: str = "CBACT04C") -> list[dict]:
     diffs = []
     keys = _output_keys_for(module)
-
-    # For programs with no file output, compare stdout
-    if not keys:
-        g_out = (golden.get("stdout") or "").strip()
-        a_out = (actual.get("stdout") or "").strip()
-        if g_out != a_out:
-            g_lines = g_out.splitlines()
-            a_lines = a_out.splitlines()
-            for i in range(max(len(g_lines), len(a_lines))):
-                gl = g_lines[i] if i < len(g_lines) else "<missing>"
-                al = a_lines[i] if i < len(a_lines) else "<missing>"
-                if gl != al:
-                    diffs.append({"test_id": test_id, "file": "stdout", "record": i,
-                                  "field": "line", "expected": gl, "actual": al})
-                    break
-        return diffs
-
+    if "stdout" in keys:
+        diffs += _stdout_diff(test_id, golden, actual)
+        keys = [k for k in keys if k != "stdout"]
     for key in keys:
         exp = _rows(key, golden.get(key, []), module)
         got = _rows(key, actual.get(key, []), module)
@@ -158,8 +139,12 @@ def check(translation: str, cases: list[dict], mod: str = "CBACT04C", pymod=None
             files = {k: c.get("files", {}).get(k) or sample_records(k) for k in INPUT_KEYS}
             if c.get("files", {}).get("TRANSACT") == MISSING:
                 files["TRANSACT"] = MISSING
-        else:
-            files = c.get("files", {})
+        else:  # the translation sees exactly the files GnuCOBOL saw, samples included
+            from runner import programs
+            given = c.get("files", {})
+            files = {k: given[k] if k in given else programs.sample_records(mod, k)
+                     for k in programs.spec(mod).inputs}
+            files.update({k: v for k, v in given.items() if k not in files})
         actual = pymod.run(files)
         d = compare(c["test_id"], c["golden"], actual, module=mod)
         if actual.get("rc", 0) != c["golden"].get("rc", 0):

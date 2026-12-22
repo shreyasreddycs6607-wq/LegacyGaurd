@@ -31,7 +31,10 @@ def _env(work: Path) -> dict:
     return env
 
 
-def run_test(files: dict[str, list[str]] | None = None, timeout: int = 30) -> dict:
+def run_test(files: dict[str, list[str]] | None = None, timeout: int = 30, module: str = "CBACT04C") -> dict:
+    if module != "CBACT04C":
+        from runner import genrun
+        return genrun.run(module, files, timeout)
     files = files or {}
     build()
     with _lock, tempfile.TemporaryDirectory(prefix="lg-run-") as tmp:

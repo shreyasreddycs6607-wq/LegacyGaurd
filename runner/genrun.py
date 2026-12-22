@@ -1,0 +1,229 @@
+"""Build and run any batch program from runner/programs.py on GnuCOBOL, with coverage.
+
+Indexed files are loaded and unloaded by small COBOL programs generated from each file's record length
+and keys, so no program needs a hand-written loader. CBACT04C keeps its own runner (runner/run.py).
+"""
+import hashlib
+import os
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from runner import coverage
+from runner.build import CompileError, cobc
+from runner.paths import BUILD, CPY, HARNESS, MISSING
+from runner.programs import CALLEES, patched_source, sample_records, spec
+
+COB_FLAGS = ["-std=ibm", "-fsign=EBCDIC", "-fdefaultbyte=32", "-g", "-A", "--coverage -fno-lto -O0",
+             "-Q", "--coverage -fno-lto", "-I", str(CPY)]
+STUBS = [  # IBM services and CardDemo assembler routines the batch programs call
+    (["-m", "-free", "-o", "CEE3ABD.so", str(HARNESS / "CEE3ABD.cob")], "CEE3ABD.so"),
+    (["-m", "-free", "-o", "COBDATFT.so", str(HARNESS / "COBDATFT.cob")], "COBDATFT.so"),
+    (["-m", "-o", "MVSWAIT.so", str(HARNESS / "MVSWAIT.c")], "MVSWAIT.so"),
+    (["-m", "-o", "CEEDAYS.so", str(HARNESS / "CEEDAYS.c")], "CEEDAYS.so"),
+    (["-x", "-free", "-o", "DRVDTC", str(HARNESS / "DRVDTC.cob")], "DRVDTC"),
+]
+GEN = BUILD / "gen"
+
+
+def _stale(target: Path, stamp: str) -> bool:
+    s = target.with_name(target.name + ".stamp")
+    if target.exists() and s.exists() and s.read_text() == stamp:
+        return False
+    return True
+
+
+def _mark(target: Path, stamp: str) -> None:
+    target.with_name(target.name + ".stamp").write_text(stamp)
+
+
+def _compile(args: list[str], target: Path, stamp: str, cwd: Path = BUILD) -> None:
+    if not _stale(target, stamp):
+        return
+    p = cobc(args, cwd=cwd)
+    if p.returncode != 0:
+        raise CompileError(f"{target.name}: {(p.stderr or p.stdout).strip()[:2000]}")
+    _mark(target, stamp)
+
+
+def build(mid: str) -> None:
+    BUILD.mkdir(exist_ok=True)
+    GEN.mkdir(exist_ok=True)
+    for args, out in STUBS:
+        src = Path(args[-1])
+        _compile(args, BUILD / out, hashlib.sha256(src.read_bytes()).hexdigest())
+    for m in [*CALLEES.get(mid, []), mid]:
+        text = patched_source(m)
+        cpys = "".join(sorted(p.name for p in CPY.iterdir()))
+        stamp = hashlib.sha256((text + cpys + " ".join(COB_FLAGS)).encode("latin-1")).hexdigest()
+        (BUILD / f"{m}.cbl").write_text(text, encoding="latin-1")  # gcov maps lines to this copy
+        _compile(["-m", *COB_FLAGS, "-o", f"{m}.so", f"{m}.cbl"], BUILD / f"{m}.so", stamp)
+
+
+# ── generated loader / unloader for one indexed-file shape ────────────────────
+
+def _key_record(name: str, off: int, length: int, reclen: int) -> str:
+    rest = reclen - off - length
+    return (f"01 {name}-R.\n" + (f"   05 FILLER PIC X({off}).\n" if off else "")
+            + f"   05 {name} PIC X({length}).\n" + (f"   05 FILLER PIC X({rest}).\n" if rest else ""))
+
+
+def _ix_program(name: str, mode: str, reclen: int, key: tuple[int, int], alts: list) -> str:
+    """mode 'load': fixed records LGSEQ -> indexed LGIDX. mode 'unload': the reverse, in key order."""
+    alt_sel = "".join(f"\n        ALTERNATE RECORD KEY IS K{i + 1}" + (" WITH DUPLICATES" if d else "")
+                      for i, (_, _, d) in enumerate(alts))
+    alt_rec = "".join(_key_record(f"K{i + 1}", o, n, reclen) for i, (o, n, _) in enumerate(alts))
+    if mode == "load":
+        body = """    OPEN INPUT SEQ-F OUTPUT IX-F
+    PERFORM UNTIL WS-S1 NOT = '00'
+        READ SEQ-F
+        IF WS-S1 = '00'
+            WRITE IX-REC FROM SEQ-REC
+            IF WS-S2 NOT = '00' AND WS-S2 NOT = '02'
+                DISPLAY 'LOADER: RECORD NOT LOADED, STATUS ' WS-S2 ' KEY ' K0
+            END-IF
+        END-IF
+    END-PERFORM"""
+    else:
+        body = """    OPEN INPUT IX-F OUTPUT SEQ-F
+    IF WS-S2 NOT = '00'
+        STOP RUN
+    END-IF
+    PERFORM UNTIL WS-S2 NOT = '00' AND WS-S2 NOT = '02'
+        READ IX-F NEXT RECORD
+        IF WS-S2 = '00' OR WS-S2 = '02'
+            WRITE SEQ-REC FROM IX-REC
+        END-IF
+    END-PERFORM"""
+    return f"""IDENTIFICATION DIVISION.
+PROGRAM-ID. {name}.
+ENVIRONMENT DIVISION.
+INPUT-OUTPUT SECTION.
+FILE-CONTROL.
+    SELECT SEQ-F ASSIGN TO LGSEQ ORGANIZATION IS SEQUENTIAL FILE STATUS IS WS-S1.
+    SELECT IX-F ASSIGN TO LGIDX ORGANIZATION IS INDEXED ACCESS MODE IS DYNAMIC
+        RECORD KEY IS K0{alt_sel}
+        FILE STATUS IS WS-S2.
+DATA DIVISION.
+FILE SECTION.
+FD SEQ-F RECORD CONTAINS {reclen} CHARACTERS.
+01 SEQ-REC PIC X({reclen}).
+FD IX-F RECORD CONTAINS {reclen} CHARACTERS.
+01 IX-REC PIC X({reclen}).
+{_key_record("K0", key[0], key[1], reclen)}{alt_rec}WORKING-STORAGE SECTION.
+01 WS-S1 PIC XX VALUE '00'.
+01 WS-S2 PIC XX VALUE '00'.
+PROCEDURE DIVISION.
+{body}
+    CLOSE SEQ-F IX-F
+    STOP RUN.
+"""
+
+
+def _ix_tool(mode: str, reclen: int, key: tuple[int, int], alts: list) -> Path:
+    sig = f"{reclen}_{key[0]}_{key[1]}" + "".join(f"_{o}_{n}{'d' if d else ''}" for o, n, d in alts)
+    name = f"{'LD' if mode == 'load' else 'UL'}{hashlib.sha1(sig.encode()).hexdigest()[:6].upper()}"
+    exe = GEN / name
+    src = _ix_program(name, mode, reclen, key, alts)
+    (GEN / f"{name}.cob").write_text(src)
+    _compile(["-x", "-free", "-o", name, f"{name}.cob"], exe, hashlib.sha256(src.encode()).hexdigest(), cwd=GEN)
+    return exe
+
+
+# ── one run ────────────────────────────────────────────────────────────────────
+
+def _records_bytes(recs: list[str], reclen: int, line: bool) -> bytes:
+    return "".join(r.ljust(reclen)[:reclen] + ("\n" if line else "") for r in recs).encode("latin-1")
+
+
+def _read_records(path: Path, reclen: int, line: bool) -> list[str]:
+    if not path.exists():
+        return []
+    raw = path.read_bytes().decode("latin-1")
+    if line:
+        return [l.ljust(reclen) for l in raw.split("\n") if l]
+    return [raw[i:i + reclen] for i in range(0, len(raw), reclen)]
+
+
+def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
+    from runner.run import _lock  # one COBOL run at a time, shared with CBACT04C's runner
+    files = files or {}
+    p = spec(mid)
+    build(mid)
+    with _lock, tempfile.TemporaryDirectory(prefix=f"lg-{mid.lower()}-") as tmp:
+        work = Path(tmp)
+        env = dict(os.environ, COB_LIBRARY_PATH=str(BUILD), COB_CURRENT_DATE="2022/07/18 00:00:00",
+                   GCOV_PREFIX=str(work), GCOV_PREFIX_STRIP="99")
+        log, unload = [], []
+        for f in p.files:
+            line = f.org == "LINE SEQUENTIAL"
+            path = work / (f"{f.key}.idx" if f.org == "INDEXED" else f"{f.key}.dat")
+            env[f"DD_{f.key}"] = str(path)
+            given = files.get(f.key)
+            if given == MISSING:  # not there at run time: its OPEN fails
+                env[f"DD_{f.key}"] = str(work / "no-such-folder" / path.name)
+                continue
+            if f.is_input:
+                recs = given if given is not None else sample_records(mid, f.key)
+                if f.org == "INDEXED" and f.key_span:
+                    seq = work / f"{f.key}.load"
+                    seq.write_bytes(_records_bytes(recs, f.reclen, False))
+                    r = subprocess.run([str(_ix_tool("load", f.reclen, f.key_span, f.alt_keys))], cwd=work,
+                                       env={**env, "DD_LGSEQ": str(seq), "DD_LGIDX": str(path)},
+                                       capture_output=True, text=True, timeout=timeout)
+                    log.append(r.stdout)
+                else:
+                    path.write_bytes(_records_bytes(recs, f.reclen, line))
+            if f.is_output and f.org == "INDEXED" and f.key_span:
+                unload.append(f)
+        for x in p.extras:  # SYSIN / CALLS
+            recs = files.get(x) if files.get(x) not in (None, MISSING) else sample_records(mid, x)
+            (work / f"{x}.dat").write_bytes(_records_bytes(recs, p.reclen(x), x == "SYSIN"))
+            env[f"DD_{x}"] = str(work / f"{x}.dat")
+        if p.entry == "call":
+            env["DD_RESULTS"] = str(work / "RESULTS.dat")
+        for g in work.glob("*.gcda"):  # loader coverage is not ours
+            g.unlink()
+        cmd = [str(BUILD / "DRVDTC")] if p.entry == "call" else ["cobcrun", mid]
+        stdin = (work / "SYSIN.dat").read_text(encoding="latin-1") if "SYSIN" in p.extras else ""
+        t0 = time.perf_counter()
+        try:
+            r = subprocess.run(cmd, cwd=work, env=env, input=stdin, capture_output=True, text=True,
+                               timeout=timeout, encoding="latin-1")
+            rc, out, sysout = r.returncode, r.stdout + r.stderr, r.stdout
+        except subprocess.TimeoutExpired as e:
+            rc, out, sysout = -1, f"{(e.stdout or b'')!s}\nTimed out after {timeout} s", ""
+        duration_ms = int((time.perf_counter() - t0) * 1000)
+
+        outputs = {}
+        for f in p.files:
+            if not f.is_output or files.get(f.key) == MISSING:
+                continue
+            path = work / (f"{f.key}.idx" if f.org == "INDEXED" else f"{f.key}.dat")
+            if f in unload and (path.exists() or any(work.glob(f"{f.key}.idx*"))):
+                seq = work / f"{f.key}.unload"
+                subprocess.run([str(_ix_tool("unload", f.reclen, f.key_span, f.alt_keys))], cwd=work,
+                               env={**env, "DD_LGSEQ": str(seq), "DD_LGIDX": str(path)},
+                               capture_output=True, text=True, timeout=timeout)
+                outputs[f.key] = _read_records(seq, f.reclen, False)
+            else:
+                outputs[f.key] = _read_records(path, f.reclen, f.org == "LINE SEQUENTIAL")
+        if p.entry == "call":
+            outputs["RESULTS"] = _read_records(work / "RESULTS.dat", 80, False)
+
+        gcda = next((g for g in work.glob("*.gcda") if g.name.startswith(f"{mid}.so")), None)
+        counts = coverage.lines_from_gcda(gcda, mid) if gcda else {}
+        hit = {n for n, c in counts.items() if c > 0}
+        arms = coverage.module_arms(mid)
+        return {
+            "rc": rc,
+            "stdout": ("".join(log) + out)[-20000:],
+            "sysout": sysout[-300000:],  # the program's own DISPLAY output, without runtime warnings
+            **outputs,
+            "output_keys": list(outputs),
+            "duration_ms": duration_ms,
+            "lines_hit": sorted(hit),
+            "executable": sorted(counts),
+            "arms_hit": coverage.arms_hit(hit, set(counts), arms=arms, counts=counts) if counts else [],
+        }

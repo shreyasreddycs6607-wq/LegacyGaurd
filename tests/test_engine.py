@@ -50,3 +50,30 @@ def test_loop_raises_coverage_and_logs_bad_records():
     assert all(f["status"] == "verified" and "fault-injection" in f["provenance"] for f in faults)
     assert any(l.startswith(tuple("0123456789")) and "Fault injection: 5 tests" in l for l in job["log"])
     assert job["rounds"][0]["round"] == 0 and job["rounds"][0]["verified"] == 5
+
+
+def test_loop_on_another_program_uses_its_own_files_and_prompt():
+    """CBTRN02C end to end: generic prompt and schema from its FDs, runs on GnuCOBOL, fault tests for its files."""
+    seen = []
+
+    def gemini(model, prompt, schema):
+        seen.append((prompt, schema))
+        if "Return JSON with:" in prompt:
+            return {"paragraphs": [], "arms": [], "files": [{"key": "DALYTRAN", "purpose": "daily transactions"}]}, 1, 1
+        bad_card = {"DALYTRAN-ID": "T1", "DALYTRAN-TYPE-CD": "01", "DALYTRAN-CAT-CD": 1, "DALYTRAN-AMT": 10.5,
+                    "DALYTRAN-CARD-NUM": "9999999999999999", "DALYTRAN-ORIG-TS": "2022-07-18-10.00.00.000000"}
+        return {"tests": [{"target_arm": "B20.else", "rationale": "card not in XREF", "inputs": {"DALYTRAN": [bad_card]}}]}, 1, 1
+
+    gc._client = gemini
+    job = loop.run(loop.new_job("CBTRN02C"), quiet=True)
+    assert job["status"] == "done", job.get("error")
+    prompt, schema = seen[-1]
+    assert "COBOL batch program CBTRN02C" in prompt and "Purpose: daily transactions" in prompt
+    assert set(schema["properties"]["tests"]["items"]["properties"]["inputs"]["properties"]) == {
+        "DALYTRAN", "XREFFILE", "ACCTFILE", "TCATBALF"}
+    tests = db.query("SELECT * FROM tests WHERE module='CBTRN02C'")
+    assert sum(t["round"] == 0 for t in tests) >= 4  # one fault test per file it opens
+    run = db.query("SELECT outputs FROM runs r JOIN tests t ON t.id = r.test_id WHERE t.rationale='card not in XREF'")[0]
+    out = __import__("json").loads(run["outputs"])
+    assert len(out["DALYREJS"]) == 1 and "_undecodable" not in out["DALYREJS"][0]  # the bad card was rejected
+    assert job["arm_pct"] > 0 and analyze.out_path("CBTRN02C").exists()

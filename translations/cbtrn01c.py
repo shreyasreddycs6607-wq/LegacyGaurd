@@ -1,41 +1,43 @@
-"""Python translation of CBTRN01C: post daily transactions by looking up card/account."""
-from pathlib import Path
+"""Python translation of CBTRN01C: for each daily transaction, look the card up in XREFFILE and the
+account in ACCTFILE, and DISPLAY what was found. Matches GnuCOBOL line for line, including two
+behaviours of the original: after the last READ hits end of file the loop body still runs once,
+so the last card is looked up again (or, on an empty file, a blank card is reported as unverified)."""
+from runner.paths import MISSING
+from translations._cobol import indexed, open_abend, records
 
-CPY = Path(__file__).resolve().parent.parent / "samples" / "cpy"
+OPENS = [("DALYTRAN", 350, "DAILY TRANSACTION FILE"), ("CUSTFILE", 500, "CUSTOMER FILE"),
+         ("XREFFILE", 50, "CROSS REF FILE"), ("CARDFILE", 150, "CARD FILE"),
+         ("ACCTFILE", 300, "ACCOUNT FILE"), ("TRANFILE", 350, "TRANSACTION FILE")]
+
+
+def lookup_key(card: str) -> str:
+    return card
 
 
 def run(files: dict) -> dict:
-    from runner.codec import decode, fmt_display as fmt
-    from runner.copybook import parse
-    from runner.paths import DATA
-
-    # Build XREF lookup: card_num -> acct_id
-    xref_records = files.get("XREFFILE") if files else None
-    if xref_records is None:
-        src = DATA / "cardxref.txt"
-        xref_records = src.read_text().splitlines() if src.exists() else []
-    xref_layout = parse((CPY / "CVACT03Y.cpy").read_text())
-    xref_map = {}
-    for rec in xref_records:
-        vals = decode(xref_layout, rec.ljust(50)[:50])
-        xref_map[str(vals["XREF-CARD-NUM"]).strip()] = vals["XREF-ACCT-ID"]
-
-    # Process daily transactions
-    tran_records = files.get("DALYTRAN") if files else None
-    if tran_records is None:
-        src = DATA / "dailytran.txt"
-        tran_records = src.read_text().splitlines() if src.exists() else []
-    tran_layout = parse((CPY / "CVTRA06Y.cpy").read_text())
-
-    output_lines = []
-    for rec in tran_records:
-        vals = decode(tran_layout, rec.ljust(350)[:350])
-        card_num = str(vals["DALYTRAN-CARD-NUM"]).strip()
-        acct_id = xref_map.get(card_num)
-        if acct_id is not None:
-            output_lines.append(f"CARD NUMBER: {card_num}")
-            output_lines.append(f"ACCOUNT ID : {int(acct_id):011d}")
+    got = {}
+    for key, reclen, name in OPENS:
+        got[key] = records("CBTRN01C", key, files, reclen)
+        if got[key] == MISSING:
+            return open_abend("CBTRN01C", f"ERROR OPENING {name}")
+    xref = {lookup_key(k): v for k, v in indexed(got["XREFFILE"], 16).items()}
+    accts = indexed(got["ACCTFILE"], 11)
+    out = ["START OF EXECUTION OF PROGRAM CBTRN01C"]
+    daily = got["DALYTRAN"]
+    last = daily[-1] if daily else " " * 350
+    for tran, shown in [(t, True) for t in daily] + [(last, False)]:
+        if shown:
+            out.append(tran)
+        card, tran_id = tran[262:278], tran[:16]
+        x = xref.get(card)
+        if x is None:
+            out += ["INVALID CARD NUMBER FOR XREF",
+                    f"CARD NUMBER {card} COULD NOT BE VERIFIED. SKIPPING TRANSACTION ID-{tran_id}"]
+            continue
+        out += ["SUCCESSFUL READ OF XREF", f"CARD NUMBER: {card}", f"ACCOUNT ID : {x[25:36]}", f"CUSTOMER ID: {x[16:25]}"]
+        if x[25:36] in accts:
+            out.append("SUCCESSFUL READ OF ACCOUNT FILE")
         else:
-            output_lines.append(f"INVALID CARD NUMBER FOR XREF: {card_num}")
-
-    return {"rc": 0, "stdout": "\n".join(output_lines)}
+            out += ["INVALID ACCOUNT NUMBER FOUND", f"ACCOUNT {x[25:36]} NOT FOUND"]
+    out.append("END OF EXECUTION OF PROGRAM CBTRN01C")
+    return {"rc": 0, "stdout": "\n".join(out)}

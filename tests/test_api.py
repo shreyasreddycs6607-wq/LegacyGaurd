@@ -13,7 +13,6 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(gc, "CACHE", tmp_path / "cache")
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.db")
     monkeypatch.setattr(analyze, "OUT", tmp_path / "analysis.json")
-    monkeypatch.setattr(main, "ANALYSIS_PATH", tmp_path / "analysis.json")
     monkeypatch.setenv("LG_REPLAY", "0")
     gc._client = fake_gemini
     yield TestClient(main.app)
@@ -118,8 +117,13 @@ CICS = (b"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. ONLINE1.\n       P
 
 
 def test_modules_registry(client):
-    mods = client.get("/api/modules").json()["modules"]
-    assert [m["id"] for m in mods] == ["CBACT04C"] and mods[0]["status"] == "ready"
+    mods = {m["id"]: m for m in client.get("/api/modules").json()["modules"]}
+    assert len(mods) == 44  # every CardDemo program, each with a status and, if it cannot run, why
+    assert sum(m["status"] == "ready" for m in mods.values()) == 13
+    assert mods["CBSTM03B"]["status"] == "subroutine" and "CBSTM03A" in mods["CBSTM03B"]["reason"]
+    assert mods["COSGN00C"]["status"] == "unsupported" and "CICS" in mods["COSGN00C"]["reason"]
+    assert mods["PAUDBLOD"]["status"] == "unsupported" and "IMS" in mods["PAUDBLOD"]["reason"]
+    assert "WORKING-STORAGE" in mods["CBEXPORT"]["reason"]  # a ready program with a patch says so
     r = client.post("/api/modules", files={"file": ("online1.cbl", CICS, "text/plain")})
     assert r.status_code == 400 and r.json()["error"] == "invalid_input" and "EXEC CICS" in r.json()["message"]
     mods = {m["id"]: m for m in client.get("/api/modules").json()["modules"]}
@@ -155,7 +159,7 @@ def _upload(client, name, data):
 def test_upload_named_like_the_bundled_sample_is_rejected(client):
     r = _upload(client, "mine.cbl", HELLO_SRC % b"CBACT04C")
     assert r.status_code == 400 and r.json()["error"] == "invalid_input"
-    assert "bundled sample" in r.json()["message"]
+    assert "bundled CardDemo program" in r.json()["message"]
 
 
 def test_upload_with_null_bytes_or_too_big_is_rejected(client):
@@ -179,3 +183,18 @@ def test_upload_saved_as_ready_earlier_is_reported_unsupported(client):
     client.get("/api/modules")
     db.execute("INSERT INTO modules (id, name, source_path, copy_dir, status, reason) VALUES ('OLD','OLD','','','ready','')")
     assert next(m for m in client.get("/api/modules").json()["modules"] if m["id"] == "OLD")["status"] == "unsupported"
+
+
+def test_load_another_bundled_program_and_read_its_patched_source(client):
+    assert client.post("/api/modules", json={"sample": "cbtrn02c"}).json() == {"module_id": "CBTRN02C", "status": "ready"}
+    src = client.get("/api/modules/CBSTM03A/source").json()["source"].split("\n")
+    assert src[265][6] == "*" and "PSA-BLOCK" in src[265]  # line 266, commented out by the compatibility patch
+    r = client.post("/api/modules", json={"sample": "COSGN00C"})
+    assert r.status_code == 400 and "CICS" in r.json()["message"]
+
+
+def test_report_shows_only_the_requested_modules_evaluation(client):
+    cb4 = client.get("/api/modules/CBACT04C/report").json()
+    assert {r["source"] for r in cb4["rows"]} == {"sample_data", "baseline", "legacyguard"}
+    other = client.get("/api/modules/CBTRN02C/report").json()
+    assert other["rows"] == [] and other["available"] is False and other["jobs"] == []

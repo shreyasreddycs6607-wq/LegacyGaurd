@@ -7,19 +7,24 @@ from engine import config, db
 from engine.analyze import load as load_analysis
 from engine.gemini_client import GeminiUnavailable, ReplayMiss
 from engine.generate import encode_inputs, fault_tests, generate
-from runner import coverage
-from runner.branches import all_arms, open_error_arms
+from runner import coverage, programs
+from runner.branches import all_arms, open_error_arms, program_map
 from runner.codec import decode, fmt
 from runner.copybook import layout
 from runner.run import run_test
 
-MASKED = ("TRAN-ORIG-TS", "TRAN-PROC-TS")
+# Timestamps the programs take from the wall clock (fractions of a second vary even with the date pinned).
+MASKED = ("TRAN-ORIG-TS", "TRAN-PROC-TS", "EXPORT-TIMESTAMP", "EXPORT-DATE", "EXPORT-TIME")
 
 
-def decode_outputs(result: dict) -> dict:
+def output_keys(result: dict, mid: str = "CBACT04C") -> list[str]:
+    return ["TRANSACT", "ACCTFILE"] if mid == "CBACT04C" else result.get("output_keys", [])
+
+
+def decode_outputs(result: dict, mid: str = "CBACT04C") -> dict:
     out = {}
-    for key in ("TRANSACT", "ACCTFILE"):
-        L = layout(key)
+    for key in output_keys(result, mid):
+        L = layout(key) if mid == "CBACT04C" else programs.spec(mid).layout(key)
         recs = []
         for raw in result[key]:
             try:
@@ -43,11 +48,14 @@ def program_messages(stdout: str, limit: int = 200) -> str:
     return " / ".join(lines)[:limit]
 
 
-def record_run(test_id: str | None, source: str, result: dict, error: str | None = None) -> dict:
+def record_run(test_id: str | None, source: str, result: dict, error: str | None = None,
+               mid: str = "CBACT04C") -> dict:
     run_id = db.next_id("runs", "run_id", "R", 4)
-    outputs = decode_outputs(result) if result else {}
+    outputs = decode_outputs(result, mid) if result else {}
     if result:
-        outputs["_raw"] = {"TRANSACT": result["TRANSACT"], "ACCTFILE": result["ACCTFILE"]}
+        outputs["_raw"] = {k: result[k] for k in output_keys(result, mid)}
+        if mid != "CBACT04C":  # display-only programs: the program's own output is their result
+            outputs["_raw"]["stdout"] = result.get("sysout", result.get("stdout", ""))
     db.execute("INSERT INTO runs (run_id, test_id, source, rc, duration_ms, outputs, lines_hit, arms_hit,"
                " stdout, error) VALUES (?,?,?,?,?,?,?,?,?,?)",
                (run_id, test_id, source, result.get("rc") if result else None,
@@ -58,11 +66,11 @@ def record_run(test_id: str | None, source: str, result: dict, error: str | None
     return {"run_id": run_id, "outputs": outputs}
 
 
-def execute_test(test_id: str, inputs: dict, target_arm: str) -> dict:
+def execute_test(test_id: str, inputs: dict, target_arm: str, mid: str = "CBACT04C") -> dict:
     """Encode, run on GnuCOBOL, store the run, set Verified/Unverified. Returns run_test result."""
-    files = encode_inputs(inputs)
-    result = run_test(files)
-    record_run(test_id, "legacyguard", result)
+    files = encode_inputs(inputs, mid)
+    result = run_test(files, module=mid)
+    record_run(test_id, "legacyguard", result, mid=mid)
     status = "verified" if target_arm in result["arms_hit"] else "unverified"
     db.execute("UPDATE tests SET status=? WHERE id=?", (status, test_id))
     return result
@@ -102,15 +110,17 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                    " provenance) VALUES (?,?,?,?,?,?,?,?,?)",
                    (test_id, job["module"], job["job_id"], rnd, t["target_arm"], t["rationale"],
                     db.dumps(t["inputs"]), "unverified", db.dumps(provenance)))
-        result = execute_test(test_id, t["inputs"], t["target_arm"])
+        result = execute_test(test_id, t["inputs"], t["target_arm"], mid)
         hit.update(result["lines_hit"])
         executable.update(result["executable"])
         covered.update(result["arms_hit"])
         return test_id, result, t["target_arm"] in result["arms_hit"]
 
     job["status"] = "running"
-    analysis = load_analysis()
-    arms = sorted(all_arms(), key=priority)
+    mid = job["module"]
+    analysis = load_analysis(mid)
+    pmap = program_map(programs.patched_source(mid))
+    arms = sorted(all_arms(pmap), key=priority) if mid == "CBACT04C" else all_arms(pmap)
     covered: set[str] = set()
     hit: set[int] = set()
     executable: set[int] = set()
@@ -118,14 +128,14 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
     db.execute("DELETE FROM tests WHERE module=? AND decision='pending'", (job["module"],))
     stop = "round_limit"
     try:
-        faults = [t for t in fault_tests(open_error_arms()) if t["target_arm"] not in covered]
+        faults = [t for t in fault_tests(open_error_arms(pmap)) if t["target_arm"] not in covered]
         if faults:
             log(f"Fault injection: {len(faults)} tests with one file missing, for the OPEN-error arms "
                 "that no input data can reach (written by LegacyGuard, not Gemini)")
             for t in faults:
                 test_id, result, ok = add(t, 0, {"source": "fault-injection"})
                 log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']}, {result['duration_ms']} ms)")
-            s = coverage.summary(hit, covered, executable or coverage.executable_lines())
+            s = coverage.summary(hit, covered, executable or coverage.executable_lines(), arms)
             job["line_pct"], job["arm_pct"] = s["line_pct"], s["arm_pct"]
             job["lines_hit"], job["executable"], job["arms_covered"] = sorted(hit), sorted(executable), sorted(covered)
             log(f"After fault injection: lines {s['line_pct']}%, arms {s['arm_pct']}%")
@@ -143,7 +153,7 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                 break
             log(f"Round {rnd}: asking Gemini ({config.GENERATION_MODEL}) for tests on {len(targets)} arms: {', '.join(targets)}")
             try:
-                tests, errors, prov = generate(analysis, targets, history, on_event=log)
+                tests, errors, prov = generate(analysis, targets, history, on_event=log, mid=mid)
             except (GeminiUnavailable, ReplayMiss) as e:
                 log(str(e))
                 stop = "quota" if isinstance(e, GeminiUnavailable) else "replay_miss"
@@ -165,7 +175,7 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                                                + (f" The program said: {why}." if why else "")
                                                + f" Rationale was: {t['rationale']}"})
                 log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']}, {result['duration_ms']} ms)")
-            s = coverage.summary(hit, covered, executable or coverage.executable_lines())
+            s = coverage.summary(hit, covered, executable or coverage.executable_lines(), arms)
             job["line_pct"], job["arm_pct"] = s["line_pct"], s["arm_pct"]
             job["lines_hit"], job["executable"], job["arms_covered"] = sorted(hit), sorted(executable), sorted(covered)
             job["rounds"].append({"round": rnd, "targets": targets, "tests": len(tests), "verified": verified,

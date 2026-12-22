@@ -31,7 +31,7 @@ export default function InputsEditor({ title, initial, arms, withMeta, onSave, o
             <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Negative balance gives negative interest" className="w-full h-8 border border-rule rounded-[4px] px-2" /></label>
         </div>
       )}
-      <label className="block text-sm"><span className="block text-muted mb-1">Input records by file (TCATBALF, XREFFILE, DISCGRP, ACCTFILE). A file left out uses the sample data.</span>
+      <label className="block text-sm"><span className="block text-muted mb-1">Input records by file, keyed by the file names on the Analysis screen. A file left out uses the sample data.</span>
         <textarea value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} rows={14}
           className="w-full font-mono text-[13px] border border-rule rounded-[4px] p-2 bg-page" /></label>
       <ErrorPanel error={err} />

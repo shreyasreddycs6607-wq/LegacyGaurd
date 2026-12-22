@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, type FixSuggestion } from '../api'
+import { api, moduleRef, type FixSuggestion } from '../api'
 import { useStore } from '../store'
 import { Button, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
 
-const FILES = { correct: 'translations/cbact04c.py', bug: 'translations/cbact04c_bug.py' }
+/** Programs with a Python translation checked against GnuCOBOL, and the one-line bug planted in each copy. */
+export const BUGS: Record<string, [string, string]> = {
+  CBACT04C: ['rounding bug', 'Identical except one line: interest uses round(x, 2) instead of truncation. It still runs.'],
+  CBACT02C: ['CVV bug', 'Shows CARD-CVV-CD in hex, so 123 reads 07b.'],
+  CBACT03C: ['width bug', 'Shows XREF-ACCT-ID with 10 digits instead of 11.'],
+  CBCUS01C: ['float bug', 'Shows CUST-FICO-CREDIT-SCORE as a float, so 750 reads 750.0.'],
+  CBTRN01C: ['lookup bug', 'Drops leading zeros from card numbers in the XREF table, so those cards are not found.'],
+  CBTRN02C: ['limit bug', 'Uses > where the program uses >= for the credit limit, so a transaction exactly at the limit is rejected.'],
+}
 
 export default function Parity() {
   const s = useStore()
@@ -14,6 +22,9 @@ export default function Parity() {
   const [busy, setBusy] = useState(false)
   const [fix, setFix] = useState<FixSuggestion | null>(null)
   const res = s.parity?.translation === tr ? s.parity : null
+  const mid = moduleRef.id
+  const bug = BUGS[mid]
+  const file = `translations/${mid.toLowerCase()}${tr === 'bug' ? '_bug' : ''}.py`
 
   const run = async (which = tr) => {
     setBusy(true); setErr(null)
@@ -22,7 +33,7 @@ export default function Parity() {
   }
 
   // Arriving with accepted tests and no result: run the selected translation rather than show an empty panel.
-  useEffect(() => { if (!s.parity && s.accepted > 0) run() }, [s.accepted]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!s.parity && s.accepted > 0 && bug) run() }, [s.accepted]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const suggest = async () => {
     setBusy(true); setErr(null)
@@ -33,21 +44,22 @@ export default function Parity() {
     <div className="px-10 py-8 space-y-5 max-w-6xl">
       <h1 className="text-3xl font-bold">Parity check: Python translation vs. GnuCOBOL</h1>
       <p className="text-muted max-w-3xl">The same accepted tests ran on GnuCOBOL (the old COBOL). Now they run on the new Python code. Any difference is listed below.</p>
+      {!bug ? <Panel><Empty>No Python translation of {mid} has been checked against GnuCOBOL yet. Parity runs for {Object.keys(BUGS).join(', ')}.</Empty></Panel> : <>
       <Panel title="Choose the new Python code to test">
         <div className="p-3 flex items-center gap-4">
           <div className="flex border border-rule rounded-[4px] overflow-hidden">
             {(['correct', 'bug'] as const).map((k) => (
               <button key={k} onClick={() => { setTr(k); run(k) }}
                 className={`px-3 py-1.5 text-sm ${tr === k ? 'bg-accent text-page' : 'bg-surface hover:bg-page'}`}>
-                {k === 'correct' ? 'Correct translation' : 'Translation with planted rounding bug'}
+                {k === 'correct' ? 'Correct translation' : `Translation with planted ${bug[0]}`}
               </button>
             ))}
           </div>
-          <span className="font-mono text-sm" title="The new code is read from this file in the project">{FILES[tr]}</span>
+          <span className="font-mono text-sm" title="The new code is read from this file in the project">{file}</span>
           <Button variant="secondary" onClick={() => run()} disabled={busy}>{busy ? 'Running…' : 'Re-run'}</Button>
         </div>
         <p className="px-3 pb-3 text-sm text-muted">
-          {tr === 'correct' ? 'Uses Decimal with ROUND_DOWN, like COBOL COMPUTE without ROUNDED.' : 'Identical except one line: interest uses round(x, 2) instead of truncation. It still runs.'}
+          {tr === 'bug' ? bug[1] : mid === 'CBACT04C' ? 'Uses Decimal with ROUND_DOWN, like COBOL COMPUTE without ROUNDED.' : 'Matches GnuCOBOL on the sample data; the accepted tests check it further.'}
         </p>
       </Panel>
       <ErrorPanel error={err} onRetry={() => run()} />
@@ -75,7 +87,7 @@ export default function Parity() {
               ))}</tbody>
             </table>
           )}
-          {res.diffs.length > 0 && (
+          {res.diffs.length > 0 && mid === 'CBACT04C' && (
             <div className="px-5 py-4 border-t border-line">
               <Button onClick={suggest} disabled={busy}>{busy ? 'Working…' : 'Suggest a fix'}</Button>
               {fix?.problem && <p className="mt-3 text-sm text-fail font-medium">{fix.problem}</p>}
@@ -95,6 +107,7 @@ export default function Parity() {
           <div className="px-3 py-2 border-t border-line text-sm font-medium">Evidence within the tested inputs. Inputs outside them were not checked.</div>
         </Panel>
       )}
+      </>}
       <Button variant="secondary" onClick={() => nav('/report')}>Next: Report</Button>
     </div>
   )
