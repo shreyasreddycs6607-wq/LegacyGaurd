@@ -23,6 +23,14 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
   inputs and with each file missing (`tests/test_programs.py`), and each has a copy with one planted bug.
   Legacy quirks are kept, not fixed: the translation must behave like the original, and a "tidied" copy is
   exactly what parity should catch.
+- **Tests without Gemini.** Before the Gemini rounds, a layout round sets each field to its PIC's boundary
+  values (zero or blank, largest, most negative, seeded random) and keeps the records that reach new code
+  (`engine/layout_inputs.py`). Fault injection writes the missing-file tests.
+- **Mutation score.** `runner/mutate.py` makes single-change copies of a translation (a flipped comparison,
+  + and - swapped, an off-by-one, int and round swapped, leading zeros dropped) and reports how many the
+  accepted tests catch, with the survivors by line. Shown on Parity and in the Report.
+- **Uploads.** A batch program uploaded with its copybooks is read from its own `SELECT`/`FD` entries and
+  runs end to end, or the app says exactly what is missing.
 - **Coverage and evaluation numbers** come from `python eval.py` (results in `eval/results.md`). Only
   CBACT04C has a full evaluation so far.
 

@@ -37,7 +37,7 @@ export default function Review() {
   const arm = t ? arms.get(t.target_arm) : undefined
   const focus: Focus = arm?.start ? { start: arm.start, end: arm.end ?? arm.start } : arm ? { start: arm.branch.line, end: arm.branch.line } : null
   const src = t?.provenance.source
-  const who = src === 'engineer' ? 'the engineer' : src === 'fault-injection' ? 'LegacyGuard' : 'Gemini'
+  const who = src === 'engineer' ? 'the engineer' : src === 'fault-injection' || src === 'layout' ? 'LegacyGuard' : 'Gemini'
   const n = (d: string) => tests?.filter((x) => x.decision === d).length ?? 0
 
   return (
@@ -65,7 +65,7 @@ export default function Review() {
               <tr key={x.id} onClick={() => setSel(x.id)} className={`cursor-pointer ${x.id === sel ? 'bg-tint' : 'hover:bg-page'}`}>
                 <td className="font-mono">{x.id}</td>
                 <td className="font-mono">{x.target_arm || <span className="text-muted">none</span>}</td>
-                <td>{x.rationale}{x.provenance.source === 'engineer' && <> <Chip tone="neutral">engineer</Chip></>}{x.provenance.source === 'fault-injection' && <> <Chip tone="neutral" title="Written by LegacyGuard, not Gemini: one input file is missing so its OPEN fails">fault injection</Chip></>}{!!x.edits && <> <Chip tone="neutral">edited</Chip></>}</td>
+                <td>{x.rationale}{x.provenance.source === 'engineer' && <> <Chip tone="neutral">engineer</Chip></>}{x.provenance.source === 'fault-injection' && <> <Chip tone="neutral" title="Written by LegacyGuard, not Gemini: one input file is missing so its OPEN fails">fault injection</Chip></>}{x.provenance.source === 'layout' && <> <Chip tone="neutral" title="Written by LegacyGuard, not Gemini: boundary values for each field's PIC">layout</Chip></>}{!!x.edits && <> <Chip tone="neutral">edited</Chip></>}</td>
                 <td>{x.status === 'verified' ? <Chip tone="pass">Verified</Chip> : <Chip tone="warn" title="The run did not hit the claimed target arm">Unverified</Chip>}</td>
                 <td onClick={(e) => e.stopPropagation()} className="whitespace-nowrap">
                   {x.decision === 'pending' ? (

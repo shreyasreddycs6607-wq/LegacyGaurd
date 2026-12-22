@@ -7,6 +7,7 @@ from engine import config, db
 from engine.analyze import load as load_analysis
 from engine.gemini_client import GeminiUnavailable, ReplayMiss
 from engine.generate import encode_inputs, fault_tests, generate
+from engine.layout_inputs import layout_tests
 from runner import coverage, programs
 from runner.branches import all_arms, open_error_arms, program_map
 from runner.codec import decode, fmt
@@ -116,6 +117,17 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
         covered.update(result["arms_hit"])
         return test_id, result, t["target_arm"] in result["arms_hit"]
 
+    def close(rnd: int, targets: list[str], n_tests: int, verified: int, enc_errors: int = 0) -> dict:
+        s = coverage.summary(hit, covered, executable or coverage.executable_lines(), arms)
+        job["line_pct"], job["arm_pct"] = s["line_pct"], s["arm_pct"]
+        job["lines_hit"], job["executable"], job["arms_covered"] = sorted(hit), sorted(executable), sorted(covered)
+        job["rounds"].append({"round": rnd, "targets": targets, "tests": n_tests, "verified": verified,
+                              "encode_errors": enc_errors, "line_pct": s["line_pct"], "arm_pct": s["arm_pct"]})
+        db.execute("INSERT INTO rounds (job_id, round, targets, tests, verified, encode_errors, line_pct, arm_pct)"
+                   " VALUES (?,?,?,?,?,?,?,?)", (job["job_id"], rnd, db.dumps(targets), n_tests, verified,
+                                                 enc_errors, s["line_pct"], s["arm_pct"]))
+        return s
+
     job["status"] = "running"
     mid = job["module"]
     analysis = load_analysis(mid)
@@ -135,16 +147,31 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
             for t in faults:
                 test_id, result, ok = add(t, 0, {"source": "fault-injection"})
                 log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']}, {result['duration_ms']} ms)")
-            s = coverage.summary(hit, covered, executable or coverage.executable_lines(), arms)
-            job["line_pct"], job["arm_pct"] = s["line_pct"], s["arm_pct"]
-            job["lines_hit"], job["executable"], job["arms_covered"] = sorted(hit), sorted(executable), sorted(covered)
-            log(f"After fault injection: lines {s['line_pct']}%, arms {s['arm_pct']}%")
             ok_n = sum(t["target_arm"] in covered for t in faults)
-            job["rounds"].append({"round": 0, "targets": [t["target_arm"] for t in faults], "tests": len(faults),
-                                  "verified": ok_n, "encode_errors": 0, "line_pct": s["line_pct"], "arm_pct": s["arm_pct"]})
-            db.execute("INSERT INTO rounds (job_id, round, targets, tests, verified, encode_errors, line_pct, arm_pct)"
-                       " VALUES (?,?,?,?,?,?,?,?)", (job["job_id"], 0, db.dumps(job["rounds"][-1]["targets"]),
-                                                     len(faults), ok_n, 0, s["line_pct"], s["arm_pct"]))
+            s = close(0, [t["target_arm"] for t in faults], len(faults), ok_n)
+            log(f"After fault injection: lines {s['line_pct']}%, arms {s['arm_pct']}%")
+        if config.LAYOUT_ROUND:
+            # Boundary values per PIC and seeded random records, from the layouts alone. Each candidate runs
+            # once; only those that reach a line or arm nothing before reached are kept as tests.
+            cands, kept = layout_tests(mid), []
+            log(f"Layout round: {len(cands)} boundary and random records from the record layouts "
+                "(written by LegacyGuard, not Gemini); keeping those that reach new code")
+            for t in cands:
+                try:
+                    r = run_test(encode_inputs(t["inputs"], mid), module=mid)
+                except ValueError as e:
+                    log(f"  skipped a layout record: {e}")
+                    continue
+                new_arms = [a for a in r["arms_hit"] if a not in covered]
+                if not new_arms and set(r["lines_hit"]) <= hit:
+                    continue
+                t = {**t, "target_arm": (new_arms or r["arms_hit"] or [""])[0]}
+                test_id, result, ok = add(t, 0, {"source": "layout"})
+                kept.append(t["target_arm"])
+                log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']})")
+            if kept:
+                s = close(0, kept, len(kept), len(kept))
+                log(f"After the layout round: {len(kept)} tests kept, lines {s['line_pct']}%, arms {s['arm_pct']}%")
         for rnd in range(1, config.MAX_ROUNDS + 1):
             job["round"] = rnd
             targets = [a["id"] for a in arms if a["id"] not in covered][: config.MAX_ARMS_PER_CALL]
@@ -175,14 +202,7 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                                                + (f" The program said: {why}." if why else "")
                                                + f" Rationale was: {t['rationale']}"})
                 log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']}, {result['duration_ms']} ms)")
-            s = coverage.summary(hit, covered, executable or coverage.executable_lines(), arms)
-            job["line_pct"], job["arm_pct"] = s["line_pct"], s["arm_pct"]
-            job["lines_hit"], job["executable"], job["arms_covered"] = sorted(hit), sorted(executable), sorted(covered)
-            job["rounds"].append({"round": rnd, "targets": targets, "tests": len(tests), "verified": verified,
-                                  "encode_errors": len(errors), "line_pct": s["line_pct"], "arm_pct": s["arm_pct"]})
-            db.execute("INSERT INTO rounds (job_id, round, targets, tests, verified, encode_errors, line_pct, arm_pct)"
-                       " VALUES (?,?,?,?,?,?,?,?)", (job["job_id"], rnd, db.dumps(targets), len(tests), verified,
-                                                     len(errors), s["line_pct"], s["arm_pct"]))
+            s = close(rnd, targets, len(tests), verified, len(errors))
             log(f"Round {rnd} done: {len(tests)} tests, {verified} verified, lines {s['line_pct']}%, arms {s['arm_pct']}%")
             if len(hit) == before_lines and len(covered) == before_arms and not errors:
                 stop = "plateau"
