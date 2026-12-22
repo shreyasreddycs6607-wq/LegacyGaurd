@@ -386,9 +386,9 @@ def parity_try(mid: str, body: dict):
 @app.post("/api/modules/{mid}/parity/suggest-fix")
 def parity_suggest_fix(mid: str, body: dict):
     _module(mid)
-    if mid != "CBACT04C":
-        raise ApiError(400, "invalid_input", "Suggest-fix is available for CBACT04C only in this prototype.")
-    return suggest_fix(_translation(body), _parity_cases(mid))
+    if not translations_for(mid):
+        raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
+    return suggest_fix(_translation(body), _parity_cases(mid), mid)
 
 
 _PARITY_CACHE: dict[tuple, dict] = {}

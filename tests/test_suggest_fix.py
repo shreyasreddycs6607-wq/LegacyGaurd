@@ -2,7 +2,8 @@
 import pytest
 
 from engine import suggest_fix as sf
-from tests.helpers import starter_tcat
+from runner.parity import TRANSLATIONS
+from tests.helpers import bug_files, starter_tcat
 
 GOOD = {"cause": "round() instead of truncation", "cobol_lines": [1, 99999],
         "original": "round(", "replacement": "float("}
@@ -48,3 +49,69 @@ def test_good_patch_is_verified_by_rerun(cases, monkeypatch):
                         "replacement": '((balance * rate) / 1200).quantize(Decimal("0.01"), rounding=ROUND_DOWN)'})
     out = sf.suggest_fix("bug", cases)
     assert out["before"]["passed"] == 0 and out["after"]["passed"] == 1 and out["verified"] is True
+
+
+def test_a_patch_that_crashes_or_never_ends_is_reported(cases, monkeypatch):
+    _fake(monkeypatch, {**GOOD, "original": 'PARM_DATE = "2022071800"', "replacement": "PARM_DATE = nowhere"})
+    out = sf.suggest_fix("bug", cases)
+    assert out["verified"] is False and out["after"] is None and "failed to run: NameError" in out["problem"]
+    monkeypatch.setattr(sf, "try_code", lambda *a: {"timed_out": True, "diffs": [], "tests_run": 1, "tests_passed": 0})
+    assert "did not finish" in sf.suggest_fix("bug", cases)["problem"]
+
+
+def test_without_comments_keeps_the_code_and_strings():
+    src = '''"""Doc."""\nX = "# not a comment"  # BUG\n\n\ndef f():\n    """Doc."""\n    return X\n'''
+    out = sf.without_comments(src)
+    assert "Doc" not in out and "BUG" not in out and 'X = "# not a comment"' in out
+    ns = {}
+    exec(out, ns)
+    assert ns["f"]() == "# not a comment"
+
+
+# program -> (snippet in its planted-bug copy, the right code)
+FIXES = {
+    "CBACT04C": ("Decimal(str(round(float(balance * rate) / 1200, 2)))",
+                 '((balance * rate) / 1200).quantize(Decimal("0.01"), rounding=ROUND_DOWN)'),
+    "CBACT02C": ('(format(int(cvv), "03x") if cvv.isdigit() else cvv)', "cvv"),
+    "CBACT03C": ("(acct[1:] if acct.isdigit() else acct)", "acct"),
+    "CBCUS01C": ('(f"{int(score) / 1.0}" if score.isdigit() else score)', "score"),
+    "CBTRN01C": ('card.lstrip("0")', "card"),
+    "CBTRN02C": ("limit > temp_bal", "limit >= temp_bal"),
+    "CBTRN03C": ("date < end", "date <= end"),
+    "CBACT01C": ('debit = pack(num(r, 90, 12, 2, True) or 2525, "SCOMP3", 7, 2)',
+                 'debit = debit if num(r, 90, 12, 2, True) else pack(2525, "SCOMP3", 7, 2)'),
+    "CBEXPORT": ("abs(num(r, 132, 11, 2, True))", "num(r, 132, 11, 2, True)"),
+    "CBIMPORT": ("            unknown += 1\n", """            unknown += 1
+            res["ERROUT"].append(f"{STAMP:<26}|{e[0]}|{unpack(e, 27, 'COMP', 4) % 10 ** 7:07d}|"
+                                 f"{'Unknown record type encountered':<50}" + " " * 43)
+"""),
+    "CBSTM03A": ("16, 334, 60, 50", "16, 334, 51, 10"),
+    "COBSWAIT": ("0 if parm.isdigit() or not parm else 12", "0"),
+    "CSUTLDTC": ("return y % 4 == 0", "return y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)"),
+}
+
+
+@pytest.mark.parametrize("mid", TRANSLATIONS)
+def test_every_program_with_a_translation_can_be_fixed(mid, monkeypatch):
+    import importlib
+    files = bug_files(mid)
+    seen = files if mid != "CBACT04C" else {**files, **_sample(files)}
+    golden = importlib.import_module(TRANSLATIONS[mid]["correct"]).run(seen)
+    prompts = []
+    original, replacement = FIXES[mid]
+    monkeypatch.setattr(sf, "call_json", lambda task, prompt, *a, **k: prompts.append(prompt) or {
+        **GOOD, "original": original, "replacement": replacement})
+    path, before = sf.translation_source(mid, "bug")
+    out = sf.suggest_fix("bug", [{"test_id": "T1", "files": files, "golden": golden}], mid)
+    assert out["before"] == {"passed": 0, "run": 1} and out["after"] == {"passed": 1, "run": 1} and out["verified"] is True, out
+    assert out["file"] == path and sf.translation_source(mid, "bug")[1] == before  # nothing was written
+    assert f"PROGRAM-ID. {mid}" in prompts[0].replace("PROGRAM-ID.    ", "PROGRAM-ID. ")
+    sent = prompts[0].split("Python translation:")[1].split("Differences (expected")[0].lower()
+    assert "bug" not in sent and "planted" not in sent  # Gemini is not told the answer
+
+
+def test_planted_changes_one_snippet_or_refuses():
+    from translations import planted
+    assert "return limit > temp_bal" in planted("cbtrn02c", "return limit >= temp_bal", "return limit > temp_bal")
+    with pytest.raises(ValueError, match="exactly once"):
+        planted("cbtrn02c", "no such text", "x")

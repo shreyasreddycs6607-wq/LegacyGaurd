@@ -98,7 +98,7 @@ the reason, not left out. Check the current status in the app.
 | Fault injection | Before asking Gemini, LegacyGuard runs one test per file with that file missing, so its OPEN fails. That reaches the open-error arms, which no record contents can | `engine/generate.py` (`fault_tests`), `runner/run.py` |
 | Repair loop | Uncovered arms and failed attempts go back to Gemini, up to four rounds. It stops on a plateau, the round limit, or the quota | `engine/loop.py` |
 | Review | Accept, reject or edit a test, or write your own inputs (`POST /api/modules/{id}/tests`). Each test shows Verified or Unverified, depending on whether its run hit the arm it was meant for. Tests whose inputs hold card or account numbers get a Sensitive badge | `web/`, Review screen |
-| Parity | The accepted tests run against `translations/cbact04c.py` (correct) and `cbact04c_bug.py` (uses `round()` instead of truncation). Gemini can suggest a fix, and the server re-runs the tests to check it | `runner/parity.py`, `engine/suggest_fix.py` |
+| Parity | The accepted tests run against `translations/cbact04c.py` (correct) and `cbact04c_bug.py` (uses `round()` instead of truncation). The other 12 runnable programs have the same pair. For any of them Gemini can suggest a fix: it sees the code without comments (they can name the bug) and the differences, and the server re-runs the tests on a patched copy, in a separate process, to check it | `runner/parity.py`, `engine/suggest_fix.py` |
 | Evaluation | Sample data, a one-shot Gemini baseline and the repair loop, compared on coverage, wrong guesses, calls, tokens, time and cost | `eval.py` |
 
 Parity results are **evidence within the tested inputs**. They say nothing about behaviour outside those inputs.
@@ -111,6 +111,12 @@ Parity results are **evidence within the tested inputs**. They say nothing about
 | `generate` | `LG_GENERATION_MODEL`. The demo server uses `gemini-3.5-flash` | Test inputs only, never expected outputs |
 | `baseline` | Same as `generate` | Ten tests with guessed outputs, used only to measure how often a guess is wrong |
 | `suggest_fix` | Same as `analyze` | One patch to the Python translation. The server re-runs the accepted tests on it |
+
+**Suggested fixes, measured live on 22 Dec 2026** (one call per program, one failing test each, planted-bug copies with
+comments removed): `gemini-3.5-flash` fixed 10 of 12, and the re-run verified those 10. Its patches for CBIMPORT and
+CBSTM03A ran but still differed, and were reported as not verified. An answer took 28 to 208 seconds. With
+`gemini-3.1-flash-lite` (about 5 seconds), CBACT04C was fixed and verified on its 14 accepted tests; for CBTRN02C it quoted
+code that is not in the file, so the patch was refused.
 
 The defaults in `engine/config.py` are `gemini-3.5-flash` (analysis) and `gemini-3.1-flash-lite`
 (generation), both checked live on 22 Dec. The demo server sets its own values through `.env` or the
