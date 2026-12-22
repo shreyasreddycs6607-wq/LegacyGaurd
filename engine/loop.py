@@ -11,10 +11,10 @@ from runner import coverage, programs
 from runner.branches import all_arms, open_error_arms, program_map
 from runner.codec import decode, fmt
 from runner.copybook import layout
+from runner.parity import MASKED
 from runner.run import run_test
 
 # Timestamps the programs take from the wall clock (fractions of a second vary even with the date pinned).
-MASKED = ("TRAN-ORIG-TS", "TRAN-PROC-TS", "EXPORT-TIMESTAMP", "EXPORT-DATE", "EXPORT-TIME")
 
 
 def output_keys(result: dict, mid: str = "CBACT04C") -> list[str]:

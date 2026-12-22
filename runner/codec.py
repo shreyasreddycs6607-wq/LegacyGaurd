@@ -53,7 +53,7 @@ def _encode_comp3(field, value) -> bytes:
 
     Layout: each decimal digit occupies one nibble (4 bits), most-significant
     first.  The last nibble is the sign: 0xC for positive/zero, 0xD for
-    negative.  Example: -1234 with PIC S9(4) -> bytes 0x01 0x23 0x4D.
+    negative, 0xF for an unsigned field.  Example: -1234 with PIC S9(4) -> bytes 0x01 0x23 0x4D.
     """
     d = _to_decimal(field.name, value)
     if field.kind == "COMP3" and d < 0:
@@ -70,7 +70,8 @@ def _encode_comp3(field, value) -> bytes:
 
     # Build nibble list: digits MSB-first, then sign nibble
     digit_str = str(int_val).zfill(n_digits)
-    sign_nibble = 0xC if d >= 0 else 0xD
+    # Unsigned fields carry 0xF, as GnuCOBOL and IBM write them (FICO 274 in PIC 9(3) COMP-3 is 27 4F)
+    sign_nibble = 0xF if field.kind == "COMP3" else 0xC if d >= 0 else 0xD
 
     nibbles = [int(c) for c in digit_str] + [sign_nibble]
     # Pack pairs of nibbles into bytes

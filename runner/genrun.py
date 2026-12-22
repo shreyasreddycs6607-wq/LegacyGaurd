@@ -133,16 +133,25 @@ def _ix_tool(mode: str, reclen: int, key: tuple[int, int], alts: list) -> Path:
 
 # ── one run ────────────────────────────────────────────────────────────────────
 
-def _records_bytes(recs: list[str], reclen: int, line: bool) -> bytes:
+def _records_bytes(recs: list[str], reclen: int, line: bool, varying: bool = False) -> bytes:
+    if varying:  # 2-byte big-endian length, 2 zero bytes, then the record itself
+        return b"".join(len(r[:reclen]).to_bytes(2, "big") + b"\0\0" + r[:reclen].encode("latin-1") for r in recs)
     return "".join(r.ljust(reclen)[:reclen] + ("\n" if line else "") for r in recs).encode("latin-1")
 
 
-def _read_records(path: Path, reclen: int, line: bool) -> list[str]:
+def _read_records(path: Path, reclen: int, line: bool, varying: bool = False) -> list[str]:
     if not path.exists():
         return []
     raw = path.read_bytes().decode("latin-1")
     if line:
         return [l.ljust(reclen) for l in raw.split("\n") if l]
+    if varying:
+        out, i = [], 0
+        while i + 4 <= len(raw):
+            n = (ord(raw[i]) << 8) | ord(raw[i + 1])
+            out.append(raw[i + 4:i + 4 + n])
+            i += 4 + n
+        return out
     return [raw[i:i + reclen] for i in range(0, len(raw), reclen)]
 
 
@@ -174,11 +183,14 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
                                        capture_output=True, text=True, timeout=timeout)
                     log.append(r.stdout)
                 else:
-                    path.write_bytes(_records_bytes(recs, f.reclen, line))
+                    path.write_bytes(_records_bytes(recs, f.reclen, line, f.varying))
             if f.is_output and f.org == "INDEXED" and f.key_span:
                 unload.append(f)
         for x in p.extras:  # SYSIN / CALLS
-            recs = files.get(x) if files.get(x) not in (None, MISSING) else sample_records(mid, x)
+            if files.get(x) == MISSING:  # no file at all (SYSIN: nothing on standard input)
+                env[f"DD_{x}"] = str(work / "no-such-folder" / f"{x}.dat")
+                continue
+            recs = files.get(x) if files.get(x) is not None else sample_records(mid, x)
             (work / f"{x}.dat").write_bytes(_records_bytes(recs, p.reclen(x), x == "SYSIN"))
             env[f"DD_{x}"] = str(work / f"{x}.dat")
         if p.entry == "call":
@@ -186,7 +198,8 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
         for g in work.glob("*.gcda"):  # loader coverage is not ours
             g.unlink()
         cmd = [str(BUILD / "DRVDTC")] if p.entry == "call" else ["cobcrun", mid]
-        stdin = (work / "SYSIN.dat").read_text(encoding="latin-1") if "SYSIN" in p.extras else ""
+        sysin = work / "SYSIN.dat"
+        stdin = sysin.read_text(encoding="latin-1") if sysin.exists() else ""
         t0 = time.perf_counter()
         try:
             r = subprocess.run(cmd, cwd=work, env=env, input=stdin, capture_output=True, text=True,
@@ -208,7 +221,7 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
                                capture_output=True, text=True, timeout=timeout)
                 outputs[f.key] = _read_records(seq, f.reclen, False)
             else:
-                outputs[f.key] = _read_records(path, f.reclen, f.org == "LINE SEQUENTIAL")
+                outputs[f.key] = _read_records(path, f.reclen, f.org == "LINE SEQUENTIAL", f.varying)
         if p.entry == "call":
             outputs["RESULTS"] = _read_records(work / "RESULTS.dat", 80, False)
 
