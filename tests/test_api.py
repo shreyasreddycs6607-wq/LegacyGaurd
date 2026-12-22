@@ -42,12 +42,12 @@ def test_upload_compile_error_shows_line(client):
     assert r.json()["error"] == "compile_error" and "bad.cbl:4" in r.json()["message"].lower()
 
 
-def test_upload_other_program_compiles_but_is_unsupported(client):
-    # Only CBACT04C has a harness. Marking another program ready would run CBACT04C under its name.
+@pytest.mark.skipif(shutil.which("cobc") is None, reason="needs GnuCOBOL")
+def test_upload_without_files_compiles_but_is_unsupported(client):
     ok = (b"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n       PROCEDURE DIVISION.\n"
           b"           DISPLAY 'HI'.\n           STOP RUN.\n")
     r = client.post("/api/modules", files={"file": ("hello.cbl", ok, "text/plain")})
-    assert r.status_code == 400 and r.json()["error"] == "invalid_input" and "no test harness" in r.json()["message"]
+    assert r.status_code == 400 and r.json()["error"] == "invalid_input" and "no files" in r.json()["message"]
     assert next(m for m in client.get("/api/modules").json()["modules"] if m["id"] == "HELLO")["status"] == "unsupported"
 
 
@@ -125,7 +125,7 @@ def test_modules_registry(client):
     assert mods["PAUDBLOD"]["status"] == "unsupported" and "IMS" in mods["PAUDBLOD"]["reason"]
     assert "WORKING-STORAGE" in mods["CBEXPORT"]["reason"]  # a ready program with a patch says so
     r = client.post("/api/modules", files={"file": ("online1.cbl", CICS, "text/plain")})
-    assert r.status_code == 400 and r.json()["error"] == "invalid_input" and "EXEC CICS" in r.json()["message"]
+    assert r.status_code == 400 and r.json()["error"] == "invalid_input" and "CICS" in r.json()["message"]
     mods = {m["id"]: m for m in client.get("/api/modules").json()["modules"]}
     assert mods["ONLINE1"]["status"] == "unsupported" and "CICS" in mods["ONLINE1"]["reason"]
     # its source can still be read, but nothing that needs to run it is allowed
@@ -174,7 +174,7 @@ def test_upload_with_null_bytes_or_too_big_is_rejected(client):
 def test_upload_accepts_latin1_comments(client):
     data = HELLO_SRC % b"LAT1" + "      * caf\xe9\n".encode("latin-1")
     r = _upload(client, "lat1.cbl", data).json()
-    assert "no test harness" in r["message"]  # decoded and compiled; only the harness is missing
+    assert "no files" in r["message"]  # decoded and compiled; it just has nothing to test
 
 
 
@@ -198,3 +198,71 @@ def test_report_shows_only_the_requested_modules_evaluation(client):
     assert {r["source"] for r in cb4["rows"]} == {"sample_data", "baseline", "legacyguard"}
     other = client.get("/api/modules/CBTRN02C/report").json()
     assert other["rows"] == [] and other["available"] is False and other["jobs"] == []
+
+
+# A small batch program of the user's own: reads PEOPLE (inline FD), writes ADULTS (record from a copybook).
+MINE_SRC = b"""       IDENTIFICATION DIVISION.
+       PROGRAM-ID. MINE01.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT IN-F ASSIGN TO PEOPLE ORGANIZATION IS SEQUENTIAL
+               FILE STATUS IS WS-S1.
+           SELECT OUT-F ASSIGN TO ADULTS ORGANIZATION IS SEQUENTIAL
+               FILE STATUS IS WS-S2.
+       DATA DIVISION.
+       FILE SECTION.
+       FD IN-F.
+       01 IN-REC.
+          05 IN-NAME PIC X(10).
+          05 IN-AGE  PIC 9(3).
+       FD OUT-F.
+       COPY ADULTREC.
+       WORKING-STORAGE SECTION.
+       01 WS-S1 PIC XX.
+       01 WS-S2 PIC XX.
+       PROCEDURE DIVISION.
+           OPEN INPUT IN-F OUTPUT OUT-F
+           PERFORM UNTIL WS-S1 NOT = '00'
+               READ IN-F
+               IF WS-S1 = '00' AND IN-AGE >= 18
+                   MOVE IN-NAME TO OUT-NAME
+                   WRITE OUT-REC
+               END-IF
+           END-PERFORM
+           CLOSE IN-F OUT-F
+           STOP RUN.
+"""
+ADULTREC = b"""       01 OUT-REC.
+          05 OUT-NAME PIC X(10).
+"""
+
+
+@pytest.mark.skipif(shutil.which("cobc") is None, reason="needs GnuCOBOL")
+def test_upload_of_a_batch_program_with_its_copybook_runs(client):
+    from runner import genrun, programs
+    r = client.post("/api/modules", files=[("file", ("mine01.cbl", MINE_SRC, "text/plain")),
+                                           ("copybooks", ("ADULTREC.cpy", ADULTREC, "text/plain"))])
+    assert r.json() == {"module_id": "MINE01", "status": "ready"}, r.json()
+    p = programs.spec("MINE01")
+    assert p.inputs == ["PEOPLE"] and p.outputs == ["ADULTS"]
+    assert [f.name for f in p.layout("ADULTS")] == ["OUT-NAME"]  # from the uploaded copybook
+    out = genrun.run("MINE01", {"PEOPLE": ["ANN       030", "BOB       012", "CY        018"]})
+    assert out["rc"] == 0 and [x.rstrip() for x in out["ADULTS"]] == ["ANN", "CY"] and out["lines_hit"]
+    assert client.post("/api/modules", json={"sample": "mine01"}).json() == {"module_id": "MINE01", "status": "ready"}
+    row = next(m for m in client.get("/api/modules").json()["modules"] if m["id"] == "MINE01")
+    assert row["status"] == "ready" and "generated inputs" in row["reason"]
+
+
+@pytest.mark.skipif(shutil.which("cobc") is None, reason="needs GnuCOBOL")
+def test_upload_says_what_is_missing(client):
+    no_cpy = client.post("/api/modules", files={"file": ("mine02.cbl", MINE_SRC.replace(b"MINE01", b"MINE02"), "text/plain")})
+    assert no_cpy.status_code == 400 and "ADULTREC" in no_cpy.json()["message"]
+    calls = MINE_SRC.replace(b"MINE01", b"MINE03").replace(b"           STOP RUN.", b"           CALL 'NOTHERE'\n           STOP RUN.")
+    r = client.post("/api/modules", files=[("file", ("mine03.cbl", calls, "text/plain")),
+                                           ("copybooks", ("ADULTREC.cpy", ADULTREC, "text/plain"))])
+    assert r.status_code == 400 and "NOTHERE" in r.json()["message"]
+    using = MINE_SRC.replace(b"MINE01", b"MINE04").replace(b"       PROCEDURE DIVISION.\n", b"       LINKAGE SECTION.\n       01 LS-X PIC X.\n       PROCEDURE DIVISION USING LS-X.\n")
+    r = client.post("/api/modules", files=[("file", ("mine04.cbl", using, "text/plain")),
+                                           ("copybooks", ("ADULTREC.cpy", ADULTREC, "text/plain"))])
+    assert r.status_code == 400 and "PROCEDURE DIVISION USING" in r.json()["message"]

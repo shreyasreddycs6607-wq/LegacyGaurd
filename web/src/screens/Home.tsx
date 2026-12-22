@@ -28,14 +28,19 @@ export default function Home() {
     } catch (e) { setErr(e) } finally { setBusy(false) }
   }
 
-  const upload = async (file: File) => {
+  const upload = async (files: File[]) => {
     setBusy(true); setErr(null)
     try {
-      const r = await api.upload(file)
+      const r = await api.upload(files)
       s.refreshModules(); s.selectModule(r.module_id)
       s.setLoaded((await api.source()).source)
       nav('/analysis')
-    } catch (e) { setErr(e); s.refreshModules() } finally { setBusy(false) }
+    } catch (e) {
+      setErr(e); s.refreshModules()
+      // Same PROGRAM-ID as a bundled CardDemo program: select that one, ready to load.
+      const id = /^([\w-]+) is a bundled CardDemo program/.exec(e instanceof Error ? e.message : '')?.[1]
+      if (id) s.selectModule(id)
+    } finally { setBusy(false) }
   }
 
   return (
@@ -81,13 +86,22 @@ export default function Home() {
         {s.moduleLoaded && <span className="text-pass font-semibold text-lg">{s.currentId} is loaded and compiled</span>}
       </div>
       <div className="mt-6 max-w-xl"><ErrorPanel error={err} onRetry={() => current && load(current)} /></div>
-      <label className="mt-8 flex items-center gap-3 text-sm text-muted">
-        <span>Or upload a .cbl file</span>
-        <input type="file" accept=".cbl,.cob,.txt" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
+      <h2 className="text-lg font-semibold mt-10 mb-1">Your own batch program</h2>
+      <p className="text-sm text-muted max-w-2xl">
+        Select the program and the copybooks it uses together. LegacyGuard reads its files from its own SELECT and FD entries,
+        compiles it, and says exactly what is missing if it cannot run it.
+      </p>
+      <p className="text-sm max-w-2xl mt-1.5 border-l-4 border-warn pl-3">
+        Analysis and test ideas send the source to Google Gemini on a free tier. Upload only code you are allowed to share.
+      </p>
+      <label className="mt-3 flex items-center gap-3 text-sm text-muted">
+        <span>Program and copybooks</span>
+        <input type="file" multiple accept=".cbl,.cob,.cpy,.txt" disabled={busy}
+          onChange={(e) => e.target.files?.length && upload(Array.from(e.target.files))}
           className="text-sm file:mr-3 file:h-8 file:px-3 file:rounded-[4px] file:border file:border-rule file:bg-surface file:text-ink file:font-medium hover:file:bg-page" />
       </label>
       <p className="mt-10 text-sm text-muted max-w-xl">
-        The programs are from <a className="text-accent underline" href="https://github.com/aws-samples/aws-mainframe-modernization-carddemo" target="_blank" rel="noreferrer">AWS CardDemo</a>, Apache-2.0. Only open-source code is sent to Gemini.
+        The programs are from <a className="text-accent underline" href="https://github.com/aws-samples/aws-mainframe-modernization-carddemo" target="_blank" rel="noreferrer">AWS CardDemo</a>, Apache-2.0.
       </p>
     </div>
   )

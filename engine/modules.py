@@ -19,15 +19,6 @@ def store_dir() -> Path:
     return db.DB_PATH.parent / "modules"
 
 
-def classify(text: str) -> tuple[str, str]:
-    """('ok', '') or ('unsupported', reason) from the source text alone (no compiler needed)."""
-    if re.search(r"EXEC\s+CICS", text, re.I):
-        return "unsupported", "It uses EXEC CICS (online transaction calls). GnuCOBOL cannot run those, so this prototype covers batch programs only."
-    if re.search(r"EXEC\s+SQL", text, re.I):
-        return "unsupported", "It uses EXEC SQL (embedded database calls). GnuCOBOL cannot run those without a database setup this prototype does not have."
-    return "ok", ""
-
-
 def program_id(text: str) -> str:
     m = re.search(r"PROGRAM-ID\.\s*([\w-]+)", text, re.I)
     return re.sub(r"[^A-Z0-9-]", "", m.group(1).upper()) if m else ""
@@ -40,16 +31,18 @@ def _upsert(mid, name, source, copy_dir, status, reason):
                (mid, name, str(source), str(copy_dir), status, reason))
 
 
-NO_HARNESS = ("It compiles, but it has no test harness yet (driver, file loaders, record layouts), "
-              "so it cannot be run. Only the bundled CardDemo batch programs have one in this prototype.")
-
-
 def ensure_bundled() -> None:
     for mid, c in BUNDLED.items():
         _upsert(mid, mid, programs.source_path(mid), CPY, c["status"], c["reason"])
-    # Rows saved as ready before uploads stopped being marked ready without a harness.
-    db.execute(f"UPDATE modules SET status='unsupported', reason=? WHERE status='ready'"
-               f" AND id NOT IN ({','.join('?' * len(BUNDLED))})", (NO_HARNESS, *BUNDLED))
+    # Uploads that ran before a restart: make them known to the spec reader and genrun again.
+    for r in db.query(f"SELECT * FROM modules WHERE status='ready' AND id NOT IN ({','.join('?' * len(BUNDLED))})",
+                      tuple(BUNDLED)):
+        if r["id"] not in programs.UPLOADED:
+            if r["source_path"] and Path(r["source_path"]).is_file():
+                programs.add_upload(r["id"], Path(r["source_path"]), Path(r["copy_dir"]))
+            else:  # its stored source is gone (a new deploy wipes the data folder)
+                db.execute("UPDATE modules SET status='unsupported', reason=? WHERE id=?",
+                           ("Its uploaded source is no longer on the server. Upload it again.", r["id"]))
 
 
 def list_modules() -> list[dict]:
@@ -80,13 +73,18 @@ def register_upload(filename: str, text: str, copybooks: dict[str, str]) -> dict
     src.write_text(text)
     for n, body in copybooks.items():
         (root / "cpy" / Path(n).name).write_text(body)
-    status, reason = classify(text)
-    if status == "ok":
+    status, reason = programs.classify(text)
+    if status == "batch":
         p = subprocess.run(["cobc", "-fsyntax-only", "-std=ibm", "-I", str(root / "cpy"), "-I", str(CPY), str(src)],
                            capture_output=True, text=True)
         if p.returncode != 0:
             status, reason = "failed", f"cobc could not compile {filename}:\n" + (p.stderr or p.stdout).replace(str(root) + "/", "").strip()
-        else:
-            status, reason = "unsupported", NO_HARNESS
+        else:  # it compiles: read its files from its own FD entries and try to run it
+            programs.add_upload(mid, src, root / "cpy")
+            status, reason = programs.check_upload(mid)
+            if status != "ready":
+                programs.UPLOADED.pop(mid, None)
+                programs.CALLEES.pop(mid, None)
+                programs.spec.cache_clear()
     _upsert(mid, mid, src, root / "cpy", status, reason)
     return get(mid)

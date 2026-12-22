@@ -122,8 +122,79 @@ class Program:
         return f.reclen if f else (self.extras.get(key) or sum(x.length for x in EXTRA_LAYOUTS[key]))
 
 
+# Uploaded batch programs: id -> (source file, folder of the copybooks uploaded with it). Filled by add_upload.
+UPLOADED: dict[str, tuple[Path, Path]] = {}
+# Programs the harness provides stand-ins for (runner/harness), so a CALL to them needs nothing uploaded.
+STUBBED = {"CEE3ABD", "COBDATFT", "MVSWAIT", "CEEDAYS"}
+
+
 def source_path(mid: str) -> Path:
-    return SAMPLES / f"{mid}.cbl"
+    return UPLOADED[mid][0] if mid in UPLOADED else SAMPLES / f"{mid}.cbl"
+
+
+def cpy_dirs(mid: str) -> tuple[Path, ...]:
+    """Where a program's copybooks are looked up: its own uploaded ones first, then the CardDemo ones."""
+    return (UPLOADED[mid][1], CPY) if mid in UPLOADED else (CPY,)
+
+
+def _find_cpy(name: str, dirs: tuple[Path, ...]) -> Path | None:
+    for d in dirs:
+        hit = next((p for p in d.glob("*") if p.stem.upper() == name.upper() and p.suffix.lower() in (".cpy", ".cbl", "")),
+                   None) if d.exists() else None
+        if hit:
+            return hit
+    return None
+
+
+def add_upload(mid: str, src: Path, cpy_dir: Path) -> None:
+    """Make an uploaded program known to the spec reader and genrun, as a program that runs on its own."""
+    UPLOADED[mid] = (Path(src), Path(cpy_dir))
+    spec.cache_clear()
+
+
+def is_batch(mid: str) -> bool:
+    """A program genrun can run: a bundled batch program or a runnable upload."""
+    return mid in BATCH or mid in UPLOADED
+
+
+def check_upload(mid: str) -> tuple[str, str]:
+    """(status, reason) for an uploaded batch program: ready when it compiles and every file has a record
+    layout, else what exactly is missing. Builds it with genrun (needs cobc)."""
+    from runner import genrun
+    from runner.build import CompileError
+    code = _code(source_path(mid).read_text(encoding="latin-1"))
+    if re.search(r"PROCEDURE\s+DIVISION\s+USING", code, re.I):
+        return "unsupported", ("It takes parameters (PROCEDURE DIVISION USING), so it is a subroutine or needs a PARM. "
+                               "Only programs that run on their own can be tested here so far.")
+    called = sorted({c.upper() for c in re.findall(r"\bCALL\s+['\"]([\w-]+)['\"]", code, re.I)} - STUBBED - {mid})
+    missing = [c for c in called if not (SAMPLES / f"{c}.cbl").exists()]
+    if missing:
+        return "unsupported", (f"It calls {', '.join(missing)}, which is not here. Programs that call other "
+                               "programs can be tested only when every called program is available.")
+    CALLEES[mid] = called
+    try:
+        p = spec(mid)
+    except ValueError as e:
+        return "unsupported", f"Its record layouts could not be read: {e}"
+    if not p.files and not p.extras:
+        return "unsupported", "It has no files (no SELECT ... ASSIGN), so there is nothing for a test to feed it or check."
+    blank = [f.key for f in p.files if f.reclen == 0]
+    if blank:
+        return "unsupported", (f"No record length for {', '.join(blank)}: the FD has no record description, and no "
+                               "copybook it names was uploaded.")
+    try:
+        genrun.build(mid)
+    except CompileError as e:
+        msg = str(e)
+        cpy = re.findall(r"(\w+): (?:No such file or directory|not found)", msg)
+        if cpy:
+            return "failed", f"A copybook is missing: {', '.join(sorted(set(cpy)))}. Upload it with the program."
+        return "failed", f"cobc could not compile it:\n{msg}"
+    raw = [f.key for f in p.files if len(f.layout) == 1 and f.layout[0].name == "RECORD"]
+    note = (f" No field layout for {', '.join(raw)}: tests treat those records as plain text." if raw else "")
+    samples = [k for k in p.inputs if sample_records(mid, k)]
+    return "ready", ("Runs on GnuCOBOL with the record layouts in its own FD entries." + note
+                     + ("" if samples else " No sample data: tests start from generated inputs."))
 
 
 def patched_source(mid: str) -> str:
@@ -172,9 +243,9 @@ def _code(text: str) -> str:
     return " ".join(l[7:72] for l in text.split("\n") if len(l) > 6 and l[6] not in "*/")
 
 
-def _expand_copies(block: str) -> str:
+def _expand_copies(block: str, dirs: tuple[Path, ...] = (CPY,)) -> str:
     def sub(m):
-        p = next(CPY.glob(f"{m.group(1)}.[cC][pP][yY]"), None)
+        p = _find_cpy(m.group(1), dirs)
         return _code(p.read_text(encoding="latin-1")) if p else ""
     return re.sub(r"\bCOPY\s+([\w-]+)\s*\.", sub, block, flags=re.I)
 
@@ -212,12 +283,12 @@ def parse_block(block: str) -> list[Field]:
     return parse_code(block)
 
 
-def _layout_for(key: str, block: str, reclen: int) -> tuple[tuple[Field, ...], str | None]:
+def _layout_for(key: str, block: str, reclen: int, dirs: tuple[Path, ...] = (CPY,)) -> tuple[tuple[Field, ...], str | None]:
     if key in EXTRA_LAYOUTS and sum(f.length for f in EXTRA_LAYOUTS[key]) == reclen:
         return tuple(EXTRA_LAYOUTS[key]), None
     cands = re.findall(r"\bCOPY\s+([\w-]+)", block, re.I) + [KNOWN_LAYOUT.get(key, "")]
     for cb in filter(None, cands):
-        p = next(CPY.glob(f"{cb}.[cC][pP][yY]"), None)
+        p = _find_cpy(cb, dirs)
         if not p:
             continue
         try:
@@ -246,13 +317,14 @@ def spec(mid: str) -> Program:
             seen.add(key)
             org = re.search(r"ORGANIZATION\s+IS\s+(LINE\s+SEQUENTIAL|[\w-]+)", rest)
             org = re.sub(r"\s+", " ", org.group(1)) if org else "SEQUENTIAL"
-            modes = set(re.findall(rf"OPEN\s+(?:(?:INPUT|OUTPUT|I-O|EXTEND)\s+[\w-]+\s+)*?"
-                                   rf"(INPUT|OUTPUT|I-O|EXTEND)\s+(?:[\w-]+\s+)*?{re.escape(fd)}\b", code.upper()))
-            block = _expand_copies(blocks.get(fd, ""))
+            name = r"(?!(?:INPUT|OUTPUT|I-O|EXTEND)\b)[\w-]+\s+"  # a file name, not the next open mode
+            modes = set(re.findall(rf"OPEN\s+(?:(?:INPUT|OUTPUT|I-O|EXTEND)\s+(?:{name})+)*?"
+                                   rf"(INPUT|OUTPUT|I-O|EXTEND)\s+(?:{name})*?{re.escape(fd)}\b", code.upper()))
+            block = _expand_copies(blocks.get(fd, ""), cpy_dirs(mid))
             contains = re.search(r"RECORD\s+CONTAINS\s+(\d+)", block, re.I)
             fl = parse_block(re.sub(r"^.*?(?=\b01\s)", "", block, flags=re.S)) if re.search(r"\b01\s", block) else []
             reclen = int(contains.group(1)) if contains else sum(f.length for f in fl)
-            layout, cb = _layout_for(key, block, reclen)
+            layout, cb = _layout_for(key, block, reclen, cpy_dirs(mid))
             rk = re.search(r"RECORD\s+KEY\s+IS\s+([\w-]+)", rest)
             alts = [(m2.group(1), bool(m2.group(2)))
                     for m2 in re.finditer(r"ALTERNATE\s+RECORD\s+KEY\s+IS\s+([\w-]+)(\s+WITH\s+DUPLICATES)?", rest)]
@@ -263,7 +335,7 @@ def spec(mid: str) -> Program:
                 alt_keys=[(*s, d) for n, d in alts if (s := _span(block, n))],
                 status=status.group(1) if status else None,
                 varying=bool(re.search(r"\bVARYING\b", block, re.I))))
-    return Program(mid, BATCH.get(mid, "main"), files, EXTRA_INPUTS.get(mid, {}))
+    return Program(mid, BATCH.get(mid, "main"), files, EXTRA_INPUTS.get(mid, {}))  # uploads run on their own
 
 
 def sample_records(mid: str, key: str) -> list[str]:

@@ -107,7 +107,7 @@ def analyze(source: str | None = None, on_event=None, mid: str = "CBACT04C") -> 
 
 def _file_facts(mid: str, key: str) -> dict:
     """Copybook and record length from the program's own FD (CBACT04C's come from runner/paths)."""
-    if mid == "CBACT04C" or mid not in programs.BATCH:
+    if mid == "CBACT04C" or not programs.is_batch(mid):
         return {}
     f = programs.spec(mid).file(key)
     return {"copybook": f.copybook, "record_length": f.reclen} if f else {}
