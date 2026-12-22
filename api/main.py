@@ -22,7 +22,7 @@ from runner import coverage, genrun, programs
 from runner.build import CompileError, build, cobc_version
 from runner.paths import CPY, ROOT, SOURCE
 from runner.mutate import NOTE as MUTATION_NOTE
-from runner.parity import check, translations_for
+from runner.parity import check, comparable, translations_for
 from engine.suggest_fix import suggest_fix
 from engine import modules as registry
 
@@ -77,16 +77,24 @@ def _module(mid: str, ready: bool = True) -> dict:
     return m
 
 
+def _debug() -> bool:
+    """LG_DEBUG=1 shows the demo switches. Off by default: anyone who opens the app could otherwise flip them."""
+    return os.getenv("LG_DEBUG", "0") == "1"
+
+
 @app.get("/api/health")
 def health():
     return {"gemini_key_loaded": gemini_client.key_loaded(), "cobc_version": cobc_version(),
             "replay_mode": gemini_client.replay_mode(), "gemini_calls_today": gemini_client.calls_today(),
-            "simulate_429": os.getenv("LG_SIMULATE_429", "0") == "1", "code_edit": CODE_EDIT,
+            "simulate_429": os.getenv("LG_SIMULATE_429", "0") == "1", "code_edit": CODE_EDIT, "debug": _debug(),
+            "backend": gemini_client.provider(), "backend_problem": gemini_client.backend_problem(),
             "models": {"analysis": config.ANALYSIS_MODEL, "generation": config.GENERATION_MODEL}}
 
 
 @app.post("/api/settings")
 def settings(body: dict):
+    if not _debug():
+        raise ApiError(400, "invalid_input", "Demo switches are off on this server. Set LG_DEBUG=1 and restart to use them.")
     if "replay_mode" not in body or not isinstance(body["replay_mode"], bool):
         raise ApiError(400, "invalid_input", 'Body must be {"replay_mode": true|false}.')
     gemini_client.set_replay(body["replay_mode"])
@@ -309,7 +317,17 @@ def _parity_cases(mid: str) -> list[dict]:
                       "golden": {**raw, "rc": run[0]["rc"]}})
     if not cases:
         raise ApiError(400, "invalid_input", "No accepted tests yet. Accept tests on the Review screen first.")
+    cases = comparable(cases)
+    if not cases:
+        raise ApiError(400, "invalid_input", "Every accepted test makes a file operation fail, and a translation has no file operations. "
+                                             "Accept a test with input data too.")
     return cases
+
+
+def _not_compared(mid: str) -> int:
+    """Accepted tests of the original's I/O error handling, which parity leaves out (runner.parity.comparable)."""
+    return db.query("SELECT COUNT(*) AS n FROM tests WHERE module=? AND decision='accepted'"
+                    " AND json_extract(inputs, '$.IO_FAULT') IS NOT NULL", (mid,))[0]["n"]
 
 
 def _translation(body: dict) -> str:
@@ -324,7 +342,7 @@ def parity(mid: str, body: dict):
     _module(mid)
     if not translations_for(mid):
         raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
-    return check(_translation(body), _parity_cases(mid), mod=mid)
+    return {**check(_translation(body), _parity_cases(mid), mod=mid), "not_compared": _not_compared(mid)}
 
 
 @app.post("/api/modules/{mid}/mutation")
@@ -409,7 +427,7 @@ def _live_parity(mid: str) -> dict:
         try:
             cases = _parity_cases(mid)
             good, bad = check("correct", cases, mod=mid), check("bug", cases, mod=mid)
-            _PARITY_CACHE[key] = {"passed": good["tests_passed"], "run": good["tests_run"],
+            _PARITY_CACHE[key] = {"passed": good["tests_passed"], "run": good["tests_run"], "not_compared": _not_compared(mid),
                                   "bug_passed": bad["tests_passed"], "bug_caught": bad["tests_passed"] < bad["tests_run"]}
         except Exception as e:  # one program's failure must not hide the others
             _PARITY_CACHE[key] = {"error": f"{type(e).__name__}: {e}"[:200]}
@@ -487,7 +505,8 @@ def report(mid: str, format: str = "json"):
         tests = db.query("SELECT id, target_arm, rationale, status, provenance FROM tests"
                          " WHERE module=? AND decision='accepted' ORDER BY id", (mid,))
         for t in tests:
-            t["source"] = json.loads(t.pop("provenance") or "{}").get("source") or "gemini"
+            prov = json.loads(t.pop("provenance") or "{}")
+            t["source"], t["model"] = prov.get("source") or "gemini", prov.get("model")
         par = _live_parity(mid) if tests and translations_for(mid) else None
         return _pdf(report_pdf.module(mid, res, tests, par), f"legacyguard-{mid}.pdf")
     return res

@@ -85,7 +85,7 @@ export default function Parity() {
             <span className={`font-mono text-4xl font-semibold tnum ${res.tests_passed === res.tests_run ? 'text-pass' : 'text-fail'}`}>{res.tests_passed}/{res.tests_run}</span>
             <div>
               <div className="font-semibold text-[17px]">{res.tests_passed === res.tests_run ? 'Every accepted test matches GnuCOBOL' : `${res.tests_run - res.tests_passed} accepted test${res.tests_run - res.tests_passed === 1 ? '' : 's'} found a difference`}</div>
-              <div className="text-sm text-muted mt-0.5">{res.diffs.length} field differences. Clock fields such as TRAN-PROC-TS are masked.</div>
+              <div className="text-sm text-muted mt-0.5">{res.diffs.length} field differences. Clock fields such as TRAN-PROC-TS are masked.{res.not_compared ? ` ${res.not_compared} accepted tests that make a file operation fail are not compared: the translation has no file operations.` : ''}</div>
             </div>
           </div>
           {res.diffs.length === 0 ? <Empty>No differences on any accepted test.</Empty> : (
@@ -103,7 +103,7 @@ export default function Parity() {
           {res.diffs.length > 0 && (
             <div className="px-5 py-4 border-t border-line">
               <Button onClick={suggest} disabled={busy}>{busy ? 'Working…' : 'Suggest a fix'}</Button>
-              <span className="ml-3 text-sm text-muted">Gemini can take from a few seconds to a few minutes, depending on the model.</span>
+              <span className="ml-3 text-sm text-muted">{s.ai} can take from a few seconds to a few minutes, depending on the model.</span>
               {fix?.problem && <p className="mt-3 text-sm text-fail font-medium">{fix.problem}</p>}
               {fix?.needed && (
                 <div className="mt-4 space-y-3 text-sm">
@@ -113,7 +113,7 @@ export default function Parity() {
                   <pre className="font-mono text-[13px] bg-pass-bg border-l-4 border-pass p-3 overflow-x-auto">{fix.replacement}</pre>
                   {fix.after && <p className={`font-semibold ${fix.verified ? 'text-pass' : 'text-warn'}`}>
                     {fix.verified ? 'Verified: with this change every accepted test matches GnuCOBOL' : 'Not verified: some accepted tests still differ'} ({fix.after.passed}/{fix.after.run}, was {fix.before?.passed}/{fix.before?.run}).</p>}
-                  <p className="text-muted">Gemini proposed this from the code and the differences; comments were removed first, since they can name the bug. The re-run on your accepted tests is the check. Nothing was written to your file.</p>
+                  <p className="text-muted">{s.ai} proposed this from the code and the differences; comments were removed first, since they can name the bug. The re-run on your accepted tests is the check. Nothing was written to your file.</p>
                 </div>
               )}
             </div>

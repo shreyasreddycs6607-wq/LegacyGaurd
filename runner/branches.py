@@ -165,6 +165,26 @@ def branches(text: str) -> list[dict]:
     return found
 
 
+def mark_dead_arms(text: str, found: list[dict]) -> list[dict]:
+    """Put "dead": <why> on an ELSE that can never run: the loop runs UNTIL X = 'Y', its first statement is IF X = 'N',
+    and X only ever holds 'Y' or 'N'. Anything less certain (X inside a group, or set any other way) is not marked."""
+    lines = [(n, re.sub(r"\s+", " ", c.strip().upper())) for n, c in code_lines(text)]
+    for i in range(1, len(lines)):
+        loop = re.fullmatch(r"PERFORM UNTIL ([\w-]+) = 'Y'", lines[i - 1][1])
+        if not loop or lines[i][1] != f"IF {loop[1]} = 'N'":
+            continue
+        x = re.escape(loop[1])
+        known = rf"(01|77) {x} PIC X(\(0*1\))? VALUE '[YN]'\.|MOVE '[YN]' TO {x}\.?|(IF|PERFORM UNTIL) {x} = '[YN]'"
+        if not all(re.fullmatch(known, c) for _, c in lines if re.search(rf"(?<![\w-]){x}(?![\w-])", c)):
+            continue
+        b = next((b for b in found if b["kind"] == "IF" and b["line"] == lines[i][0]), None)
+        for a in (b["arms"] if b else []):
+            if a["id"].endswith(".else"):
+                a["dead"] = (f"The loop at line {lines[i - 1][0]} stops when {loop[1]} is 'Y', and it is only ever 'Y' or 'N', "
+                             f"so the test at line {lines[i][0]} is always true.")
+    return found
+
+
 def _read_arm(entry, u, n, open_arm):
     bid = entry["b"]["id"]
     if "INVALID" in u:
@@ -220,7 +240,7 @@ def files(text: str) -> list[dict]:
 @cache
 def program_map(source: str | None = None) -> dict:
     text = source if source is not None else SOURCE.read_text()
-    return {"paragraphs": paragraphs(text), "branches": branches(text), "files": files(text)}
+    return {"paragraphs": paragraphs(text), "branches": mark_dead_arms(text, branches(text)), "files": files(text)}
 
 
 def open_error_arms(pmap=None) -> dict[str, str]:

@@ -33,6 +33,12 @@ def test_a_test_with_no_target_arm_is_not_reported_as_a_miss(monkeypatch):
     assert "no" not in seen and seen.count("-") == 2
 
 
+def test_a_test_names_the_model_that_wrote_it():
+    assert report_pdf._author({"source": "gemini", "model": "gemini-3.5-flash"}) == "Gemini" == report_pdf._author({"source": "gemini"})
+    assert report_pdf._author({"source": "gemini", "model": "qwen2.5-coder:7b"}) == "qwen2.5-coder:7b"
+    assert report_pdf._author({"source": "layout", "model": None}) == "LegacyGuard (layout)"
+
+
 def test_portfolio_report_separates_what_runs_from_what_does_not(monkeypatch):
     seen = _spy(monkeypatch)
     base = {"line_pct": None, "arm_pct": None, "tests": 0, "accepted": 0, "parity": None, "mutation": None, "reason": ""}

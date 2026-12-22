@@ -19,10 +19,10 @@ export type ModuleInfo = { id: string; name: string; status: ModuleStatus; reaso
 // ---------- shapes ----------
 export type ErrorCode = 'invalid_input' | 'compile_error' | 'gemini_unavailable' | 'replay_miss' | 'not_found' | 'network'
 export type Health = {
-  gemini_key_loaded: boolean; cobc_version: string; replay_mode: boolean; gemini_calls_today: number
-  simulate_429?: boolean; models?: { analysis: string; generation: string }
+  gemini_key_loaded: boolean; backend?: string; backend_problem?: string | null; cobc_version: string; replay_mode: boolean; gemini_calls_today: number
+  simulate_429?: boolean; debug?: boolean; models?: { analysis: string; generation: string }
 }
-export type Arm = { id: string; start: number | null; end: number | null; rule: string; verified: boolean }
+export type Arm = { id: string; start: number | null; end: number | null; rule: string; verified: boolean; dead?: string }
 export type Branch = { id: string; kind: string; line: number; condition: string; arms: Arm[] }
 export type Paragraph = { name: string; start: number; end: number; purpose: string; verified: boolean }
 export type FileInfo = { key: string; copybook: string | null; org: string; mode: string; purpose: string; record_length?: number | null }
@@ -43,12 +43,12 @@ export type RunResult = {
 }
 export type TestCase = {
   id: string; module: string; round: number; target_arm: string; rationale: string
-  inputs: Record<string, Record_[] | 'missing'>; status: 'verified' | 'unverified'; decision: 'pending' | 'accepted' | 'rejected'
+  inputs: Record<string, Record_[] | string>; status: 'verified' | 'unverified'; decision: 'pending' | 'accepted' | 'rejected'
   provenance: { model?: string | null; source?: string; prompt_sha256?: string; created_at?: string; round?: number; job_id?: string; run_id?: string | null }
   edits?: number; review_seconds?: number | null; sensitive?: boolean; run: RunResult | null
 }
 export type Diff = { test_id: string; file: string; record: number | null; field: string; expected: string; actual: string }
-export type ParityReport = { translation: 'correct' | 'bug'; tests_run: number; tests_passed: number; diffs: Diff[]; note: string }
+export type ParityReport = { translation: 'correct' | 'bug'; tests_run: number; tests_passed: number; diffs: Diff[]; note: string; not_compared?: number }
 export type FixSuggestion = {
   needed: boolean; message?: string; file?: string; cause?: string; cobol_lines?: number[]
   original?: string; replacement?: string; verified?: boolean; problem?: string

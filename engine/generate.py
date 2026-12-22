@@ -5,10 +5,12 @@ import json
 from engine import config
 from engine.analyze import numbered_source
 from engine.gemini_client import call_json
+from engine.ollama_client import pin_ids
 from runner.codec import encode
 from runner.copybook import layout
 from runner import programs
-from runner.paths import FAULT_KEYS, INPUT_KEYS, MISSING, SOURCE, sample_records
+from runner.genrun import parse_fault
+from runner.paths import FAULT_KEYS, INPUT_KEYS, IO_FAULT, MISSING, SOURCE, sample_records
 
 
 def _field_schema(f):
@@ -114,6 +116,15 @@ NUMBERED SOURCE
 
 
 def encode_inputs(inputs: dict, mid: str = "CBACT04C") -> dict[str, list[str]]:
+    """Records per file, ready to run. A file can be MISSING, and IO_FAULT names one operation that fails."""
+    files = _encode_files(inputs, mid)
+    if inputs.get(IO_FAULT):
+        parse_fault(mid, inputs[IO_FAULT])
+        files[IO_FAULT] = inputs[IO_FAULT]
+    return files
+
+
+def _encode_files(inputs: dict, mid: str) -> dict[str, list[str]]:
     if mid != "CBACT04C":
         p, files = programs.spec(mid), {}
         for key in p.inputs + [f.key for f in p.files if f.is_output]:
@@ -139,6 +150,26 @@ def fault_tests(open_errors: dict[str, str]) -> list[dict]:
     return [{"target_arm": arm, "inputs": {key: MISSING},
              "rationale": f"{key} is missing, so its OPEN fails and the program takes the open-error path and abends."}
             for key, arm in open_errors.items()]
+
+
+def io_fault_tests(mid: str) -> list[dict]:
+    """One candidate per file operation the program can do, with that operation failing on the shipped sample data.
+    Status 30 is a permanent I/O error; 90 on the first OPEN reaches the code that prints 9x statuses. #2 and up
+    fail only the second, third... statement of that kind, for programs that READ or WRITE a file in several places."""
+    files = programs.spec(mid).files
+    faults = [f"{files[0].key} OPEN 90"] if files else []
+    for f in files:
+        ops = [op for op, used in (("OPEN", True), ("READ", f.is_input), ("WRITE", f.is_output), ("REWRITE", "I-O" in f.modes),
+                                   ("START", f.org == "INDEXED" and f.is_input), ("CLOSE", True)) if used]
+        faults += [f"{f.key} {op} 30" for op in ops]
+        faults += [f"{f.key} {op} 30 #{n}" for op in ops if op in ("READ", "WRITE") for n in range(2, 9)]
+    out = []
+    for fault in faults:
+        key, op, status, *nth = fault.split()
+        what = f"Statement {nth[0][1:]} doing a {op} on {key}" if nth else f"{op} on {key}"
+        out.append({"inputs": {IO_FAULT: fault},
+                    "rationale": f"{what} fails with file status {status}, so the program takes its I/O error path."})
+    return out
 
 
 def build_prompt_for(mid: str, analysis: dict, target_arms: list[str], history: list[dict]) -> str:
@@ -189,7 +220,8 @@ def generate(analysis: dict, target_arms: list[str], history: list[dict], on_eve
     target_arms = target_arms[: config.MAX_ARMS_PER_CALL]
     prompt = (build_prompt(analysis, target_arms, history) if mid == "CBACT04C"
               else build_prompt_for(mid, analysis, target_arms, history))
-    reply = call_json("generate", prompt, schema_for(mid), config.GENERATION_MODEL, on_event)
+    schema = pin_ids(schema_for(mid), "tests", "target_arm", target_arms) if config.LOCAL else schema_for(mid)
+    reply = call_json("generate", prompt, schema, config.GENERATION_MODEL, on_event)
     prov = {"model": config.GENERATION_MODEL,
             "prompt_sha256": hashlib.sha256((config.GENERATION_MODEL + prompt).encode()).hexdigest()}
     tests, errors = [], []

@@ -11,6 +11,8 @@ type Store = {
   currentId: string
   selectModule: (id: string) => void
   health: Health | null
+  /** Who answers: Gemini, or Ollama when the server runs a local model. */
+  ai: string
   healthError: ApiError | null
   refreshHealth: () => void
   source: string | null
@@ -140,7 +142,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value: Store = {
     modules, modulesError, refreshModules, currentId, selectModule,
-    health, healthError, refreshHealth, source, moduleLoaded,
+    health, ai: health?.backend ?? 'Gemini', healthError, refreshHealth, source, moduleLoaded,
     setLoaded: (s) => { setSource(s); setModuleLoaded(true); localStorage.setItem('lg.module.' + currentId, '1') },
     analysis, setAnalysis,
     job, jobId, jobError,

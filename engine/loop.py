@@ -5,14 +5,15 @@ from datetime import datetime, timezone
 
 from engine import config, db
 from engine.analyze import load as load_analysis
-from engine.gemini_client import GeminiUnavailable, ReplayMiss
-from engine.generate import encode_inputs, fault_tests, generate
+from engine.gemini_client import GeminiUnavailable, ReplayMiss, provider
+from engine.generate import encode_inputs, fault_tests, generate, io_fault_tests
 from engine.layout_inputs import layout_tests
 from runner import coverage, programs
 from runner.branches import all_arms, open_error_arms, program_map
 from runner.codec import decode, fmt
 from runner.copybook import layout
 from runner.parity import MASKED
+from runner.paths import IO_FAULT
 from runner.run import run_test
 
 # Timestamps the programs take from the wall clock (fractions of a second vary even with the date pinned).
@@ -67,10 +68,9 @@ def record_run(test_id: str | None, source: str, result: dict, error: str | None
     return {"run_id": run_id, "outputs": outputs}
 
 
-def execute_test(test_id: str, inputs: dict, target_arm: str, mid: str = "CBACT04C") -> dict:
-    """Encode, run on GnuCOBOL, store the run, set Verified/Unverified. Returns run_test result."""
-    files = encode_inputs(inputs, mid)
-    result = run_test(files, module=mid)
+def execute_test(test_id: str, inputs: dict, target_arm: str, mid: str = "CBACT04C", result: dict | None = None) -> dict:
+    """Encode, run on GnuCOBOL (unless it just ran: result), store the run, set Verified/Unverified."""
+    result = result or run_test(encode_inputs(inputs, mid), module=mid)
     record_run(test_id, "legacyguard", result, mid=mid)
     status = "verified" if target_arm in result["arms_hit"] else "unverified"
     db.execute("UPDATE tests SET status=? WHERE id=?", (status, test_id))
@@ -102,7 +102,7 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
         if not quiet:
             print(line, flush=True)
 
-    def add(t: dict, rnd: int, prov: dict) -> tuple[str, dict, bool]:
+    def add(t: dict, rnd: int, prov: dict, ran: dict | None = None) -> tuple[str, dict, bool]:
         """Store a test, run it on GnuCOBOL and fold its coverage into the job."""
         test_id = db.next_id("tests", "id", "T", 3)
         provenance = {**prov, "round": rnd, "job_id": job["job_id"],
@@ -111,7 +111,7 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                    " provenance) VALUES (?,?,?,?,?,?,?,?,?)",
                    (test_id, job["module"], job["job_id"], rnd, t["target_arm"], t["rationale"],
                     db.dumps(t["inputs"]), "unverified", db.dumps(provenance)))
-        result = execute_test(test_id, t["inputs"], t["target_arm"], mid)
+        result = execute_test(test_id, t["inputs"], t["target_arm"], mid, ran)
         hit.update(result["lines_hit"])
         executable.update(result["executable"])
         covered.update(result["arms_hit"])
@@ -128,11 +128,39 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                                                  enc_errors, s["line_pct"], s["arm_pct"]))
         return s
 
+    def keep_new(cands: list[dict], source: str, name: str, what: str) -> None:
+        """Run each candidate once and keep only those that reach a line or arm nothing before reached."""
+        kept, never = [], set()
+        log(f"{name}: {len(cands)} {what} (written by LegacyGuard, not Gemini); keeping those that reach new code")
+        for t in cands:
+            fault = t["inputs"].get(IO_FAULT, "")
+            if fault.split(" #")[0] in never:
+                continue  # there is no 2nd such statement, so no 3rd either
+            try:
+                r = run_test(encode_inputs(t["inputs"], mid), module=mid)
+            except ValueError as e:
+                log(f"  skipped: {e}")
+                continue
+            if fault and not r["fault_fired"]:  # the program never got to that operation
+                never.add(fault.split(" #")[0])
+                continue
+            new_arms = [a for a in r["arms_hit"] if a not in covered]
+            if not new_arms and set(r["lines_hit"]) <= hit:
+                continue
+            t = {**t, "target_arm": (new_arms or r["arms_hit"] or [""])[0]}
+            test_id, result, ok = add(t, 0, {"source": source}, r)
+            kept.append(t["target_arm"])
+            log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']})")
+        if kept:
+            s = close(0, kept, len(kept), len(kept))
+            log(f"After the {name if name[1].isupper() or name[1] == '/' else name.lower()}: {len(kept)} tests kept, lines {s['line_pct']}%, arms {s['arm_pct']}%")
+
     job["status"] = "running"
     mid = job["module"]
     analysis = load_analysis(mid)
     pmap = program_map(programs.patched_source(mid))
     arms = sorted(all_arms(pmap), key=priority) if mid == "CBACT04C" else all_arms(pmap)
+    dead = {a["id"] for a in arms if a.get("dead")}
     covered: set[str] = set()
     hit: set[int] = set()
     executable: set[int] = set()
@@ -151,34 +179,20 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
             s = close(0, [t["target_arm"] for t in faults], len(faults), ok_n)
             log(f"After fault injection: lines {s['line_pct']}%, arms {s['arm_pct']}%")
         if config.LAYOUT_ROUND:
-            # Boundary values per PIC and seeded random records, from the layouts alone. Each candidate runs
-            # once; only those that reach a line or arm nothing before reached are kept as tests.
-            cands, kept = layout_tests(mid), []
-            log(f"Layout round: {len(cands)} boundary and random records from the record layouts "
-                "(written by LegacyGuard, not Gemini); keeping those that reach new code")
-            for t in cands:
-                try:
-                    r = run_test(encode_inputs(t["inputs"], mid), module=mid)
-                except ValueError as e:
-                    log(f"  skipped a layout record: {e}")
-                    continue
-                new_arms = [a for a in r["arms_hit"] if a not in covered]
-                if not new_arms and set(r["lines_hit"]) <= hit:
-                    continue
-                t = {**t, "target_arm": (new_arms or r["arms_hit"] or [""])[0]}
-                test_id, result, ok = add(t, 0, {"source": "layout"})
-                kept.append(t["target_arm"])
-                log(f"  {test_id} -> {t['target_arm']}: {'hit' if ok else 'missed'} (rc {result['rc']})")
-            if kept:
-                s = close(0, kept, len(kept), len(kept))
-                log(f"After the layout round: {len(kept)} tests kept, lines {s['line_pct']}%, arms {s['arm_pct']}%")
+            # Boundary values per PIC and seeded random records, from the layouts alone.
+            keep_new(layout_tests(mid), "layout", "Layout round", "boundary and random records from the record layouts")
+            # Then each READ, WRITE, REWRITE and CLOSE made to fail (runner/harness/IOFAULT.c).
+            keep_new(io_fault_tests(mid), "fault-injection", "I/O failure round", "file operations made to fail")
+        for a in arms:
+            if a.get("dead"):
+                log(f"Dead code, not targeted: {a['id']} (line {a['line']}). {a['dead']}")
         for rnd in range(1, config.MAX_ROUNDS + 1):
             job["round"] = rnd
-            targets = [a["id"] for a in arms if a["id"] not in covered][: config.MAX_ARMS_PER_CALL]
+            targets = [a["id"] for a in arms if a["id"] not in covered | dead][: config.MAX_ARMS_PER_CALL]
             if not targets:
-                stop = "all_arms_covered"
+                stop = "only_dead_code_left" if dead - covered else "all_arms_covered"
                 break
-            log(f"Round {rnd}: asking Gemini ({config.GENERATION_MODEL}) for tests on {len(targets)} arms: {', '.join(targets)}")
+            log(f"Round {rnd}: asking {provider()} ({config.GENERATION_MODEL}) for tests on {len(targets)} arms: {', '.join(targets)}")
             try:
                 tests, errors, prov = generate(analysis, targets, history, on_event=log, mid=mid)
             except (GeminiUnavailable, ReplayMiss) as e:
@@ -187,7 +201,7 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                 job["error"] = str(e)
                 break
             for err in errors:
-                log(f"Invalid record from Gemini for {err['target_arm']}: {err['problem']} (sent back next round)")
+                log(f"Invalid record from {provider()} for {err['target_arm']}: {err['problem']} (sent back next round)")
             history += errors
             before_lines, before_arms = len(hit), len(covered)
             verified = 0

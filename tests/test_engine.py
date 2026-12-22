@@ -45,7 +45,9 @@ def test_loop_raises_coverage_and_logs_bad_records():
     statuses = {t["target_arm"]: t["status"] for t in db.query("SELECT * FROM tests")}
     assert statuses["B31.then"] == "verified" and statuses["B22.notfound"] == "verified"
     assert job["gemini_calls"] <= 6
-    faults = db.query("SELECT target_arm, status, provenance FROM tests WHERE round=0 AND provenance LIKE '%fault-injection%'")
+    faults = db.query("SELECT target_arm, status, provenance FROM tests WHERE round=0 AND rationale LIKE '%is missing, so its OPEN fails%'")
+    io = db.query("SELECT status FROM tests WHERE inputs LIKE '%IO_FAULT%'")
+    assert len(io) >= 10 and all(t["status"] == "verified" for t in io)  # READ, WRITE and CLOSE error arms
     layout_kept = db.query("SELECT status FROM tests WHERE provenance LIKE '%\"layout\"%'")
     assert layout_kept and any("Layout round" in l for l in job["log"])  # boundary records that reached new code
     assert {f["target_arm"] for f in faults} == {"B06.else", "B08.else", "B10.else", "B12.else", "B14.else"}
@@ -54,8 +56,9 @@ def test_loop_raises_coverage_and_logs_bad_records():
     assert job["rounds"][0]["round"] == 0 and job["rounds"][0]["verified"] == 5
 
 
-def test_loop_on_another_program_uses_its_own_files_and_prompt():
+def test_loop_on_another_program_uses_its_own_files_and_prompt(monkeypatch):
     """CBTRN02C end to end: generic prompt and schema from its FDs, runs on GnuCOBOL, fault tests for its files."""
+    monkeypatch.setattr(loop.config, "LAYOUT_ROUND", False)  # with it, no arm is left to ask Gemini about
     seen = []
 
     def gemini(model, prompt, schema):

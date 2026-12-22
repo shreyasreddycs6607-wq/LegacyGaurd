@@ -1,4 +1,5 @@
-"""The only place that talks to Gemini. Cache, replay, bounded retries, call log."""
+"""The only place that talks to a model: Gemini, or a local one when LG_BACKEND=ollama. Cache, replay, bounded
+retries, call log."""
 import hashlib
 import json
 import os
@@ -8,7 +9,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from engine import db
+from engine import config, db, ollama_client
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "cache"
@@ -30,6 +31,18 @@ class RetryableError(Exception):
     def __init__(self, code: int, msg: str = ""):
         super().__init__(msg or f"HTTP {code}")
         self.code = code
+
+
+def provider() -> str:
+    """Who answers: the name shown in logs and on screen."""
+    return "Ollama" if config.LOCAL else "Gemini"
+
+
+def backend_problem() -> str | None:
+    """Why the chosen backend cannot answer right now, or None. Never a reason to use the other backend."""
+    if config.LOCAL:
+        return ollama_client.problem(config.GENERATION_MODEL)
+    return None if key_loaded() else "API key missing"
 
 
 def use_vertex() -> bool:
@@ -84,11 +97,20 @@ def _real_client():
     return call
 
 
+def _local_client(model: str, prompt: str, schema: dict) -> tuple[dict, int, int]:
+    try:
+        return ollama_client.call(model, prompt, schema)
+    except ollama_client.LocalModelError as e:
+        raise GeminiUnavailable(str(e)) from None
+
+
 _client = None  # set to a fake in tests
 
 
 def _get_client():
     global _client
+    if _client is None and config.LOCAL:
+        _client = _local_client
     if _client is None:
         if not key_loaded():
             raise GeminiUnavailable("No Gemini credentials: set GEMINI_API_KEY, or GEMINI_USE_VERTEX=1 with GOOGLE_CLOUD_PROJECT.")
@@ -139,7 +161,7 @@ def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None) -
                     "The free-tier quota may be used up; try again later or turn on replay mode.")
             delay = min(2 ** retries + random.uniform(0, 0.5), 20)
             retries += 1
-            emit(f"Gemini returned {e.code}; retry {retries}/{MAX_RETRIES} in {delay:.1f}s")
+            emit(f"{provider()} returned {e.code}; retry {retries}/{MAX_RETRIES} in {delay:.1f}s")
             sleep(delay)
         except GeminiUnavailable as e:
             _log(task, model, 0, 0, int((time.perf_counter() - t0) * 1000), False, retries, str(e), sha)

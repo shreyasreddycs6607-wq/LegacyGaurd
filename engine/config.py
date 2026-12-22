@@ -10,6 +10,10 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 # Defaults that answered live on 22 Dec (see docs/models.md). The "-latest" aliases returned 404 for new keys.
 ANALYSIS_MODEL = os.getenv("LG_ANALYSIS_MODEL", "gemini-3.5-flash")
 GENERATION_MODEL = os.getenv("LG_GENERATION_MODEL", "gemini-3.1-flash-lite")
+# LG_BACKEND=ollama runs every task on one free local model instead of Gemini (engine/ollama_client.py).
+LOCAL = os.getenv("LG_BACKEND", "gemini").strip().lower() == "ollama"
+if LOCAL:
+    ANALYSIS_MODEL = GENERATION_MODEL = os.getenv("LG_OLLAMA_MODEL", "qwen2.5-coder:7b")
 BASELINE_MODEL = GENERATION_MODEL
 
 # USD per 1M tokens (input, output). Fill from docs/models.md; free tier costs 0 in practice.
@@ -17,6 +21,8 @@ PRICES = {
     ANALYSIS_MODEL: (0.30, 2.50),
     GENERATION_MODEL: (0.10, 0.40),
 }
+if LOCAL:
+    PRICES = {GENERATION_MODEL: (0.0, 0.0)}
 
 MAX_ROUNDS = 4
 MAX_ARMS_PER_CALL = 8

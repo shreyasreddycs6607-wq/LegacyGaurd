@@ -3,6 +3,9 @@ program (GET /api/portfolio?format=pdf)."""
 from datetime import datetime, timezone
 
 from fpdf import FPDF
+
+from runner.branches import all_arms, program_map
+from runner.programs import patched_source
 from fpdf.fonts import FontFace
 
 EVIDENCE = "Evidence within the tested inputs. Inputs outside them were not checked."
@@ -14,6 +17,11 @@ HEAD = FontFace(emphasis="BOLD", fill_color=(226, 232, 240))
 def _t(v) -> str:
     """Text the built-in PDF fonts can draw (Latin-1); None shows as a dash."""
     return "-" if v is None else str(v).encode("latin-1", "replace").decode("latin-1")
+
+
+def _author(t: dict) -> str:
+    model = t.get("model") or "gemini"
+    return AUTHORS.get(t["source"]) or ("Gemini" if model.startswith("gemini") else model)
 
 
 def _pct(v) -> str:
@@ -32,7 +40,7 @@ class _Doc(FPDF):
         self.add_page()
         self.set_font("helvetica", "B", 18)
         self.multi_cell(0, 9, _t(title), new_x="LMARGIN", new_y="NEXT")
-        self.para(f"Generated {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by LegacyGuard. Gemini proposes test inputs. "
+        self.para(f"Generated {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by LegacyGuard. An AI model proposes test inputs. "
                   "The original COBOL program, run on GnuCOBOL, produces every expected output.")
 
     def section(self, text: str):
@@ -95,6 +103,12 @@ def module(mid: str, res: dict, tests: list[dict], par: dict | None) -> bytes:
     else:
         d.para("No finished test generation for this program yet.")
 
+    dead = [a for a in all_arms(program_map(patched_source(mid))) if a.get("dead")]
+    if dead:
+        d.section("Dead code found")
+        d.grid(("Arm", "Why it can never run"), [(a["id"], a["dead"] + (f" Lines {a['start']}-{a['end']} never execute." if a["start"] else ""))
+                                                 for a in dead], (14, 86))
+
     d.section("Parity: Python translation against GnuCOBOL")
     if par is None:
         d.para("Not run: it needs at least one accepted test and a Python translation.")
@@ -102,6 +116,9 @@ def module(mid: str, res: dict, tests: list[dict], par: dict | None) -> bytes:
         d.para(f"Could not run: {par['error']}")
     else:
         d.grid(("Translation", "Accepted tests that match", "Result"), _parity_rows(par), (40, 35, 25))
+        if par.get("not_compared"):
+            d.para(f"{par['not_compared']} more accepted tests make a file operation fail. They record how the original handles I/O "
+                   "errors and are not compared: the translation has no file operations.")
 
     d.section("Mutation score")
     m = res.get("mutation")
@@ -123,7 +140,7 @@ def module(mid: str, res: dict, tests: list[dict], par: dict | None) -> bytes:
     d.section(f"Accepted tests ({len(tests)})")
     if tests:
         d.grid(("Test", "Target arm", "Written by", "Hit its target", "Rationale"),
-               [(t["id"], t["target_arm"] or "-", AUTHORS.get(t["source"], "Gemini"),
+               [(t["id"], t["target_arm"] or "-", _author(t),
                  "-" if not t["target_arm"] else "yes" if t["status"] == "verified" else "no",
                  t["rationale"]) for t in tests], (9, 14, 19, 11, 47))
     else:

@@ -3,7 +3,7 @@ import importlib
 
 from runner.codec import decode, fmt
 from runner.copybook import layout
-from runner.paths import INPUT_KEYS, MISSING, sample_records
+from runner.paths import INPUT_KEYS, IO_FAULT, MISSING, sample_records
 
 # Fields that vary between runs even with pinned COB_CURRENT_DATE.
 # GnuCOBOL's FUNCTION CURRENT-DATE reads wall-clock time regardless of
@@ -141,6 +141,12 @@ def compare(test_id: str, golden: dict, actual: dict, module: str = "CBACT04C") 
                     diffs.append({"test_id": test_id, "file": key, "record": i, "field": name,
                                   "expected": e[name], "actual": g.get(name)})
     return diffs
+
+
+def comparable(cases: list[dict]) -> list[dict]:
+    """Cases a translation can be compared on. It works on records and has no file operation to fail, so a test
+    of the original's I/O error handling says nothing about it."""
+    return [c for c in cases if not c.get("files", {}).get(IO_FAULT)]
 
 
 def check(translation: str, cases: list[dict], mod: str = "CBACT04C", pymod=None) -> dict:

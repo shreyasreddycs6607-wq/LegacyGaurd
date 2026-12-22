@@ -9,7 +9,8 @@ const STOP: Record<string, string> = {
   plateau: 'Coverage plateau: a round added no new coverage',
   round_limit: 'Round limit reached (4 rounds)',
   all_arms_covered: 'Every branch arm is covered',
-  quota: 'Gemini quota reached or Gemini unavailable',
+  only_dead_code_left: 'Every branch arm that can run is covered; the rest is dead code',
+  quota: 'The AI model is unavailable, or its quota is used up',
   replay_miss: 'Replay mode had no saved reply for the next round',
   error: 'The loop failed (see the log)',
 }
@@ -36,13 +37,13 @@ export default function Generate() {
     try { s.startJob((await api.generate()).job_id) } catch (e) { setErr(e) } finally { setStarting(false) }
   }
   const lastRetry = running ? [...(job?.log ?? [])].reverse().find((l) => /retry \d+\/\d+/.test(l)) : undefined
-  const model = job?.model ?? s.health?.models?.generation ?? 'Gemini'
+  const model = job?.model ?? s.health?.models?.generation ?? s.ai
 
   return (
     <Split hit={job?.lines_hit} executable={job?.executable}>
       <div className="flex items-center gap-3">
         <Button onClick={start} disabled={running || starting}>{running ? 'Running…' : `Generate tests with ${model}`}</Button>
-        <span className="text-sm text-muted">Gemini proposes inputs; GnuCOBOL runs every test and decides the outputs.</span>
+        <span className="text-sm text-muted">{s.ai} proposes inputs; GnuCOBOL runs every test and decides the outputs.</span>
       </div>
       <ErrorPanel error={err} onRetry={start} />
       <ErrorPanel error={s.jobError} />
@@ -63,13 +64,13 @@ export default function Generate() {
               <Meter label="Line coverage" pct={job?.line_pct ?? 0} />
               <Meter label="Branch arm coverage" pct={job?.arm_pct ?? 0} />
             </div>
-            {lastRetry && <div className="mx-3 mb-3 border border-warn-border bg-warn-bg px-3 py-2 text-sm"><b className="text-warn">Gemini returned HTTP 429.</b> <span className="font-mono">{lastRetry.slice(9)}</span></div>}
+            {lastRetry && <div className="mx-3 mb-3 border border-warn-border bg-warn-bg px-3 py-2 text-sm"><b className="text-warn">The model returned HTTP 429.</b> <span className="font-mono">{lastRetry.slice(9)}</span></div>}
             {job?.log.some((l) => l.includes('using saved replies')) && <div className="mx-3 mb-3 border border-warn-border bg-warn-bg px-3 py-2 text-sm font-semibold text-warn">Gemini quota reached - using saved replies</div>}
             {job?.stop_reason && (
               <div className={`mx-3 mb-3 border px-3 py-2 text-sm ${job.stop_reason === 'quota' || job.stop_reason === 'error' || job.stop_reason === 'replay_miss' ? 'border-fail-border bg-fail-bg' : 'border-line bg-page'}`}>
                 <b>Stopped:</b> {STOP[job.stop_reason] ?? job.stop_reason}
                 {job.error && <div className="font-mono text-[13px] mt-1">{job.error}</div>}
-                {job.stop_reason === 'quota' && <div className="mt-1">Tests from earlier rounds are kept. Turn on replay mode in About to continue from saved replies.</div>}
+                {job.stop_reason === 'quota' && <div className="mt-1">Tests from earlier rounds are kept. Try again later to continue.</div>}
               </div>
             )}
           </Panel>
@@ -78,7 +79,7 @@ export default function Generate() {
             <Panel title="Rounds">
               <table className="data"><thead><tr><th>Round</th><th>Target arms</th><th>Tests</th><th>Hit target</th><th>Invalid records</th><th>Lines</th><th>Arms</th></tr></thead>
                 <tbody>{job.rounds.map((r) => (
-                  <tr key={r.round}><td className="font-mono">{r.round === 0 ? <span title="Written by LegacyGuard, not Gemini: one file missing per test">faults</span> : r.round}</td><td className="font-mono">{r.targets.join(' ')}</td><td className="font-mono">{r.tests}</td>
+                  <tr key={r.round}><td className="font-mono">{r.round === 0 ? <span title="Written by LegacyGuard, not by a model: missing files, boundary values and failing file operations">built in</span> : r.round}</td><td className="font-mono">{r.targets.join(' ')}</td><td className="font-mono">{r.tests}</td>
                     <td className="font-mono">{r.verified}/{r.tests}</td><td className={`font-mono ${r.encode_errors ? 'text-warn' : ''}`}>{r.encode_errors}</td>
                     <td className="font-mono">{r.line_pct}%</td><td className="font-mono">{r.arm_pct}%</td></tr>
                 ))}</tbody></table>

@@ -115,3 +115,31 @@ def test_planted_changes_one_snippet_or_refuses():
     assert "return limit > temp_bal" in planted("cbtrn02c", "return limit >= temp_bal", "return limit > temp_bal")
     with pytest.raises(ValueError, match="exactly once"):
         planted("cbtrn02c", "no such text", "x")
+
+
+def test_a_failed_patch_is_retried_once_with_what_went_wrong(cases, monkeypatch):
+    good = {**GOOD, "original": FIXES["CBACT04C"][0], "replacement": FIXES["CBACT04C"][1]}
+    wrong = {**good, "replacement": "Decimal(0)"}
+    prompts, replies = [], [wrong, good]
+    monkeypatch.setattr(sf, "call_json", lambda task, prompt, *a: prompts.append(prompt) or replies.pop(0))
+    out = sf.suggest_fix("bug", cases)
+    assert out["verified"] is True and out["attempts"] == 2
+    assert "Do not repeat it" not in prompts[0] and "Remaining differences" in prompts[1] and "Decimal(0)" in prompts[1]
+
+
+def test_a_quota_error_on_the_retry_keeps_the_first_result(cases, monkeypatch):
+    def reply(*a, n=[]):
+        n.append(1)
+        if len(n) > 1:
+            raise sf.GeminiUnavailable("quota")
+        return {**GOOD, "original": "not in the file"}
+    monkeypatch.setattr(sf, "call_json", reply)
+    out = sf.suggest_fix("bug", cases)
+    assert out["verified"] is False and out["attempts"] == 1 and "exactly once" in out["problem"]
+
+
+def test_a_local_model_can_only_pick_lines_that_exist_once(monkeypatch):
+    assert sf._schema("x = 1") is sf.SCHEMA
+    monkeypatch.setattr(sf.config, "LOCAL", True)
+    assert sf._schema("def f():\n    a = 1\n    b = 2\n\n    b = 2\n")["properties"]["original"]["enum"] == ["def f():", "a = 1"]
+    assert "enum" not in sf.SCHEMA["properties"]["original"]

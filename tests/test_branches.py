@@ -47,3 +47,33 @@ def test_same_account_twice_covers_the_implicit_else_on_gnucobol():
     r = run_test({"TCATBALF": [encode(L, {"TRANCAT-ACCT-ID": a, "TRANCAT-TYPE-CD": "01", "TRANCAT-CD": c,
                                           "TRAN-CAT-BAL": b}) for a, c, b in rows]})
     assert {"B02.else", "B03.else"} <= set(r["arms_hit"]) and "B01.else" not in r["arms_hit"]
+
+
+LOOP = """       IDENTIFICATION DIVISION.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  EOF-SW   PIC X VALUE 'N'.
+       PROCEDURE DIVISION.
+           PERFORM UNTIL EOF-SW = 'Y'
+               IF EOF-SW = 'N'
+                   MOVE 'Y' TO EOF-SW
+               ELSE
+                   DISPLAY 'NEVER'
+               END-IF
+           END-PERFORM.
+"""
+
+
+def test_dead_else_of_a_read_loop_is_found_and_nothing_less_certain():
+    from runner import programs
+    dead = lambda src: [a["id"] for b in program_map(src)["branches"] for a in b["arms"] if a.get("dead")]
+    assert dead(LOOP) == ["B01.else"]
+    assert dead(LOOP.replace("MOVE 'Y' TO EOF-SW", "ACCEPT EOF-SW")) == []         # it could hold anything
+    assert dead(LOOP.replace("MOVE 'Y' TO EOF-SW", "MOVE 'X' TO EOF-SW")) == []
+    assert dead(LOOP.replace("01  EOF-SW", "05  EOF-SW")) == []                      # a MOVE to its group could set it
+    assert dead(LOOP.replace("               IF EOF-SW", "               ADD 1 TO N\n               IF EOF-SW")) == []
+    # CBACT04C: the last account's balance update sits in this arm, so it never happens.
+    arm = next(a for b in program_map()["branches"] for a in b["arms"] if a.get("dead"))
+    assert arm["id"] == "B01.else" and arm["start"] <= 220 <= arm["end"] and "line 188" in arm["dead"]
+    found = {m: dead(programs.patched_source(m)) for m in programs.BATCH}
+    assert found["CBTRN02C"] == ["B01.else"] and found["CBEXPORT"] == [] == found["CBSTM03A"]

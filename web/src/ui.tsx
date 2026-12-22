@@ -60,14 +60,14 @@ export function Empty({ children }: { children: ReactNode }) {
 const ERROR_TITLE: Record<ErrorCode, string> = {
   invalid_input: 'The request was rejected as invalid input',
   compile_error: 'GnuCOBOL could not compile the program',
-  gemini_unavailable: 'Gemini is unavailable (missing API key, quota reached, or network error)',
-  replay_miss: 'Replay mode has no saved Gemini reply for this request',
+  gemini_unavailable: 'The AI model is unavailable (missing API key, quota reached, local model not running, or network error)',
+  replay_miss: 'Replay mode has no saved reply for this request',
   not_found: 'Not found',
   network: 'The LegacyGuard API is not reachable',
 }
 const ERROR_HINT: Partial<Record<ErrorCode, string>> = {
-  gemini_unavailable: 'Retries with backoff were used up. Try again later, or turn on replay mode in About to use saved replies.',
-  replay_miss: 'Turn replay mode off in About to call Gemini live, then try again.',
+  gemini_unavailable: 'The message below says why. Try again later; everything that does not need the model still works.',
+  replay_miss: 'The server is set to saved replies only (LG_REPLAY=1). Turn that off to call the model live.',
   not_found: 'Load a program on Home first.',
   compile_error: 'The compiler message below names the file and line.',
 }
@@ -111,7 +111,7 @@ export function paragraphRisk(p: { start: number; end: number; verified: boolean
 }
 
 /** The brief's scope line, shown on Home and Report. */
-export const SCOPE_LINE = 'Generated tests are proposals. Expected outputs come from GnuCOBOL runs, not from Gemini. It says nothing about inputs that were not tested.'
+export const SCOPE_LINE = 'Generated tests are proposals. Expected outputs come from GnuCOBOL runs, not from an AI model. It says nothing about inputs that were not tested.'
 
 type Span = { start: number | null; end: number | null }
 

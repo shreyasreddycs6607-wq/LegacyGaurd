@@ -8,6 +8,7 @@ from pathlib import Path
 
 from runner import coverage
 from runner.build import build
+from runner.genrun import fault_env
 from runner.paths import BUILD, FILES, INPUT_KEYS, MISSING, sample_records
 
 PARM_DATE = "2022071800"
@@ -58,7 +59,7 @@ def run_test(files: dict[str, list[str]] | None = None, timeout: int = 30, modul
                     f.unlink()
             elif recs == MISSING and key == "TRANSACT":
                 env["DD_TRANSACT"] = str(work / "no-such-folder" / "TRANSACT.dat")
-        p = subprocess.run([str(BUILD / "RUNINT")], cwd=work, env=env,
+        p = subprocess.run([str(BUILD / "RUNINT")], cwd=work, env={**env, **fault_env(module, files)},
                            capture_output=True, text=True, timeout=timeout)
         duration_ms = int((time.perf_counter() - t0) * 1000)
         if files.get("ACCTFILE") != MISSING:  # with no ACCTFILE there is nothing to unload (UNLOADACCT would hang)
@@ -80,6 +81,7 @@ def run_test(files: dict[str, list[str]] | None = None, timeout: int = 30, modul
             "TRANSACT": transact,
             "ACCTFILE": acct,
             "duration_ms": duration_ms,
+            "fault_fired": (work / "io_fault_fired").exists(),
             "lines_hit": sorted(hit),
             "executable": sorted(executable),
             "arms_hit": coverage.arms_hit(hit, executable, counts=counts) if counts else [],

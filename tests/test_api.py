@@ -109,7 +109,7 @@ def test_full_flow(client):
     assert client.get("/api/modules/CBACT04C/report").json()["mutation"]["caught"] == m["caught"]
     pf = {x["id"]: x for x in client.get("/api/portfolio").json()["programs"]}
     par, acc = pf["CBACT04C"]["parity"], pf["CBACT04C"]["accepted"]
-    assert len(pf) == 44 and par["passed"] == par["run"] == acc and par["bug_caught"] and par["bug_passed"] < acc
+    assert len(pf) == 44 and par["passed"] == par["run"] == acc - par["not_compared"] and par["not_compared"] > 0 and par["bug_caught"] and par["bug_passed"] < par["run"]
     for url in ("/api/portfolio", "/api/modules/CBACT04C/report", "/api/modules/CBTRN02C/report"):  # the last has no tests yet
         r = client.get(url, params={"format": "pdf"})
         assert r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF") and "attachment" in r.headers["content-disposition"]
@@ -285,3 +285,31 @@ def test_upload_says_what_is_missing(client):
     r = client.post("/api/modules", files=[("file", ("mine04.cbl", using, "text/plain")),
                                            ("copybooks", ("ADULTREC.cpy", ADULTREC, "text/plain"))])
     assert r.status_code == 400 and "PROCEDURE DIVISION USING" in r.json()["message"]
+
+
+def test_demo_switches_need_the_debug_flag(client, monkeypatch):
+    monkeypatch.delenv("LG_DEBUG", raising=False)
+    r = client.post("/api/settings", json={"replay_mode": True})
+    assert r.status_code == 400 and "LG_DEBUG" in r.json()["message"]
+    h = client.get("/api/health").json()
+    assert h["replay_mode"] is False and h["debug"] is False
+    monkeypatch.setenv("LG_DEBUG", "1")
+    assert client.post("/api/settings", json={"replay_mode": True}).json()["replay_mode"] is True
+
+
+def test_health_names_the_backend(client, monkeypatch):
+    h = client.get("/api/health").json()
+    assert h["backend"] == "Gemini"
+    monkeypatch.setattr(main.config, "LOCAL", True)
+    monkeypatch.setenv("LG_OLLAMA_URL", "https://example.com")
+    h = client.get("/api/health").json()
+    assert h["backend"] == "Ollama" and "not this machine" in h["backend_problem"]
+
+
+def test_an_io_failure_test_can_be_written_by_hand_and_is_left_out_of_parity(client):
+    url = "/api/modules/CBACT02C/tests"
+    assert "IO_FAULT" in client.post(url, json={"inputs": {"IO_FAULT": "NOPE READ 30"}}).json()["message"]
+    t = client.post(url, json={"inputs": {"IO_FAULT": "CARDFILE CLOSE 30"}}).json()
+    client.patch(f"/api/tests/{t['id']}", json={"decision": "accept"})
+    r = client.post("/api/modules/CBACT02C/parity", json={"translation": "correct"})
+    assert r.status_code == 400 and "no file operations" in r.json()["message"]

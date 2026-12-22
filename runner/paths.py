@@ -21,6 +21,9 @@ INPUT_KEYS = ["TCATBALF", "XREFFILE", "DISCGRP", "ACCTFILE"]
 # OPEN-error arms, which no record contents can. TRANSACT (the output) can be MISSING too.
 MISSING = "missing"
 FAULT_KEYS = INPUT_KEYS + ["TRANSACT"]
+# Test data may also hold IO_FAULT: "<file key> <operation> <status>[ #n]", e.g. "ACCTFILE REWRITE 30": that
+# operation then fails with that file status, or only the nth statement doing it (runner/harness/IOFAULT.c). It reaches the READ, WRITE and CLOSE error arms.
+IO_FAULT = "IO_FAULT"
 
 
 def sample_records(key: str) -> list[str]:

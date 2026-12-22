@@ -5,6 +5,7 @@ and keys, so no program needs a hand-written loader. CBACT04C keeps its own runn
 """
 import hashlib
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -12,7 +13,7 @@ from pathlib import Path
 
 from runner import coverage
 from runner.build import CompileError, cobc
-from runner.paths import BUILD, CPY, HARNESS, MISSING
+from runner.paths import BUILD, CPY, HARNESS, IO_FAULT, MISSING
 from runner.programs import CALLEES, cpy_dirs, patched_source, sample_records, spec
 
 COB_FLAGS = ["-std=ibm", "-fsign=EBCDIC", "-fdefaultbyte=32", "-g", "-A", "--coverage -fno-lto -O0",
@@ -23,6 +24,7 @@ STUBS = [  # IBM services and CardDemo assembler routines the batch programs cal
     (["-m", "-o", "MVSWAIT.so", str(HARNESS / "MVSWAIT.c")], "MVSWAIT.so"),
     (["-m", "-o", "CEEDAYS.so", str(HARNESS / "CEEDAYS.c")], "CEEDAYS.so"),
     (["-x", "-free", "-o", "DRVDTC", str(HARNESS / "DRVDTC.cob")], "DRVDTC"),
+    (["-m", "-o", "IOFAULT.so", str(HARNESS / "IOFAULT.c")], "IOFAULT.so"),  # preloaded, never called
 ]
 GEN = BUILD / "gen"
 
@@ -47,12 +49,36 @@ def _compile(args: list[str], target: Path, stamp: str, cwd: Path = BUILD) -> No
     _mark(target, stamp)
 
 
-def build(mid: str) -> None:
+def _build_stubs() -> None:
     BUILD.mkdir(exist_ok=True)
-    GEN.mkdir(exist_ok=True)
     for args, out in STUBS:
         src = Path(args[-1])
         _compile(args, BUILD / out, hashlib.sha256(src.read_bytes()).hexdigest())
+
+
+IO_OPS = ("OPEN", "READ", "WRITE", "REWRITE", "START", "DELETE", "CLOSE")
+
+
+def parse_fault(mid: str, fault: str) -> list[str]:
+    """[SELECT name, operation, status, n?] from "<file key> <operation> <status>[ #n]". ValueError if it is not one."""
+    m = re.fullmatch(r"([A-Z0-9-]+) ([A-Z]+) ([1-9][0-9])(?: #([1-9][0-9]?))?", fault) if isinstance(fault, str) else None
+    f = spec(mid).file(m[1]) if m else None
+    if not f or m[2] not in IO_OPS:
+        raise ValueError(f'{IO_FAULT} must be "<file> <{"|".join(IO_OPS)}> <status 10-99>[ #n]", with a file of {mid}')
+    return [f.fd, m[2], m[3], *([m[4]] if m[4] else [])]
+
+
+def fault_env(mid: str, files: dict) -> dict[str, str]:
+    """Extra environment for the program under test when the test asks for an I/O failure."""
+    if not files.get(IO_FAULT):
+        return {}
+    _build_stubs()
+    return {"LG_IO_FAULT": ":".join(parse_fault(mid, files[IO_FAULT])), "LD_PRELOAD": str(BUILD / "IOFAULT.so")}
+
+
+def build(mid: str) -> None:
+    _build_stubs()
+    GEN.mkdir(exist_ok=True)
     for m in [*CALLEES.get(mid, []), mid]:
         text = patched_source(m)
         extra = [str(d) for d in cpy_dirs(m) if d != CPY]  # an upload's own copybooks come first
@@ -204,7 +230,7 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
         stdin = sysin.read_text(encoding="latin-1") if sysin.exists() else ""
         t0 = time.perf_counter()
         try:
-            r = subprocess.run(cmd, cwd=work, env=env, input=stdin, capture_output=True, text=True,
+            r = subprocess.run(cmd, cwd=work, env={**env, **fault_env(mid, files)}, input=stdin, capture_output=True, text=True,
                                timeout=timeout, encoding="latin-1")
             rc, out, sysout = r.returncode, r.stdout + r.stderr, r.stdout
         except subprocess.TimeoutExpired as e:
@@ -240,5 +266,6 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
             "duration_ms": duration_ms,
             "lines_hit": sorted(hit),
             "executable": sorted(counts),
+            "fault_fired": (work / "io_fault_fired").exists(),
             "arms_hit": coverage.arms_hit(hit, set(counts), arms=arms, counts=counts) if counts else [],
         }

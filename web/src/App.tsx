@@ -17,7 +17,7 @@ export default function App() {
   const a = s.analysis, job = s.job, par = s.parity
   const steps: { to: string; label: string; done: boolean; proof: string }[] = [
     { to: '/', label: 'Load module', done: s.moduleLoaded, proof: s.moduleLoaded ? `${s.currentId} compiled` : 'Not loaded' },
-    { to: '/analysis', label: 'Analysis', done: !!a, proof: a ? `${a.paragraphs.length} paragraphs, ${a.branches.length} branches` : 'Parser and Gemini' },
+    { to: '/analysis', label: 'Analysis', done: !!a, proof: a ? `${a.paragraphs.length} paragraphs, ${a.branches.length} branches` : 'Parser and AI model' },
     { to: '/generate', label: 'Generate tests', done: job?.status === 'done', proof: job ? `${job.arm_pct.toFixed(0)}% of arms covered` : 'Not started' },
     { to: '/review', label: 'Review', done: s.accepted > 0, proof: s.accepted ? `${s.accepted} tests accepted` : 'No tests accepted' },
     { to: '/parity', label: 'Parity check', done: !!par, proof: par ? `${par.translation === 'bug' ? 'Bug build' : 'Correct build'}: ${par.tests_passed}/${par.tests_run} match` : 'Not run' },
@@ -72,14 +72,14 @@ function NeedsModule({ children }: { children: ReactNode }) {
 }
 
 function StatusBar() {
-  const { health, job, moduleLoaded, currentId } = useStore()
+  const { health, ai, job, moduleLoaded, currentId } = useStore()
   const Cov = ({ k, pct }: { k: string; pct?: number }) => (
     <div className="flex items-baseline gap-2 px-5 border-l border-line whitespace-nowrap self-center">
       <span className={`font-display text-3xl font-bold tnum leading-none ${pct != null ? 'text-pass' : 'text-rule'}`}>{pct != null ? `${pct.toFixed(0)}%` : '-'}</span>
       <span className="text-muted text-sm font-medium">{k}</span>
     </div>
   )
-  const bad = health && !health.gemini_key_loaded
+  const bad = health && (health.backend_problem ?? (ai === 'Gemini' && !health.gemini_key_loaded && 'API key missing'))
   return (
     <header className="h-14 shrink-0 bg-surface border-b-2 border-rule flex items-stretch overflow-x-auto [scrollbar-width:none]">
       <div className="w-52 shrink-0 px-4 border-r-2 border-rule flex items-center">
@@ -90,7 +90,8 @@ function StatusBar() {
       <Cov k="branch arms" pct={job?.arm_pct} />
       <div className="flex-1" />
       <div className="px-4 flex items-center gap-2">
-        {bad && <Chip tone="fail">API key missing</Chip>}
+        {ai === 'Ollama' && <Chip tone="accent" title={health?.models?.generation}>Local model</Chip>}
+        {bad && <Chip tone="fail" title={bad}>{ai === 'Ollama' ? 'Local model not ready' : 'API key missing'}</Chip>}
         {USE_FIXTURES && <Chip tone="accent">Fixture data, not live</Chip>}
         {health?.simulate_429 && <Chip tone="warn">429 failure demo on</Chip>}
         {health?.replay_mode && <Chip tone="warn">Replay mode</Chip>}
@@ -100,13 +101,13 @@ function StatusBar() {
 }
 
 function About({ onClose }: { onClose: () => void }) {
-  const { health, refreshHealth, job } = useStore()
+  const { health, ai, refreshHealth, job } = useStore()
   const [err, setErr] = useState<unknown>(null)
   const toggle = () => api.setReplay(!health?.replay_mode).then(refreshHealth).catch(setErr)
   const rows = [
-    ['Analysis', 'One-line purpose per paragraph, a plain-English rule per branch arm, the purpose of each file. Line numbers come from the parser; Gemini line claims are checked.', health?.models?.analysis],
+    ['Analysis', 'One-line purpose per paragraph, a plain-English rule per branch arm, the purpose of each file. Line numbers come from the parser; line claims by the model are checked.', health?.models?.analysis],
     ['Test generation', 'Test INPUTS as JSON field values aimed at target arms. Never expected outputs: GnuCOBOL produces those.', health?.models?.generation],
-    ['Repair loop', 'Uncovered arms and failed attempts go back to Gemini, up to 4 rounds.', health?.models?.generation],
+    ['Repair loop', 'Uncovered arms and failed attempts go back to the model, up to 4 rounds.', health?.models?.generation],
     ['Baseline (evaluation only)', 'One-shot: 10 tests with guessed outputs, scored field by field against GnuCOBOL.', health?.models?.generation],
   ]
   return (
@@ -115,24 +116,24 @@ function About({ onClose }: { onClose: () => void }) {
         <header className="flex items-center px-4 py-3 border-b border-line"><h2 className="font-semibold flex-1">About LegacyGuard</h2><Button variant="secondary" onClick={onClose}>Close</Button></header>
         <div className="p-4 space-y-4">
           <div>
-            <h3 className="font-semibold text-sm mb-2">Where Gemini is used</h3>
-            <table className="data"><thead><tr><th>Task</th><th>What Gemini does</th><th>Model</th></tr></thead>
+            <h3 className="font-semibold text-sm mb-2">Where {ai} is used</h3>
+            <table className="data"><thead><tr><th>Task</th><th>What {ai} does</th><th>Model</th></tr></thead>
               <tbody>{rows.map(([t, d, m]) => <tr key={t}><td className="font-medium">{t}</td><td>{d}</td><td className="font-mono">{m ?? '-'}</td></tr>)}</tbody></table>
-            <p className="text-sm text-muted mt-2">The API key stays in the server's .env file. This page only ever sees whether a key is loaded.</p>
+            <p className="text-sm text-muted mt-2">{ai === 'Ollama' && 'The model runs on this machine or its private network; no source code goes to a cloud service. '}The API key stays in the server's .env file. This page only ever sees whether a key is loaded.</p>
           </div>
-          <p className="font-mono text-sm text-muted">GnuCOBOL {health?.cobc_version.replace(/^cobc \(GnuCOBOL\) /, '') ?? '-'}. API key {health ? (health.gemini_key_loaded ? 'loaded' : 'missing') : '-'}. Gemini calls today {health?.gemini_calls_today ?? '-'}. {job ? `Round ${job.round} of ${job.max_rounds}.` : ''}</p>
-          <div>
+          <p className="font-mono text-sm text-muted">GnuCOBOL {health?.cobc_version.replace(/^cobc \(GnuCOBOL\) /, '') ?? '-'}. {ai === 'Ollama' ? `Ollama ${health?.backend_problem ? 'not ready: ' + health.backend_problem : 'ready'}` : `API key ${health ? (health.gemini_key_loaded ? 'loaded' : 'missing') : '-'}`}. Model calls today {health?.gemini_calls_today ?? '-'}. {job ? `Round ${job.round} of ${job.max_rounds}.` : ''}</p>
+          {health?.debug && <div>
             <h3 className="font-semibold text-sm mb-2">Replay mode</h3>
             <div className="flex items-center gap-3">
               <Button variant={health?.replay_mode ? 'primary' : 'secondary'} onClick={toggle}>{health?.replay_mode ? 'Replay mode is ON - turn off' : 'Replay mode is OFF - turn on'}</Button>
-              <span className="text-sm text-muted">When on, only saved Gemini replies are used and an amber badge shows in the status bar.</span>
+              <span className="text-sm text-muted">When on, only saved replies are used and an amber badge shows in the status bar.</span>
             </div>
             <div className="mt-2"><ErrorPanel error={err} /></div>
-          </div>
+          </div>}
           <div className="text-sm">
             <h3 className="font-semibold mb-1">Documentation</h3>
             <a className="text-accent underline" href="https://github.com/aws-samples/aws-mainframe-modernization-carddemo" target="_blank" rel="noreferrer">AWS CardDemo sample (Apache-2.0)</a>
-            {'. '}README.md in the repository root: setup, models, where Gemini is used, sample licence.
+            {'. '}README.md in the repository root: setup, models, where AI is used, sample licence.
             <p className="text-muted mt-2">The Render deployment is a demo host, not a production service.</p>
           </div>
         </div>

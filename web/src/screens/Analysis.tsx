@@ -34,10 +34,10 @@ export default function AnalysisScreen() {
       <ErrorPanel error={err} onRetry={() => run(true)} />
       {a?.gemini_error && (
         <div className="border border-warn-border border-l-4 border-l-warn rounded-[4px] bg-warn-bg px-4 py-3 text-sm">
-          <b className="text-warn">Parser structure loaded.</b> Gemini rules unavailable — showing parser lines only. ({a.gemini_error})
+          <b className="text-warn">Parser structure loaded.</b> Plain-English rules unavailable — showing parser lines only. ({a.gemini_error})
         </div>
       )}
-      {a && flagged > 0 && <div className="text-sm"><Chip tone="warn">Unverified</Chip> {flagged} items where Gemini's line number did not match the source. The parser's lines are shown.</div>}
+      {a && flagged > 0 && <div className="text-sm"><Chip tone="warn">Unverified</Chip> {flagged} items where the model's line number did not match the source. The parser's lines are shown.</div>}
 
       <Panel title="Files">
         {!a ? <SkeletonRows rows={5} cols={5} /> : (
@@ -54,7 +54,7 @@ export default function AnalysisScreen() {
             <tbody>{a.paragraphs.map((p) => (
               <tr key={p.name} onClick={() => go(p.start, p.end)} className="cursor-pointer hover:bg-tint">
                 <td className="font-mono whitespace-nowrap">{p.name}</td><td className="font-mono whitespace-nowrap">L{p.start}-{p.end}</td><td>{p.purpose}</td>
-                <td>{a.gemini_error ? <span className="text-muted" title="Gemini rules are unavailable, so there is nothing to check">-</span> : (() => { const r = paragraphRisk(p, a.branches); return r.level === 'Low' ? <Chip tone="pass">Low</Chip> : <Chip tone="warn" title={`${r.unverified} unverified arm(s)${p.verified ? '' : ', paragraph line claim unverified'}`}>Review</Chip> })()}</td>
+                <td>{a.gemini_error ? <span className="text-muted" title="The rules are unavailable, so there is nothing to check">-</span> : (() => { const r = paragraphRisk(p, a.branches); return r.level === 'Low' ? <Chip tone="pass">Low</Chip> : <Chip tone="warn" title={`${r.unverified} unverified arm(s)${p.verified ? '' : ', paragraph line claim unverified'}`}>Review</Chip> })()}</td>
                 <td>{!p.verified && <Chip tone="warn">Unverified</Chip>}</td>
               </tr>
             ))}</tbody></table>
@@ -71,7 +71,7 @@ export default function AnalysisScreen() {
               ...b.arms.map((x) => (
                 <tr key={x.id} onClick={() => go(x.start, x.end)} className={x.start ? 'cursor-pointer hover:bg-tint' : ''}>
                   <td className="font-mono pl-6">{x.id}</td><td>{x.id.split('.')[1]}</td><td className="font-mono whitespace-nowrap">{armLines(x)}</td>
-                  <td>{x.rule || <span className="text-muted">-</span>}</td><td>{!x.verified && <Chip tone="warn">Unverified</Chip>}</td>
+                  <td>{x.rule || <span className="text-muted">-</span>}{x.dead && <div className="text-sm mt-1"><Chip tone="warn">Dead code</Chip> <span className="text-muted">{x.dead}</span></div>}</td><td>{!x.verified && <Chip tone="warn">Unverified</Chip>}</td>
                 </tr>
               )),
             ])}</tbody></table>
