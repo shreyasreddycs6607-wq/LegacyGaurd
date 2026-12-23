@@ -147,7 +147,7 @@ function BigDiff({ d }: { d: Diff }) {
   return (
     <div className="px-5 py-6 border-b border-line">
       <p className="text-sm text-muted">First wrong value: <span className="font-mono text-ink">{d.field}</span> in test <span className="font-mono text-ink">{d.test_id}</span></p>
-      <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-1 font-mono tnum overflow-x-auto" style={{ fontSize: len > 14 ? '1.6rem' : '2.8rem', lineHeight: 1.15 }}>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-1 font-mono tnum overflow-x-auto overflow-y-hidden pb-2" style={{ fontSize: len > 14 ? '1.6rem' : '2.8rem', lineHeight: 1.15 }}>
         <dt className="font-sans text-base text-muted">COBOL wrote</dt><dd className="font-semibold whitespace-pre">{e.padStart(len)}</dd>
         <dt className="font-sans text-base text-muted">Python wrote</dt><dd className="font-semibold whitespace-pre">{differing(e, a.padStart(len)).map((c, i) => <span key={i} className={c.off && c.ch !== ' ' ? 'bg-fail text-surface' : ''}>{c.ch}</span>)}</dd>
       </dl>
