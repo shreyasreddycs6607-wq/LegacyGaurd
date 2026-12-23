@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 
 export type Focus = { start: number; end: number; nonce?: number } | null
 
-/** Read-only COBOL source (vs-dark). Covered lines green, uncovered executable lines red, focus blue. */
+/** Read-only COBOL source. Covered lines green, uncovered executable lines red, focus blue. */
 export default function CodeView({ source, hit, executable, focus }: { source: string; hit?: number[]; executable?: number[]; focus?: Focus }) {
   const ed = useRef<Parameters<OnMount>[0] | null>(null)
   const decos = useRef<any>(null)
@@ -16,7 +16,7 @@ export default function CodeView({ source, hit, executable, focus }: { source: s
       return { range: { startLineNumber: n, startColumn: 1, endLineNumber: n, endColumn: 1 },
         options: { isWholeLine: true, className: ok ? 'lg-hit' : 'lg-miss', linesDecorationsClassName: ok ? 'lg-hit-glyph' : 'lg-miss-glyph',
           // the scrollbar shows where covered and uncovered lines are in the whole program
-          overviewRuler: { color: ok ? '#4ade80' : '#f87171', position: 7 } } }
+          overviewRuler: { color: ok ? '#2c9455' : '#d8574b', position: 7 } } }
     })
     if (focus) list.push({ range: { startLineNumber: focus.start, startColumn: 1, endLineNumber: focus.end, endColumn: 1 }, options: { isWholeLine: true, className: 'lg-focus' } })
     if (decos.current) decos.current.set(list)
@@ -31,8 +31,9 @@ export default function CodeView({ source, hit, executable, focus }: { source: s
       height="100%"
       defaultLanguage="plaintext"
       value={source}
-      theme="vs-dark"
-      options={{ readOnly: true, domReadOnly: true, minimap: { enabled: false }, fontSize: 13, lineNumbers: 'on', scrollBeyondLastLine: false, renderLineHighlight: 'none', fontFamily: 'Consolas, ui-monospace, monospace' }}
+      theme="listing"
+      beforeMount={(m) => m.editor.defineTheme('listing', { base: 'vs', inherit: true, rules: [], colors: { 'editor.background': '#fcfdfa', 'editor.foreground': '#14251d', 'editorLineNumber.foreground': '#7c9084' } })}
+      options={{ readOnly: true, domReadOnly: true, minimap: { enabled: false }, fontSize: 13, lineNumbers: 'on', scrollBeyondLastLine: false, renderLineHighlight: 'none', fontFamily: '"IBM Plex Mono", Consolas, ui-monospace, monospace' }}
       onMount={(e) => {
         ed.current = e; paint()
         if (focus) e.revealLinesInCenter(focus.start, focus.end)

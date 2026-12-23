@@ -6,11 +6,11 @@ import { useStore } from '../store'
 export default function Split({ children, focus, hit, executable }: { children: ReactNode; focus?: Focus; hit?: number[]; executable?: number[] }) {
   const { source } = useStore()
   return (
-    <div className="flex h-full min-h-0">
-      <div className="w-[46%] shrink-0 border-r border-line bg-[#1e1e1e]">
+    <div className="flex flex-col lg:flex-row lg:h-full min-h-0">
+      <div className="h-80 lg:h-auto lg:w-[46%] shrink-0 border-b lg:border-b-0 lg:border-r border-rule bg-surface">
         <CodeView source={source ?? ''} focus={focus} hit={hit} executable={executable} />
       </div>
-      <div className="flex-1 min-w-0 overflow-auto p-6 space-y-5">{children}</div>
+      <div className="flex-1 min-w-0 overflow-auto p-4 lg:p-6 space-y-5">{children}</div>
     </div>
   )
 }

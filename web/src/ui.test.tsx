@@ -90,3 +90,29 @@ describe('explain why', () => {
     expect(paragraphsRun([{ name: 'A', start: 1, end: 5 }, { name: 'B', start: 6, end: 9 }, { name: 'C', start: 10, end: 12 }], [2, 11])).toEqual(['A', 'C'])
   })
 })
+
+describe('punched card and program map', () => {
+  it('punches real Hollerith code', async () => {
+    const { hollerith } = await import('./PunchCard')
+    expect(['A', 'I', 'J', 'R', 'S', 'Z', '0', '4', '-', '.', ' '].map(hollerith)).toEqual(
+      [[12, 1], [12, 9], [11, 1], [11, 9], [0, 2], [0, 9], [0], [4], [11], [12, 3, 8], []])
+  })
+  it('maps every source line to ran, did not run or not executable', async () => {
+    const { mapLines, default: ProgramMap } = await import('./ProgramMap')
+    const src = '000100 A.\n           MOVE 1 TO X.\n           STOP RUN.\n'
+    expect(mapLines(src, [2], [2, 3]).map((l) => [l.n, l.start, l.state])).toEqual([[1, 1, 'other'], [2, 5, 'hit'], [3, 5, 'miss']])
+    expect(html(<ProgramMap source={src} hit={[2]} executable={[2, 3]} />)).toContain('3 lines of COBOL: 1 ran, 1 did not')
+  })
+  it('marks only the digits that differ, lined up from the right', async () => {
+    const { differing, firstValueDiff } = await import('./screens/Parity')
+    expect(differing('12.50', '12.51').filter((c) => c.off).map((c) => c.ch)).toEqual(['1'])
+    const d = (field: string, expected: string, actual: string) => ({ test_id: 'T1', file: 'F', record: 0, field, expected, actual })
+    expect(firstValueDiff([d('(record)', 'present', 'missing'), d('TRAN-AMT', '12.50', '12.51')])?.field).toBe('TRAN-AMT')
+    expect(firstValueDiff([d('return code', '0', '12')])).toBeUndefined()
+  })
+})
+
+it('never rounds coverage up to 100%', async () => {
+  const { wholePct } = await import('./ui')
+  expect([99.7, 100, 95.7].map(wholePct)).toEqual(['99%', '100%', '95%'])
+})

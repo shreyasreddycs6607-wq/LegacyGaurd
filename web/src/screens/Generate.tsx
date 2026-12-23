@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router'
 import { api } from '../api'
 import { useStore } from '../store'
 import { Button, Chip, Empty, ErrorPanel, Meter, Panel } from '../ui'
+import type { Focus } from '../CodeView'
+import ProgramMap from '../ProgramMap'
 import Split from './Split'
 
 const STOP: Record<string, string> = {
@@ -27,6 +29,7 @@ export default function Generate() {
   const nav = useNavigate()
   const [err, setErr] = useState<unknown>(null)
   const [starting, setStarting] = useState(false)
+  const [focus, setFocus] = useState<Focus>(null)
   const job = s.job
   const running = job?.status === 'running' || job?.status === 'queued'
   const feed = useRef<HTMLDivElement>(null)
@@ -40,7 +43,7 @@ export default function Generate() {
   const model = job?.model ?? s.health?.models?.generation ?? s.ai
 
   return (
-    <Split hit={job?.lines_hit} executable={job?.executable}>
+    <Split focus={focus} hit={job?.lines_hit} executable={job?.executable}>
       <div className="flex items-center gap-3">
         <Button onClick={start} disabled={running || starting}>{running ? 'Running…' : `Generate tests with ${model}`}</Button>
         <span className="text-sm text-muted">{s.ai} proposes inputs; GnuCOBOL runs every test and decides the outputs.</span>
@@ -77,6 +80,10 @@ export default function Generate() {
               </div>
             )}
           </Panel>
+
+          {s.source && job?.executable && job.executable.length > 0 && (
+            <Panel title="What the tests reached"><ProgramMap source={s.source} hit={job.lines_hit} executable={job.executable} onPick={(n) => setFocus({ start: n, end: n, nonce: Math.random() })} /></Panel>
+          )}
 
           {job?.rounds && job.rounds.length > 0 && (
             <Panel title="Rounds">
