@@ -32,6 +32,10 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
 - **Tests without Gemini.** Before asking Gemini, LegacyGuard writes its own tests and keeps those that reach new
   code: each file missing, each field at its PIC's boundary values (`engine/layout_inputs.py`), and each file
   operation (OPEN, READ, WRITE, REWRITE, CLOSE) made to fail (`runner/harness/IOFAULT.c`).
+  Fields that hold a date also get the dates calendar code gets wrong (29 February 1900, 2000 and 2023), and a table gets
+  one record more than it holds.
+- **Lost digits.** When a result is too big for its field, COBOL drops the leading digits without a word. LegacyGuard finds
+  the statements where that can happen and writes tests for them (`runner/lost_digits.py`).
 - **Tests exactly on the limits.** For every `IF` with `<` or `>` that one numeric input field can turn, LegacyGuard
   runs the program and halves the range until two neighbouring values give different answers: a transaction of 2065.00
   is accepted and 2065.01 rejected (`engine/limit_search.py`). That finds limits the program computes, which are not
@@ -41,6 +45,13 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
 - **The smallest failing input.** When a translation differs, LegacyGuard drops records and empties fields while the
   difference stays, with GnuCOBOL run again each time (`runner/shrink.py`). The planted rounding bug comes down from 154
   records to 4: a balance of 1000.40 at 15%, 12.50 from COBOL and 12.51 from Python. A second try at a fix gets it too.
+  It also shows the nearest value on which both programs agree.
+- **Inputs no test has used.** Parity can run both programs on 40 new inputs, and any that differ can be kept as a test. A
+  suggested fix is marked verified only if it matches on such inputs too (`engine/fresh.py`).
+- **What only this test does.** Review shows the planted bugs that no other accepted test notices.
+- **Other compiler settings.** Parity can rerun the accepted tests with GnuCOBOL set up differently and shows what changes:
+  with signs read the PC way, -6.25 of interest becomes 6.25 (`runner/drift.py`).
+- **Test pack.** The accepted tests download as a zip with inputs, expected outputs and a script. It runs in CI without LegacyGuard.
 - **Research.** Which papers this rests on, what we measured, and where they disagree with us: [docs/research.md](docs/research.md).
 - **Dead code.** A branch the parser can prove unreachable is reported with the reason, and no test is asked for it.
   In CBACT04C that is line 220, so the last account's interest is never added to its balance.
@@ -100,6 +111,8 @@ What this shows, and what it doesn't:
   planted bug in CBTRN03C.
 - **Two planted bugs are still missed.** CBSTM03A's shows only with an 11th transaction on one card, and CSUTLDTC's only
   on 29 February of a year like 1900 or 2100. No test the run kept has that input. The bugs are never shown to the model.
+  Since 24 Dec LegacyGuard writes tests of both kinds and catches both, but we added them after seeing these two misses, so
+  the 11 of 13 above stays the fair number until a new evaluation ([docs/research.md](docs/research.md)).
 - **Changes noticed** counts single changes to the checked translation that the tests catch, at most 150 per program:
   633 of 892 overall. Coverage alone would hide this gap. Some of the rest alter nothing a test could see.
 - **The tool found mistakes in our own work.** Tests aimed at unnoticed changes showed that our CBIMPORT translation
