@@ -77,7 +77,7 @@ Six screens plus a small About panel cover the whole workflow, in the order the 
 - [ ] P0: a table of every run including failures, from the SQLite log
 - [ ] P0: an assumptions and limitations box (batch only, ASCII data, masked timestamps, GnuCOBOL is not the mainframe)
 - [ ] P1: export the report as HTML or JSON
-- [ ] P1: download a runnable test pack (input files, expected outputs, run script) that works without the app
+- [x] P1: download a runnable test pack (input files, expected outputs, run script) that works without the app
 
 ### About panel
 
@@ -126,7 +126,7 @@ With 60–70 teams competing, these features show something a "paste COBOL, get 
 | Claim vs evidence badge | Gemini says a test hits branch B07, the run shows whether it did, and the badge turns Verified or Unverified. It answers the brief's "flag unverified output" directly | P0 |
 | Coverage race chart | Shipped sample data, the one-shot Gemini baseline and LegacyGuard on one chart. The shipped data alone never takes the non-default interest path | P0 |
 | Live caught bug | The planted-bug translation fails with 12.50 against 12.51, and the code still compiles | P0 |
-| Environment drift check | The same test compiled with and without `-fsign=EBCDIC` gives −6.25 against +6.25, which shows that even the runtime can change behaviour silently | P1 |
+| Environment drift check (built 24 Dec, `runner/drift.py`) | The same test compiled with and without `-fsign=EBCDIC` gives −6.25 against +6.25, which shows that even the runtime can change behaviour silently | P1 |
 | Mutation score | Small changes are planted in the COBOL (a `>` flipped to `>=`, a value changed) and the suite catches some number of them. A strong, measurable quality number | P2 |
 | Runnable test pack | A zip the engineer can run without the app, so the evidence outlives the tool | P1 |
 | Pilot plan in the report | How a bank team would trial it on one module in two weeks. The brief lists a pilot plan under user value | P1 |

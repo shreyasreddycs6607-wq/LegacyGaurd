@@ -1,8 +1,7 @@
 # What the research says, and what LegacyGuard does with it
 
-Written 23 Dec 2026. We read the abstract and introduction of each paper below, and the method and results sections of the
-ones we built on, not every page. One paper from the reading list, COBRAIN (EASE 2025, ACM), was behind a login and was
-not read; nothing here relies on it.
+Written 23 Dec 2026, extended 24 Dec 2026 after reading the 22 papers we could open in full. One more paper from the
+reading list, COBRAIN (EASE 2025, ACM), is behind a login and was not read; nothing here relies on it.
 
 ## Added because of these papers
 
@@ -16,8 +15,37 @@ not read; nothing here relies on it.
 | | [Equivalent mutants](https://arxiv.org/abs/2408.01760) | Some planted changes alter nothing, so a score is never read as "missing out of 100%" |
 | The smallest input that still fails, shown to the engineer and given to the second try at a fix (`runner/shrink.py`) | [SEDCoT](https://arxiv.org/abs/2607.04092) | Shrinking helped, when used in the last round only: too early, it can hide other causes |
 | | [PGS](https://arxiv.org/abs/2506.18315) | Small, targeted feedback fixed more bugs than a full failing test |
+| Finds where the COBOL drops the leading digits of a result, and tests it (`runner/lost_digits.py`, `engine/overflow_search.py`) | [Ironproof](https://arxiv.org/abs/2610.11073) | Cutting a result to its field was the main reason its proofs and GnuCOBOL disagreed |
+| Checks a translation, and a suggested fix, on inputs no accepted test uses (`engine/fresh.py`) | [Program repair survey](https://arxiv.org/abs/2405.01466) | A fix that fits only the tests is a main open problem of automated repair |
+| Shows the nearest input on which both programs agree (`runner/shrink.py`) | [Program repair survey](https://arxiv.org/abs/2405.01466) | A failing input beside a nearly identical passing one helps find the cause |
+| Groups differences by field and by how they go wrong (Parity) | [SEDCoT](https://arxiv.org/abs/2607.04092), [Translating to Rust](https://arxiv.org/abs/2405.11514) | Both group failures, so that each cause is looked at once |
+| Shows which planted bugs only this test notices (Review) | [ACH at Meta](https://arxiv.org/abs/2501.12862) | Engineers wanted to see what a test adds before accepting it |
+| A test pack that runs in CI without the app | [Bankdata's pipeline](https://arxiv.org/abs/2604.00936) | A bank runs its COBOL tests with GnuCOBOL in a container, inside its pipeline |
+| Runs the accepted tests under other compiler settings (`runner/drift.py`) | [Bankdata's pipeline](https://arxiv.org/abs/2604.00936), [Ironproof](https://arxiv.org/abs/2610.11073) | Both rest on GnuCOBOL standing in for the mainframe, so its settings matter |
+| Two records for each record type, calendar edge dates, one record more than a table holds (`engine/layout_inputs.py`) | [Lost in Translation](https://arxiv.org/abs/2308.03109) | A third of translation bugs were about data: parsing, types and layout |
 
 ## What we measured
+
+### 24 Dec: four more checks
+
+All without Gemini.
+
+- **Whole jobs on the 13 translated programs**, with and without the last row of the table above. Changes to the
+  translation that the tests notice went from 566 to 651 of 892, nearly all in `CBIMPORT` (25 to 74 of 101) and
+  `CSUTLDTC` (17 to 51 of 132). The planted bugs caught went from 11 to 13 of 13. **That second number is not
+  independent:** we added the date and table tests after seeing which two bugs were missed. Ten of the 13 programs did not change.
+- **Lost digits.** 46 statements in 15 of the 43 programs that run can lose leading digits. Looking for them found a real
+  mistake in our own `CBTRN03C` translation, now fixed.
+- **New inputs.** The 13 correct translations matched GnuCOBOL on 780 of 780 new inputs. The same kind of input showed 10
+  of the 13 planted bugs, so it adds to the limit tests and does not replace them.
+- **Compiler settings.** Reading signs the PC way changes 26 of 27 `CBTRN02C` tests and 8 of 21 `CBACT04C` tests. A
+  recompile alone can change results.
+
+**Tried and dropped on 24 Dec.**
+- Ranking suspicious COBOL lines by which tests fail on them pointed to the right place for 2 of 13 planted bugs.
+- Hunting the planted COBOL bugs that no test noticed with 40 random inputs caught 5 of 151 more, over nine programs, for up to 54 seconds each.
+
+### 23 Dec: tests on the limits
 
 Method: LegacyGuard's own tests, with Gemini switched off, on the 18 programs that have such conditions or other written
 limits. Bugs were planted in the COBOL. "Before" is the same code with the two limit steps turned off.
@@ -30,7 +58,7 @@ limits. Bugs were planted in the COBOL. "Before" is the same code with the two l
 - The seven new ones are all limits on amounts and dates: the credit limit and expiry date in `CBTRN02C`, both ends of
   the date range in `CBTRN03C`, the balance in `COBIL00C`, and two credit checks in `COPAUA0C`.
 - The 25 still missed are mostly loop counters, database error codes and message lengths. At least one is a
-  real limit, the age at which an authorisation expires in `CBPAUP0C` (line 284), and the search does not find it yet.
+  real limit, the age at which an authorisation expires in `CBPAUP0C` (line 284). The search has found that one since 24 Dec.
 - The search added up to about 30 seconds to a generation job, with nine jobs running at once.
 
 **Tried and dropped.** Following ACH, we aimed test generation at the planted COBOL bugs that no test noticed. On 15
