@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, moduleRef, type Diff, type FixSuggestion, type MutationScore, type TranslationSource, type TryResult } from '../api'
+import { api, moduleRef, type Diff, type FixSuggestion, type MutationScore, type SmallestInput, type TranslationSource, type TryResult } from '../api'
 import { useStore } from '../store'
 import { Button, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
 
@@ -29,6 +29,7 @@ export default function Parity() {
   const [busy, setBusy] = useState(false)
   const [fix, setFix] = useState<FixSuggestion | null>(null)
   const [mut, setMut] = useState<MutationScore | null>(null)
+  const [small, setSmall] = useState<SmallestInput | null>(null)
   const res = s.parity?.translation === tr ? s.parity : null
   const mid = moduleRef.id
   const bug = BUGS[mid]
@@ -36,7 +37,7 @@ export default function Parity() {
 
   const run = async (which = tr) => {
     setBusy(true); setErr(null)
-    setFix(null)
+    setFix(null); setSmall(null)
     try { s.setParity(await api.parity(which)) } catch (e) { setErr(e) } finally { setBusy(false) }
   }
 
@@ -48,6 +49,11 @@ export default function Parity() {
     try { setMut(await api.mutation()) } catch (e) { setErr(e) } finally { setBusy(false) }
   }
 
+  const shrink = async () => {
+    setBusy(true); setErr(null)
+    try { setSmall(await api.smallest(tr)) } catch (e) { setErr(e) } finally { setBusy(false) }
+  }
+
   const suggest = async () => {
     setBusy(true); setErr(null)
     try { setFix(await api.suggestFix(tr)) } catch (e) { setErr(e) } finally { setBusy(false) }
@@ -57,7 +63,7 @@ export default function Parity() {
     <div className="px-10 py-8 space-y-5 max-w-6xl">
       <h1 className="text-3xl font-bold">Parity check: Python translation vs. GnuCOBOL</h1>
       <p className="text-muted max-w-3xl">The same accepted tests ran on GnuCOBOL (the old COBOL). Now they run on the new Python code. Any difference is listed below.</p>
-      {!bug ? <Panel><Empty>No Python translation of {mid} has been checked against GnuCOBOL yet. Parity runs for {Object.keys(BUGS).join(', ')}.</Empty></Panel> : <>
+      {!bug ? <Panel><Empty>No Python translation of {mid} has been checked against GnuCOBOL yet. Parity runs for {Object.keys(BUGS).join(', ')}. The tests of {mid} can still be checked below, on the COBOL itself.</Empty></Panel> : <>
       <Panel title="Choose the new Python code to test">
         <div className="p-3 flex items-center gap-4">
           <div className="flex border border-rule rounded-[4px] overflow-hidden">
@@ -103,6 +109,13 @@ export default function Parity() {
           )}
           {res.diffs.length > 0 && (
             <div className="px-5 py-4 border-t border-line">
+              <Button variant="secondary" onClick={shrink} disabled={busy}>{busy ? 'Working…' : 'Find the smallest input'}</Button>
+              <span className="ml-3 text-sm text-muted">Drops records and empties fields while the difference stays, running GnuCOBOL again each time.</span>
+              {small && <Smallest s={small} />}
+            </div>
+          )}
+          {res.diffs.length > 0 && (
+            <div className="px-5 py-4 border-t border-line">
               <Button onClick={suggest} disabled={busy}>{busy ? 'Working…' : 'Suggest a fix'}</Button>
               <span className="ml-3 text-sm text-muted">{s.ai} can take from a few seconds to a few minutes, depending on the model.</span>
               {fix?.problem && <p className="mt-3 text-sm text-fail font-medium">{fix.problem}</p>}
@@ -131,6 +144,7 @@ export default function Parity() {
         {mut && <MutationResult m={mut} />}
       </Panel>
       </>}
+      <CobolBugs disabled={s.accepted === 0} />
       <Button variant="secondary" onClick={() => nav('/report')}>Next: Report</Button>
     </div>
   )
@@ -155,7 +169,47 @@ function BigDiff({ d }: { d: Diff }) {
   )
 }
 
-/** "Caught X of N" plus the mutants the tests missed, by line of the translation. */
+/** The few values that are enough to show the difference: one line per record, only the fields that hold something. */
+export function Smallest({ s }: { s: SmallestInput }) {
+  return (
+    <div className="mt-4 border-l-4 border-l-accent pl-4">
+      <p className="text-[17px] font-semibold"><span className="font-mono tnum">{s.records}</span> of {s.records_before} records in {s.test_id} are enough to show it</p>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15px]">
+        {Object.entries(s.inputs).flatMap(([file, rows]) => rows.map((row, i) => (
+          <Fragment key={file + i}>
+            <dt className="font-mono text-muted">{i === 0 ? file : ''}</dt>
+            <dd className="font-mono flex flex-wrap gap-x-5">{Object.keys(row).length === 0 ? <span className="font-sans text-muted">one empty record</span> :
+              Object.entries(row).map(([k, v]) => <span key={k}><span className="text-muted">{k}</span> <b className="break-all">{v}</b></span>)}</dd>
+          </Fragment>)))}
+      </dl>
+      <p className="mt-3 text-[15px]">On this input <span className="font-mono">{s.diff.field}</span> is <b className="font-mono">{s.diff.expected}</b> from COBOL and <b className="font-mono text-fail">{s.diff.actual ?? 'nothing'}</b> from Python.</p>
+      <p className="mt-1 text-sm text-muted">Fields not shown are blank or zero. GnuCOBOL ran {s.runs} times{s.finished ? '' : ' before the time limit, so a smaller one may exist'}.</p>
+    </div>
+  )
+}
+
+/** Bugs planted in copies of the COBOL, for any program. Each press goes on with more of them. */
+function CobolBugs({ disabled }: { disabled: boolean }) {
+  const [m, setM] = useState<MutationScore | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<unknown>(null)
+  const run = async () => {
+    setBusy(true); setErr(null)
+    try { setM(await api.cobolMutation()) } catch (e) { setErr(e) } finally { setBusy(false) }
+  }
+  return (
+    <Panel title="Would these tests notice a mistake in the COBOL?">
+      <div className="p-3 flex items-center gap-4 flex-wrap">
+        <Button variant="secondary" onClick={run} disabled={busy || disabled || (!!m && m.mutants > 0 && m.mutants >= m.of)}>{busy ? 'Compiling changed copies, up to a minute…' : m ? 'Plant more bugs' : 'Plant bugs in the COBOL'}</Button>
+        <span className="text-sm text-muted max-w-2xl">{disabled ? 'Accept tests on Review first.' : <>Changes one thing at a time in a copy of {moduleRef.id} (a flipped comparison, a plus turned to minus, a statement left out), compiles it and runs your accepted tests. No translation is needed.</>}</span>
+      </div>
+      <ErrorPanel error={err} onRetry={run} />
+      {m && <MutationResult m={m} />}
+    </Panel>
+  )
+}
+
+/** "Caught X of N" plus the mutants the tests missed, by line of the translation or the COBOL. */
 export function MutationResult({ m }: { m: MutationScore }) {
   const all = m.caught === m.mutants
   return (
@@ -163,14 +217,14 @@ export function MutationResult({ m }: { m: MutationScore }) {
       <div className={`px-5 py-4 flex items-center gap-5 border-l-4 ${all ? 'border-l-pass bg-pass-bg' : 'border-l-warn'}`}>
         <span className={`font-mono text-4xl font-semibold tnum ${all ? 'text-pass' : 'text-warn'}`}>{m.caught}/{m.mutants}</span>
         <div>
-          <div className="font-semibold text-[17px]">The {m.tests} accepted test{m.tests === 1 ? '' : 's'} caught {m.caught} of {m.mutants} mutants{m.of > m.mutants ? ` (an even sample of ${m.of})` : ''}</div>
+          <div className="font-semibold text-[17px]">The {m.tests} accepted test{m.tests === 1 ? '' : 's'} caught {m.caught} of {m.mutants} mutants{m.of > m.mutants ? ` (a sample of ${m.of})` : ''}</div>
           <div className="text-sm text-muted mt-0.5">{m.note}</div>
         </div>
       </div>
       {m.survivors.length > 0 && (
         <table className="data">
-          <thead><tr><th>Line</th><th>Change the tests did not notice</th></tr></thead>
-          <tbody>{m.survivors.map((x, i) => <tr key={i}><td className="font-mono">{x.line}</td><td className="font-mono">{x.change}</td></tr>)}</tbody>
+          <thead><tr><th>Line</th><th>Change the tests did not notice</th>{m.survivors[0].code && <th>The line in the program</th>}</tr></thead>
+          <tbody>{m.survivors.map((x, i) => <tr key={i}><td className="font-mono">{x.line}</td><td className="font-mono">{x.change}</td>{x.code && <td className="font-mono">{x.code}</td>}</tr>)}</tbody>
         </table>
       )}
     </div>

@@ -32,6 +32,16 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
 - **Tests without Gemini.** Before asking Gemini, LegacyGuard writes its own tests and keeps those that reach new
   code: each file missing, each field at its PIC's boundary values (`engine/layout_inputs.py`), and each file
   operation (OPEN, READ, WRITE, REWRITE, CLOSE) made to fail (`runner/harness/IOFAULT.c`).
+- **Tests exactly on the limits.** For every `IF` with `<` or `>` that one numeric input field can turn, LegacyGuard
+  runs the program and halves the range until two neighbouring values give different answers: a transaction of 2065.00
+  is accepted and 2065.01 rejected (`engine/limit_search.py`). That finds limits the program computes, which are not
+  written anywhere. Limits that are written down, dates included, are read from the condition (`engine/layout_inputs.py`).
+- **Bugs planted in the COBOL.** For any program, with or without a translation, Parity can plant one change at a time in
+  a copy of the COBOL, compile it and run the accepted tests (`runner/cobol_mutate.py`). What no test noticed is listed by line.
+- **The smallest failing input.** When a translation differs, LegacyGuard drops records and empties fields while the
+  difference stays, with GnuCOBOL run again each time (`runner/shrink.py`). The planted rounding bug comes down from 154
+  records to 4: a balance of 1000.40 at 15%, 12.50 from COBOL and 12.51 from Python. A second try at a fix gets it too.
+- **Research.** Which papers this rests on, what we measured, and where they disagree with us: [docs/research.md](docs/research.md).
 - **Dead code.** A branch the parser can prove unreachable is reported with the reason, and no test is asked for it.
   In CBACT04C that is line 220, so the last account's interest is never added to its balance.
 - **Tests that check values, not just lines.** After the branch rounds, LegacyGuard changes the translation one
@@ -73,7 +83,7 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
 
 Patches keep every line number, so coverage and the analysis still point at the original source.
 
-### Latest evaluation (all 13 programs, 22 Dec 2026, 19:55 UTC)
+### Latest evaluation (all 13 programs, 22 Dec 2026, 19:55 UTC, before the limit tests of 23 Dec)
 
 One live run per source and program, `gemini-3.1-flash-lite` for every call, no failed runs. Percentages are averages
 over the programs; the analysis calls are counted separately in the full table: [eval/results.md](eval/results.md).
@@ -113,6 +123,7 @@ uploaded program that uses CICS, DB2, IMS or MQ is still reported as unsupported
 | Generate | Gemini proposes test inputs as JSON field values. A fixed codec turns them into fixed-width records, with EBCDIC overpunch signs | `engine/generate.py`, `runner/codec.py` |
 | Execute | Each test runs on GnuCOBOL in its own temp folder. `gcov` gives per-line hit counts, and arm coverage is worked out from them (an empty ELSE inside a loop counts when its IF ran more often than its THEN) | `runner/run.py`, `runner/coverage.py` |
 | Fault injection | Before asking Gemini, LegacyGuard runs one test per file with that file missing, then makes each file operation fail in turn. That reaches the I/O error arms, which no record contents can | `engine/generate.py` (`fault_tests`, `io_fault_tests`), `runner/harness/IOFAULT.c` |
+| Limits | The two neighbouring values at which each `<` or `>` condition changes its answer become tests | `engine/limit_search.py` |
 | Repair loop | Uncovered arms and failed attempts go back to Gemini, up to four rounds. It stops when only dead code is left, on a plateau, at the round limit, or on the quota | `engine/loop.py` |
 | Strengthen | Changes to the translation that no test notices go to Gemini, up to two rounds | `engine/loop.py` (`mutation_step`), `runner/mutate.py` |
 | Review | Accept, reject or edit a test, or write your own inputs (`POST /api/modules/{id}/tests`). Each test shows Verified or Unverified, depending on whether its run hit the arm it was meant for. Tests whose inputs hold card or account numbers get a Sensitive badge | `web/`, Review screen |

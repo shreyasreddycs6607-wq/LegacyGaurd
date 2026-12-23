@@ -27,6 +27,15 @@ def test_module_report_states_every_measure_or_that_it_is_missing(monkeypatch):
     assert "No finished test generation" in text and "not been evaluated" in text and "Not run yet." in text
 
 
+def test_bugs_planted_in_the_cobol_are_listed_with_their_lines(monkeypatch):
+    seen = _spy(monkeypatch)
+    m = {"caught": 7, "mutants": 8, "of": 90, "tests": 5, "note": "N.",
+         "survivors": [{"line": 414, "change": ">= became >", "code": "IF ACCT-EXPIRAION-DATE >= DALYTRAN-ORIG-TS (1:10)"}]}
+    report_pdf.module("COSGN00C", {**RES, "cobol_mutation": m}, [TEST], None)
+    text = "\n".join(seen)
+    assert "7 of 8 copies of COSGN00C" in text and "90 such changes" in text and "414" in seen and ">= became >" in seen
+
+
 def test_a_test_with_no_target_arm_is_not_reported_as_a_miss(monkeypatch):
     seen = _spy(monkeypatch)
     report_pdf.module("CBACT04C", RES, [{**TEST, "target_arm": None, "status": "unverified"}], PAR)

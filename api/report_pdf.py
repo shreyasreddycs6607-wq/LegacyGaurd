@@ -130,6 +130,17 @@ def module(mid: str, res: dict, tests: list[dict], par: dict | None) -> bytes:
     else:
         d.para("Not run yet.")
 
+    d.section("Bugs planted in the COBOL")
+    m = res.get("cobol_mutation")
+    if m:
+        d.para(f"{m['caught']} of {m['mutants']} copies of {mid} with one change each were caught by the {m['tests']} tests accepted "
+               f"when it ran ({m['of']} such changes are possible). {m['note']}")
+        if m["survivors"]:
+            d.grid(("Line", "Change the tests did not notice", "The line in the program"),
+                   [(s["line"], s["change"], s["code"]) for s in m["survivors"]], (8, 46, 46))
+    else:
+        d.para("Not run yet.")
+
     d.section("Evaluation: sample data, one-shot Gemini baseline and LegacyGuard")
     if res.get("rows"):
         d.grid(EVAL_HEAD, [_eval_row(r) for r in res["rows"]], (24, 10, 10, 24, 11, 10, 11))

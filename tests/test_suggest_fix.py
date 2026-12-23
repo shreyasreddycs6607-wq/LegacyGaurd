@@ -17,6 +17,16 @@ def cases(monkeypatch):
     return [{"test_id": "T001", "files": files, "golden": ok.run({**files, **_sample(files)})}]
 
 
+SMALL = {"inputs": {"TCATBALF": [{"TRAN-CAT-BAL": "1000.40"}]},
+         "diff": {"file": "TRANSACT", "field": "TRAN-AMT", "expected": "12.50", "actual": "12.51"}}
+
+
+@pytest.fixture(autouse=True)
+def canned_smallest(monkeypatch):
+    """Finding it runs GnuCOBOL many times; tests/test_shrink.py covers that."""
+    monkeypatch.setattr(sf, "smallest", lambda *a: SMALL)
+
+
 def _sample(files):
     from runner.paths import INPUT_KEYS, sample_records
     return {k: files.get(k) or sample_records(k) for k in INPUT_KEYS}
@@ -125,6 +135,7 @@ def test_a_failed_patch_is_retried_once_with_what_went_wrong(cases, monkeypatch)
     out = sf.suggest_fix("bug", cases)
     assert out["verified"] is True and out["attempts"] == 2
     assert "Do not repeat it" not in prompts[0] and "Remaining differences" in prompts[1] and "Decimal(0)" in prompts[1]
+    assert "smallest input" in prompts[1] and "1000.40" in prompts[1] and "smallest input" not in prompts[0]
 
 
 def test_a_quota_error_on_the_retry_keeps_the_first_result(cases, monkeypatch):

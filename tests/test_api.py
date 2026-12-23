@@ -317,3 +317,24 @@ def test_an_io_failure_test_can_be_written_by_hand_and_is_left_out_of_parity(cli
     client.patch(f"/api/tests/{t['id']}", json={"decision": "accept"})
     r = client.post("/api/modules/CBACT02C/parity", json={"translation": "correct"})
     assert r.status_code == 400 and "no file operations" in r.json()["message"]
+
+
+@pytest.mark.skipif(shutil.which("cobc") is None, reason="needs GnuCOBOL")
+def test_bugs_in_the_cobol_and_the_smallest_input(client, monkeypatch):
+    import functools
+    from runner import cobol_mutate
+    monkeypatch.setattr(cobol_mutate, "score", functools.partial(cobol_mutate.score, limit=4))
+    url = "/api/modules/COUSR01C/cobol-mutation"
+    assert client.post(url).json()["error"] == "invalid_input"  # no accepted tests yet
+    t = client.post("/api/modules/COUSR01C/tests", json={"inputs": {"SCREEN": [{"KEY": "ENTER"}, {"KEY": "PF3"}]}}).json()
+    client.patch(f"/api/tests/{t['id']}", json={"decision": "accept"})
+    first, second = client.post(url).json(), client.post(url).json()
+    assert 0 < first["mutants"] < second["mutants"] and second["tests"] == 1  # it goes on where it stopped
+    assert client.get("/api/modules/COUSR01C/report").json()["cobol_mutation"]["mutants"] == second["mutants"]
+    assert client.post("/api/modules/COUSR01C/parity/smallest", json={"translation": "bug"}).status_code == 400  # no translation
+    t = client.post("/api/modules/COBSWAIT/tests", json={"inputs": {"SYSIN": [{"PARM-VALUE": "ABC"}]}}).json()
+    client.patch(f"/api/tests/{t['id']}", json={"decision": "accept"})
+    small = client.post("/api/modules/COBSWAIT/parity/smallest", json={"translation": "bug"}).json()
+    assert small["inputs"] == {"SYSIN": [{"PARM-VALUE": "ABC"}]} and small["diff"]["field"] == "return code"
+    r = client.post("/api/modules/COBSWAIT/parity/smallest", json={"translation": "correct"}).json()
+    assert r["error"] == "invalid_input" and "nothing to make smaller" in r["message"]
