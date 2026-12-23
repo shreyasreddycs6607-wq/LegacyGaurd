@@ -36,7 +36,8 @@ flowchart LR
    `gcov` gives per-line hit counts; `runner/coverage.py` works out which arms ran.
 5. **Repair.** `engine/loop.py` sends the arms still missed, and what the program printed, back to Gemini.
    Before the first request, LegacyGuard's own tests run: each file missing, boundary values from the record
-   layouts, and each file operation made to fail (`runner/harness/IOFAULT.c`). Arms the parser proves
+   layouts, the exact values at which a condition changes its answer (`engine/limit_search.py`), and each file
+   operation made to fail (`runner/harness/IOFAULT.c`). Arms the parser proves
    unreachable are reported as dead code and not asked for. The loop stops when every reachable arm is covered,
    when a round adds nothing, after four rounds, or when Gemini is unavailable. Every run is stored with its test, round, model and job.
 6. **Strengthen.** Reaching a line does not show its value is checked. For a program with a checked translation,
@@ -48,6 +49,9 @@ flowchart LR
    Verified only if its run hit the arm it claimed to target.
 8. **Parity.** `runner/parity.py` runs the accepted tests against a Python translation and compares every
    output field, with the timestamp fields masked. The result is evidence within the tested inputs.
+   `runner/shrink.py` makes a failing input as small as it can. Where there is no translation, `runner/cobol_mutate.py`
+   still measures the tests, by planting changes in copies of the COBOL. Those copies are compiled in their own
+   temporary folders; the files in `build/` are never touched.
 
 ## Invariants
 

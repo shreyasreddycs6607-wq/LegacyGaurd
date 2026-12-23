@@ -116,3 +116,11 @@ it('never rounds coverage up to 100%', async () => {
   const { wholePct } = await import('./ui')
   expect([99.7, 100, 95.7].map(wholePct)).toEqual(['99%', '100%', '95%'])
 })
+
+it('shows the smallest input with an empty record named and COBOL and Python side by side', async () => {
+  const { Smallest } = await import('./screens/Parity')
+  const out = html(<Smallest s={{ test_id: 'T7', records_before: 154, records: 2, runs: 58, finished: true, note: '',
+    inputs: { TCATBALF: [{ 'TRAN-CAT-BAL': '1000.40' }], ACCTFILE: [{}] },
+    diff: { test_id: 'T7', file: 'TRANSACT', record: 0, field: 'TRAN-AMT', expected: '12.50', actual: '12.51' } }} />)
+  for (const text of ['2', 'of 154 records in T7', '1000.40', 'one empty record', '12.50', '12.51', 'GnuCOBOL ran 58 times.']) expect(out).toContain(text)
+})

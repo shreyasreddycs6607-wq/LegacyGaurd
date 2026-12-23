@@ -71,13 +71,15 @@ export type PortfolioProgram = ModuleInfo & {
   parity: { passed: number; run: number; bug_passed: number; bug_caught: boolean } | { error: string } | null
   mutation: { caught: number; mutants: number } | null; calls: string[]; transfers: string[]; copies: string[]
 }
-export type MutationScore = { module: string; mutants: number; of: number; caught: number; survivors: { line: number; change: string }[]; tests: number; note: string }
+export type MutationScore = { module: string; mutants: number; of: number; caught: number; survivors: { line: number; change: string; code?: string }[]; tests: number; note: string }
+export type SmallestInput = { test_id: string; records_before: number; records: number; runs: number; finished: boolean; inputs: Record<string, Record<string, string>[]>; diff: Diff; note: string }
 
 export type Report = {
   rows: ReportRow[]; runs: ReportRun[]; assumptions: string[]
   available?: boolean; generated_at?: string; runs_per_source?: number
   jobs?: { job_id: string; status: string; stop_reason: string | null; line_pct: number; arm_pct: number; gemini_calls: number; tokens_in: number; tokens_out: number; seconds: number | null; error: string | null; created_at: string }[]
   mutation?: MutationScore | null
+  cobol_mutation?: MutationScore | null
   run_log?: { run_id: string; test_id: string | null; source: string; rc: number | null; duration_ms: number | null; error: string | null; created_at: string }[]
 }
 
@@ -131,6 +133,9 @@ export const api = {
   tryChange: (body: { mutant: number } | { line: number; text: string }) => call<TryResult>('POST', `/api/modules/${moduleRef.id}/parity/try`, body),
   portfolio: () => call<{ programs: PortfolioProgram[]; note: string }>('GET', '/api/portfolio'),
   mutation: () => call<MutationScore>('POST', `/api/modules/${moduleRef.id}/mutation`),
+  /** Bugs planted in the COBOL itself: up to 40 more per call, until a test is accepted, rejected or run again. */
+  cobolMutation: () => call<MutationScore>('POST', `/api/modules/${moduleRef.id}/cobol-mutation`),
+  smallest: (translation: 'correct' | 'bug') => call<SmallestInput>('POST', `/api/modules/${moduleRef.id}/parity/smallest`, { translation }),
   suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${moduleRef.id}/parity/suggest-fix`, { translation }),
   report: () => call<Report>('GET', `/api/modules/${moduleRef.id}/report`),
   reportPdfUrl: () => `${API_BASE}/api/modules/${moduleRef.id}/report?format=pdf`,

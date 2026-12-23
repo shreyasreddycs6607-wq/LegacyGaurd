@@ -17,6 +17,7 @@ from engine.gemini_client import GeminiUnavailable, ReplayMiss, call_json, provi
 from runner import programs
 from runner.mutate import try_code
 from runner.parity import TRANSLATIONS, check
+from runner.shrink import as_text, smallest
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_DIFFS = 15
@@ -128,6 +129,9 @@ It changed: {r['original'][:600]}
 to: {r['replacement'][:600]}
 Result: {why}
 """
+        # Only now: made small any earlier, one difference can hide what the others say about the cause.
+        if attempt == 1 and (small := smallest(mid, translation, cases)):
+            failed += as_text(small) + "\n"
     return out
 
 

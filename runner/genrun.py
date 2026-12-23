@@ -9,7 +9,9 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from runner import coverage, mainframe, region
@@ -30,6 +32,7 @@ STUBS = [  # IBM services and CardDemo assembler routines the batch programs cal
     (["-x", "-I", str(HARNESS / "cpy"), "-o", "LGDRV", str(HARNESS / "LGDRV.cob")], "LGDRV"),
 ]
 GEN = BUILD / "gen"
+_compiling = threading.Lock()
 
 
 def _stale(target: Path, stamp: str) -> bool:
@@ -44,12 +47,13 @@ def _mark(target: Path, stamp: str) -> None:
 
 
 def _compile(args: list[str], target: Path, stamp: str, cwd: Path = BUILD) -> None:
-    if not _stale(target, stamp):
-        return
-    p = cobc(args, cwd=cwd)
-    if p.returncode != 0:
-        raise CompileError(f"{target.name}: {(p.stderr or p.stdout).strip()[:2000]}")
-    _mark(target, stamp)
+    with _compiling:  # tests of changed copies run at the same time and share the loaders
+        if not _stale(target, stamp):
+            return
+        p = cobc(args, cwd=cwd)
+        if p.returncode != 0:
+            raise CompileError(f"{target.name}: {(p.stderr or p.stdout).strip()[:2000]}")
+        _mark(target, stamp)
 
 
 def _build_stubs() -> None:
@@ -116,6 +120,21 @@ def _build_region_program(mid: str) -> None:
             for out in [*Path(tmp).glob("*.gcno"), Path(tmp) / f"{mid}.so"]:
                 shutil.copy(out, BUILD)
         _mark(BUILD / f"{mid}.so", stamp)
+
+
+def compile_copy(mid: str, text: str, out: Path) -> None:
+    """Compile a changed copy of the program into its own folder, for run(..., lib=out). No coverage; nothing in build/ changes."""
+    out.mkdir()
+    flags = [*COB_FLAGS[:COB_FLAGS.index("-g")], "-A", "-O0 -fno-lto", "-Q", "-fno-lto"]
+    if BATCH.get(mid) == "region":
+        text = mainframe.translate(mid, text)[0]
+        flags += ["-I", str(mainframe.SCREEN_CPY), f"-ftext-column={mainframe.WIDTH + 20}"]
+    else:
+        flags += [a for d in cpy_dirs(mid) for a in ("-I", str(d))]
+    (out / f"{mid}.cbl").write_text(text, encoding="latin-1", newline="\n")
+    p = cobc(["-m", *flags, "-o", f"{mid}.so", f"{mid}.cbl"], cwd=out)
+    if p.returncode != 0:
+        raise CompileError(f"{mid}.so: {(p.stderr or p.stdout).strip()[:2000]}")
 
 
 # ── generated loader / unloader for one indexed-file shape ────────────────────
@@ -212,14 +231,16 @@ def _read_records(path: Path, reclen: int, line: bool, varying: bool = False) ->
     return [raw[i:i + reclen] for i in range(0, len(raw), reclen)]
 
 
-def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
+def run(mid: str, files: dict | None = None, timeout: float = 30, lib: Path | None = None) -> dict:
+    """One run. lib: a folder from compile_copy whose program runs in place of the one in build/ (no coverage then)."""
     from runner.run import _lock  # one COBOL run at a time, shared with CBACT04C's runner
     files = files or {}
     p = spec(mid)
-    build(mid)
-    with _lock, tempfile.TemporaryDirectory(prefix=f"lg-{mid.lower()}-") as tmp:
+    if not lib:
+        build(mid)
+    with nullcontext() if lib else _lock, tempfile.TemporaryDirectory(prefix=f"lg-{mid.lower()}-") as tmp:
         work = Path(tmp)
-        env = dict(os.environ, COB_LIBRARY_PATH=str(BUILD), COB_CURRENT_DATE="2022/07/18 00:00:00",
+        env = dict(os.environ, COB_LIBRARY_PATH=f"{lib}:{BUILD}" if lib else str(BUILD), COB_CURRENT_DATE="2022/07/18 00:00:00",
                    GCOV_PREFIX=str(work), GCOV_PREFIX_STRIP="99")
         log, unload = [], []
         given_to = lambda k: files.get(k) if files.get(k) is not None else sample_records(mid, k)

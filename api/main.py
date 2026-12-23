@@ -306,18 +306,23 @@ def patch_test(test_id: str, body: dict):
     return _test_out(db.query("SELECT * FROM tests WHERE id=?", (test_id,))[0])
 
 
-def _parity_cases(mid: str) -> list[dict]:
+def _accepted_cases(mid: str) -> list[dict]:
+    """Every accepted test with what GnuCOBOL produced for it."""
     cases = []
     for t in db.query("SELECT * FROM tests WHERE module=? AND decision='accepted' ORDER BY id", (mid,)):
-        run = db.query("SELECT outputs, rc FROM runs WHERE test_id=? ORDER BY run_id DESC LIMIT 1", (t["id"],))
+        run = db.query("SELECT outputs, rc, lines_hit FROM runs WHERE test_id=? ORDER BY run_id DESC LIMIT 1", (t["id"],))
         if not run:
             continue
         raw = json.loads(run[0]["outputs"]).get("_raw")
         cases.append({"test_id": t["id"], "files": encode_inputs(json.loads(t["inputs"]), mid),
-                      "golden": {**raw, "rc": run[0]["rc"]}})
+                      "golden": {**raw, "rc": run[0]["rc"]}, "lines_hit": json.loads(run[0]["lines_hit"] or "[]")})
     if not cases:
         raise ApiError(400, "invalid_input", "No accepted tests yet. Accept tests on the Review screen first.")
-    cases = comparable(cases)
+    return cases
+
+
+def _parity_cases(mid: str) -> list[dict]:
+    cases = comparable(_accepted_cases(mid))
     if not cases:
         raise ApiError(400, "invalid_input", "Every accepted test makes a file operation fail, and a translation has no file operations. "
                                              "Accept a test with input data too.")
@@ -354,6 +359,21 @@ def mutation(mid: str):
     from runner.mutate import score
     res = score(mid, _parity_cases(mid))
     db.execute("INSERT INTO mutations (module, result) VALUES (?,?)", (mid, db.dumps(res)))
+    return res
+
+
+_COBOL_TRIED: dict[tuple, dict] = {}
+
+
+@app.post("/api/modules/{mid}/cobol-mutation")
+def cobol_mutation(mid: str):
+    """Plant single changes in copies of the COBOL and count those the accepted tests notice. It needs no translation.
+    Each call tries up to 40 more, for about a minute, and returns the total for the tests accepted now."""
+    _module(mid)
+    from runner.cobol_mutate import score
+    done = _COBOL_TRIED.setdefault(_accepted_key(mid), {})
+    res = score(mid, _accepted_cases(mid), done=done)
+    db.execute("INSERT INTO cobol_mutations (module, result) VALUES (?,?)", (mid, db.dumps(res)))
     return res
 
 
@@ -409,7 +429,28 @@ def parity_suggest_fix(mid: str, body: dict):
     return suggest_fix(_translation(body), _parity_cases(mid), mid)
 
 
+@app.post("/api/modules/{mid}/parity/smallest")
+def parity_smallest(mid: str, body: dict):
+    """The smallest input on which this translation still differs, GnuCOBOL re-run on each smaller one."""
+    _module(mid)
+    tr = _translation(body)
+    if not translations_for(mid):
+        raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
+    from runner.shrink import smallest
+    small = smallest(mid, tr, _parity_cases(mid))
+    if not small:
+        raise ApiError(400, "invalid_input", "No accepted test shows a difference that can be repeated, so there is nothing to make smaller.")
+    return {**small, "note": "Evidence within the tested inputs. Inputs outside them were not checked."}
+
+
 _PARITY_CACHE: dict[tuple, dict] = {}
+
+
+def _accepted_key(mid: str) -> tuple:
+    """Changes whenever a test of the program is accepted, rejected or run again."""
+    runs = db.query("SELECT run_id FROM runs WHERE test_id IN (SELECT id FROM tests WHERE module=? AND decision='accepted')"
+                    " ORDER BY run_id", (mid,))
+    return (str(db.DB_PATH), mid, tuple(r["run_id"] for r in runs))
 
 
 @lru_cache(maxsize=512)
@@ -420,9 +461,7 @@ def _deps(path: str, mtime: int, known: frozenset, mid: str) -> dict:
 def _live_parity(mid: str) -> dict:
     """Correct and bug translation on the accepted tests. The same accepted runs give the same result, so it
     is kept until a test is accepted, rejected or re-run."""
-    runs = db.query("SELECT run_id FROM runs WHERE test_id IN (SELECT id FROM tests WHERE module=? AND decision='accepted')"
-                    " ORDER BY run_id", (mid,))
-    key = (str(db.DB_PATH), mid, tuple(r["run_id"] for r in runs))
+    key = _accepted_key(mid)
     if key not in _PARITY_CACHE:
         try:
             cases = _parity_cases(mid)
@@ -498,6 +537,8 @@ def report(mid: str, format: str = "json"):
                                    " FROM gemini_calls GROUP BY task, model")
     last = db.query("SELECT result FROM mutations WHERE module=? ORDER BY rowid DESC LIMIT 1", (mid,))
     res["mutation"] = {**json.loads(last[0]["result"]), "note": MUTATION_NOTE} if last else None
+    last = db.query("SELECT result FROM cobol_mutations WHERE module=? ORDER BY rowid DESC LIMIT 1", (mid,))
+    res["cobol_mutation"] = json.loads(last[0]["result"]) if last else None
     res["available"] = bool(res["rows"])
     if format == "html":
         return HTMLResponse(report_html.render(mid, res))

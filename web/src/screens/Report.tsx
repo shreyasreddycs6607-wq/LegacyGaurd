@@ -47,6 +47,7 @@ export default function Report() {
       </Panel>
 
       {rep?.mutation && <Panel title="Mutation score of the correct translation"><MutationResult m={rep.mutation} /></Panel>}
+      {rep?.cobol_mutation && <Panel title="Bugs planted in the COBOL"><MutationResult m={rep.cobol_mutation} /></Panel>}
       {ready && <Panel title="Coverage by source"><div className="p-3"><RaceChart rows={rep.rows} /></div></Panel>}
 
       {ready && (

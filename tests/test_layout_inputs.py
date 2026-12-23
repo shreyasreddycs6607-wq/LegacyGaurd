@@ -2,7 +2,7 @@ from decimal import Decimal
 import random
 
 from engine.generate import encode_inputs
-from engine.layout_inputs import boundary, digits, layout_tests
+from engine.layout_inputs import _around, boundary, digits, layout_tests, limit_tests
 from runner import programs
 from runner.codec import decode
 from runner.copybook import Field, layout
@@ -29,3 +29,21 @@ def test_layout_tests_encode_and_keep_keys():
     first = decode(layout("ACCTFILE"), sample_records("ACCTFILE")[0])["ACCT-ID"]
     assert len(acct) == 4 and all(t["inputs"]["ACCTFILE"][0]["ACCT-ID"] == str(first) for t in acct)
     assert layout_tests("CBACT02C", seed=5) == layout_tests("CBACT02C", seed=5)  # seeded: repeatable
+
+
+def test_values_on_both_sides_of_a_limit_fit_the_field():
+    assert [v for _, v in _around(Field("AMT", 0, 7, "S9", 2), "100")] == ["99.99", "100.00", "100.01"]
+    assert _around(Field("N", 0, 2, "9"), "0") == [("exactly on", "0"), ("just above", "1")]  # unsigned: nothing below
+    assert [v for _, v in _around(Field("N", 0, 2, "9"), "99")] == ["98", "99"]
+    assert _around(Field("N", 0, 2, "9"), "100") == [("just below", "99")] and _around(Field("T", 0, 2, "X"), "ABC") == []
+    assert [v for _, v in _around(Field("D", 0, 10, "X"), "2022-06-15")] == ["2022-06-14", "2022-06-15", "2022-06-16"]
+
+
+def test_limits_come_from_the_programs_own_conditions():
+    t = [x for x in limit_tests("CBTRN02C") if x["rationale"].startswith("ACCT-EXPIRAION-DATE is") and "exactly on" in x["rationale"]]
+    assert len(t) == 1 and "line 414" in t[0]["rationale"]
+    day = t[0]["inputs"]["DALYTRAN"][0]["DALYTRAN-ORIG-TS"][:10]  # one transaction, and every account expires that day
+    assert len(t[0]["inputs"]["DALYTRAN"]) == 1 and {r["ACCT-EXPIRAION-DATE"] for r in t[0]["inputs"]["ACCTFILE"]} == {day}
+    online = limit_tests("COBIL00C")
+    assert online and all("SCREEN" in x["inputs"] and "ACCT-CURR-BAL" in x["rationale"] for x in online)
+    assert limit_tests("CBACT02C") == []  # it compares no input field

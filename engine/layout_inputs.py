@@ -4,15 +4,21 @@ For each input file, start from its first sample record (or a blank one) and set
 boundary at a time: zero/blank, the largest value the PIC holds, the most negative (signed fields), and a
 seeded random value. Key fields are kept so lookups in the other files still line up."""
 import random
+import re
 from decimal import Decimal
 
-from engine.online import online_tests
+from engine.online import online_tests, situations
 from runner import programs
+from runner.branches import branches
 from runner.codec import decode
 from runner.copybook import layout as cb_layout
 from runner.paths import INPUT_KEYS, sample_records as cb_samples
 
 VARIANTS = ("zero", "max", "min", "random")
+NAME = r"[A-Z][A-Z0-9-]*"
+COMPARED = re.compile(rf"({NAME})(?:\s*\(\s*\d+\s*:\s*\d+\s*\))?\s+(?:IS\s+)?(?:NOT\s+)?"
+                      r"(?:>=|<=|=|>|<|(?:EQUAL|GREATER|LESS)(?:\s+(?:TO|THAN)\b)*)\s*"
+                      rf"('[^']*'|[+-]?\d+(?:\.\d+)?|{NAME})(?:\s*\(\s*1\s*:\s*(\d+)\s*\))?")
 
 
 def digits(f) -> int:
@@ -45,6 +51,65 @@ def _inputs(mid: str) -> list[tuple[str, list, list[str], tuple | None]]:
             for k in p.inputs]
 
 
+def _around(f, limit: str) -> list[tuple[str, str]]:
+    """[(where, value)] just below, on and just above a limit, for one field. Empty if the field cannot hold the limit."""
+    if f.kind == "X":
+        if not limit or len(limit) > f.length:
+            return []
+        near = [("just below", chr(ord(limit[-1]) - 1)), ("exactly on", limit[-1]), ("just above", chr(ord(limit[-1]) + 1))]
+        return [(where, limit[:-1] + c) for where, c in near if c.isalnum()]
+    try:
+        v = Decimal(limit)
+    except ArithmeticError:
+        return []
+    step, top = Decimal(1).scaleb(-f.decimals), Decimal(10 ** digits(f) - 1).scaleb(-f.decimals)
+    low = -top if f.kind.startswith("S") else 0
+    return [(where, str(x.quantize(step))) for where, x in (("just below", v - step), ("exactly on", v), ("just above", v + step))
+            if low <= x <= top and x == x.quantize(step)]
+
+
+def limit_tests(mid: str) -> list[dict]:
+    """Records on both sides of, and exactly on, each limit the program itself compares an input field with: a number
+    or text in the condition, or another input field. A mistake such as > for >= shows only exactly on the limit."""
+    where, rows = {}, {}
+    for key, lay, samples, span in _inputs(mid):
+        try:
+            rows[key] = [{k: str(v) for k, v in decode(lay, r).items()} for r in samples]
+        except ValueError:
+            continue
+        for f in lay:
+            if not (span and span[0] <= f.offset < span[0] + span[1]):
+                where.setdefault(f.name, (key, f))
+    # An online program only meets the record in a conversation, so each of its first few is tried around it.
+    around = [i for what, i in situations(mid) if ": " not in what][:4] if programs.BATCH.get(mid) == "region" else [{}]
+    out = {}
+    for b in branches(programs.patched_source(mid)):
+        for m in COMPARED.finditer((b["condition"] or "").upper()):
+            for name, other in ((m[1], m[2]), (m[2], m[1])):
+                key, f = where.get(name, (None, None))
+                if not key or not rows[key]:
+                    continue
+                also = {}
+                if other in where:  # the other side's first record, alone, so that it is the one compared
+                    k2 = where[other][0]
+                    if k2 == key or not rows[k2]:
+                        continue
+                    limit, also = rows[k2][0][other][:int(m[3]) if m[3] and other == m[2] else None], {k2: rows[k2][:1]}
+                elif other in ("ZERO", "ZEROS", "ZEROES"):
+                    limit = "0"
+                elif re.match(r"['+\d-]", other):
+                    limit = other.strip("'")
+                else:
+                    continue
+                for side, value in _around(f, limit):
+                    changed = {**also, key: [{**r, name: value} for r in rows[key]]}
+                    for t in ({**talk, **changed} for talk in around):
+                        out.setdefault(repr(t), {"target_arm": "", "inputs": t, "rationale":
+                                                 f"{name} is {value}, {side} the limit in line {b['line']}: {' '.join(m[0].split())} "
+                                                 "(written by LegacyGuard from the program's own condition, not Gemini)."})
+    return list(out.values())
+
+
 def layout_tests(mid: str, seed: int = 7, limit: int = 24) -> list[dict]:
     """Candidate tests (target_arm left empty; the caller keeps those that reach new code)."""
     rng = random.Random(seed)
@@ -75,4 +140,4 @@ def layout_tests(mid: str, seed: int = 7, limit: int = 24) -> list[dict]:
             tests.append({"target_arm": "", "inputs": {key: [row, *rest]},
                           "rationale": f"{key}: every non-key field set to its {variant} value for its PIC "
                                        f"(written by LegacyGuard from the record layout, not Gemini)."})
-    return (online_tests(mid) if region else []) + tests[:limit]
+    return (online_tests(mid) if region else []) + tests[:limit] + limit_tests(mid)

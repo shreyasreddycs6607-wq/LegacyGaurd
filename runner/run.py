@@ -4,6 +4,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from runner import coverage
@@ -16,10 +17,10 @@ LOAD_ENV = {"TCATBALF": "TCATIN", "XREFFILE": "XREFIN", "DISCGRP": "DISCIN", "AC
 _lock = threading.Lock()  # ponytail: one COBOL run at a time; per-run dirs would allow parallel
 
 
-def _env(work: Path) -> dict:
+def _env(work: Path, lib: Path | None = None) -> dict:
     env = dict(os.environ)
     env.update({
-        "COB_LIBRARY_PATH": str(BUILD),
+        "COB_LIBRARY_PATH": f"{lib}:{BUILD}" if lib else str(BUILD),
         "COB_CURRENT_DATE": "2022/07/18 00:00:00",
         "GCOV_PREFIX": str(work),
         "GCOV_PREFIX_STRIP": "99",
@@ -32,15 +33,16 @@ def _env(work: Path) -> dict:
     return env
 
 
-def run_test(files: dict[str, list[str]] | None = None, timeout: int = 30, module: str = "CBACT04C") -> dict:
+def run_test(files: dict[str, list[str]] | None = None, timeout: float = 30, module: str = "CBACT04C", lib: Path | None = None) -> dict:
+    """One run. lib: a folder whose changed copy of the program runs instead (genrun.compile_copy)."""
     if module != "CBACT04C":
         from runner import genrun
-        return genrun.run(module, files, timeout)
+        return genrun.run(module, files, timeout, lib)
     files = files or {}
     build()
-    with _lock, tempfile.TemporaryDirectory(prefix="lg-run-") as tmp:
+    with nullcontext() if lib else _lock, tempfile.TemporaryDirectory(prefix="lg-run-") as tmp:
         work = Path(tmp)
-        env = _env(work)
+        env = _env(work, lib)
         for key in INPUT_KEYS:
             recs = files.get(key)
             if recs is None or recs == MISSING:  # a MISSING file is loaded, then removed before the run

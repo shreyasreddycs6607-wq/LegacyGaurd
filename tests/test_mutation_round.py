@@ -35,7 +35,9 @@ def _run(mid, tests):
     return job, seen[0] if seen else None
 
 
-def test_a_boundary_date_is_kept_because_it_notices_a_changed_comparison():
+def test_a_boundary_date_is_kept_because_it_notices_a_changed_comparison(monkeypatch):
+    from engine import layout_inputs
+    monkeypatch.setattr(layout_inputs, "limit_tests", lambda mid: [])  # they would find this date before the model is asked
     from runner import programs
     from tests.helpers import bug_files
     from eval import parity_for_job
