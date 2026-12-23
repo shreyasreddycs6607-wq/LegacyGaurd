@@ -25,6 +25,7 @@ SMALL = {"inputs": {"TCATBALF": [{"TRAN-CAT-BAL": "1000.40"}]},
 def canned_smallest(monkeypatch):
     """Finding it runs GnuCOBOL many times; tests/test_shrink.py covers that."""
     monkeypatch.setattr(sf, "smallest", lambda *a: SMALL)
+    monkeypatch.setattr(sf, "fresh_cases", lambda *a: [])  # runs GnuCOBOL too; tests/test_fresh.py covers that
 
 
 def _sample(files):
@@ -59,6 +60,16 @@ def test_good_patch_is_verified_by_rerun(cases, monkeypatch):
                         "replacement": '((balance * rate) / 1200).quantize(Decimal("0.01"), rounding=ROUND_DOWN)'})
     out = sf.suggest_fix("bug", cases)
     assert out["before"]["passed"] == 0 and out["after"]["passed"] == 1 and out["verified"] is True
+
+
+def test_a_patch_that_only_fits_the_tests_is_not_verified(cases, monkeypatch):
+    new = [{**cases[0], "test_id": "new 1", "golden": {**cases[0]["golden"], "rc": 16}}]  # stands in for any other input
+    monkeypatch.setattr(sf, "fresh_cases", lambda *a: new)
+    _fake(monkeypatch, {**GOOD, "original": "Decimal(str(round(float(balance * rate) / 1200, 2)))",
+                        "replacement": '((balance * rate) / 1200).quantize(Decimal("0.01"), rounding=ROUND_DOWN)'})
+    out = sf.suggest_fix("bug", cases)
+    assert out["after"] == {"passed": 1, "run": 1} and out["fresh"] == {"passed": 0, "run": 1}
+    assert out["verified"] is False and "1 of 1 new inputs" in out["problem"]
 
 
 def test_a_patch_that_crashes_or_never_ends_is_reported(cases, monkeypatch):

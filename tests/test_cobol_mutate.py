@@ -60,6 +60,10 @@ def test_rounding_is_noticed_only_by_an_amount_with_a_third_decimal():
     got = cm.catchers("CBACT04C", [case], ids)
     rounding = next(m for m in got.values() if "rounded" in m["change"])
     assert rounding["caught_by"] == ["T1"] and all(m["caught_by"] == ["T1"] for m in got.values() if m["line"] == 465)
+    twice = cm.catchers("CBACT04C", [{**_case({}), "test_id": "T0"}, case, {**case, "test_id": "T2"}], ids, enough=2)
+    assert twice[max(got)]["caught_by"] == ["T1", "T2"] and not any(m["only"] for m in twice.values())
+    alone = cm.score("CBACT04C", [{**_case({}), "test_id": "T0"}, case], limit=0, done=cm.catchers("CBACT04C", [{**_case({}), "test_id": "T0"}, case], ids, enough=2))
+    assert "rounded" in str(alone["only"]["T1"]) and "T0" not in alone["only"]
     whole = cm.catchers("CBACT04C", [_case({})], [i for i in ids if "rounded" in found[i][2]])  # every sample balance is zero
     assert [m["caught_by"] for m in whole.values()] == [[]]
     assert (BUILD / "CBACT04C.so").read_bytes() == before  # the program itself was never rebuilt
@@ -73,4 +77,5 @@ def test_a_second_call_goes_on_with_other_changes():
     b = cm.score("COUSR01C", [case], limit=4, done=done)
     assert 0 < a["mutants"] < b["mutants"] <= 8 and b["of"] > 8 and b["caught"] + len(b["survivors"]) == b["mutants"]
     assert all({"line", "change", "code"} <= set(s) for s in b["survivors"])
+    assert sum(map(len, b["only"].values())) == b["caught"]  # with one test, whatever is noticed only it notices
     assert cm.score("COUSR01C", [case], limit=4, budget=0)["mutants"] == 0  # out of time: nothing is claimed

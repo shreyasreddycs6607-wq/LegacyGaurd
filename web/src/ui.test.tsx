@@ -119,10 +119,10 @@ it('never rounds coverage up to 100%', async () => {
 
 it('shows the smallest input with an empty record named and COBOL and Python side by side', async () => {
   const { Smallest } = await import('./screens/Parity')
-  const out = html(<Smallest s={{ test_id: 'T7', records_before: 154, records: 2, runs: 58, finished: true, note: '',
+  const out = html(<Smallest s={{ test_id: 'T7', records_before: 154, records: 2, runs: 58, finished: true, note: '', near: { file: 'TCATBALF', record: 0, field: 'TRAN-CAT-BAL', differs: '1000.40', matches: '1000.39' },
     inputs: { TCATBALF: [{ 'TRAN-CAT-BAL': '1000.40' }], ACCTFILE: [{}] },
     diff: { test_id: 'T7', file: 'TRANSACT', record: 0, field: 'TRAN-AMT', expected: '12.50', actual: '12.51' } }} />)
-  for (const text of ['2', 'of 154 records in T7', '1000.40', 'one empty record', '12.50', '12.51', 'GnuCOBOL ran 58 times.']) expect(out).toContain(text)
+  for (const text of ['2', 'of 154 records in T7', '1000.40', 'one empty record', '1000.39', 'both programs agree', '12.50', '12.51', 'GnuCOBOL ran 58 times.']) expect(out).toContain(text)
 })
 
 it('lists where the original loses digits, or says that no accepted test shows it', async () => {
@@ -131,4 +131,26 @@ it('lists where the original loses digits, or says that no accepted test shows i
   const out = html(<LostResult m={{ module: 'CBACT04C', watched: 62, tests: 5, lost }} />)
   for (const text of ['1 of 62 watched statements', '464', 'WS-MONTHLY-INT', 'T4 and 1 more']) expect(out).toContain(text)
   expect(html(<LostResult m={{ module: 'CBACT04C', watched: 62, tests: 1, lost: [] }} />)).toContain('No result was too big for its field in the 1 accepted test.')
+})
+
+it('says what only this test reaches or notices, and leaves rejected tests out of it', async () => {
+  const { onlyHere } = await import('./ui')
+  const { Keep } = await import('./screens/Review')
+  const test = (id: string, decision: string, lines_hit: number[], arms_hit: string[]) => ({ id, decision, run: { lines_hit, arms_hit } }) as unknown as import('./api').TestCase
+  const t = test('T1', 'accepted', [1, 2, 3], ['B01.then', 'B02.else'])
+  expect(onlyHere(t, [t, test('T2', 'pending', [1, 2], ['B01.then']), test('T3', 'rejected', [3], ['B02.else'])])).toEqual({ arms: ['B02.else'], lines: [3] })
+  expect(onlyHere(t, [t, test('T3', 'accepted', [1, 2, 3], ['B01.then', 'B02.else'])])).toEqual({ arms: [], lines: [] })
+  const out = html(<Keep only={{ arms: ['B02.else'], lines: [3] }} planted={[{ line: 407, change: '>= became >' }]} />)
+  for (const text of ['1 branch arm<', 'B02.else', 'L3', '1 planted bug<', 'L407', '&gt;= became &gt;']) expect(out).toContain(text)
+  expect(html(<Keep only={{ arms: [], lines: [] }} planted={[]} />)).toContain('can still notice mistakes')
+})
+
+it('new inputs say what they showed, and a difference can be kept', async () => {
+  const { Fresh } = await import('./screens/Parity')
+  const base = { tests_run: 40, seed: 3, diffs: [], smallest: null }
+  expect(html(<Fresh f={{ ...base, tests_passed: 40 }} />)).toContain('All 40 new inputs match GnuCOBOL')
+  expect(html(<Fresh f={{ ...base, tests_run: 0, tests_passed: 0 }} />)).toContain('nothing to compare')
+  const out = html(<Fresh f={{ ...base, tests_passed: 38, smallest: { test_id: 'new 4', records_before: 9, records: 1, runs: 8, finished: true, note: '', absent: ['XREFFILE'], inputs: { SYSIN: [{ 'PARM-VALUE': 'ABC' }] },
+    diff: { test_id: 'new 4', file: 'program', record: null, field: 'return code', expected: '0', actual: '12' } } }} />)
+  for (const text of ['2 of 40 new inputs show a difference', 'ABC', 'Keep this input as a test']) expect(out).toContain(text)
 })

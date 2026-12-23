@@ -343,3 +343,11 @@ def test_bugs_in_the_cobol_and_the_smallest_input(client, monkeypatch):
     assert small["inputs"] == {"SYSIN": [{"PARM-VALUE": "ABC"}]} and small["diff"]["field"] == "return code"
     r = client.post("/api/modules/COBSWAIT/parity/smallest", json={"translation": "correct"}).json()
     assert r["error"] == "invalid_input" and "nothing to make smaller" in r["message"]
+    new = client.post("/api/modules/COBSWAIT/parity/fresh", json={"translation": "correct"}).json()
+    assert new["tests_passed"] == new["tests_run"] == 40 and new["smallest"] is None
+    new = client.post("/api/modules/COBSWAIT/parity/fresh", json={"translation": "bug"}).json()
+    assert new["tests_passed"] < 40 and new["smallest"]["diff"]["field"] == "return code"
+    kept = client.post("/api/modules/COBSWAIT/tests", json={"inputs": new["smallest"]["inputs"]}).json()
+    client.patch(f"/api/tests/{kept['id']}", json={"decision": "accept"})  # the difference can be kept as a test
+    again = client.post("/api/modules/COBSWAIT/parity", json={"translation": "bug"}).json()
+    assert kept["id"] in {d["test_id"] for d in again["diffs"]}

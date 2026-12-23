@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, moduleRef, type Diff, type FixSuggestion, type LostDigits, type MutationScore, type SmallestInput, type TranslationSource, type TryResult } from '../api'
+import { api, moduleRef, type Diff, type FixSuggestion, type FreshResult, type LostDigits, type MutationScore, type SmallestInput, type TranslationSource, type TryResult } from '../api'
 import { useStore } from '../store'
 import { Button, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
 
@@ -30,6 +30,7 @@ export default function Parity() {
   const [fix, setFix] = useState<FixSuggestion | null>(null)
   const [mut, setMut] = useState<MutationScore | null>(null)
   const [small, setSmall] = useState<SmallestInput | null>(null)
+  const [fresh, setFresh] = useState<FreshResult | null>(null)
   const res = s.parity?.translation === tr ? s.parity : null
   const mid = moduleRef.id
   const bug = BUGS[mid]
@@ -37,7 +38,7 @@ export default function Parity() {
 
   const run = async (which = tr) => {
     setBusy(true); setErr(null)
-    setFix(null); setSmall(null)
+    setFix(null); setSmall(null); setFresh(null)
     try { s.setParity(await api.parity(which)) } catch (e) { setErr(e) } finally { setBusy(false) }
   }
 
@@ -52,6 +53,11 @@ export default function Parity() {
   const shrink = async () => {
     setBusy(true); setErr(null)
     try { setSmall(await api.smallest(tr)) } catch (e) { setErr(e) } finally { setBusy(false) }
+  }
+
+  const tryFresh = async () => {
+    setBusy(true); setErr(null)
+    try { setFresh(await api.fresh(tr)) } catch (e) { setErr(e) } finally { setBusy(false) }
   }
 
   const suggest = async () => {
@@ -114,6 +120,11 @@ export default function Parity() {
               {small && <Smallest s={small} />}
             </div>
           )}
+          <div className="px-5 py-4 border-t border-line">
+            <Button variant="secondary" onClick={tryFresh} disabled={busy}>{busy ? 'Working…' : 'Try inputs no test has used'}</Button>
+            <span className="ml-3 text-sm text-muted">Changes values in your tests and the sample data at random, then runs both programs on 40 of them.</span>
+            {fresh && <Fresh key={fresh.seed} f={fresh} />}
+          </div>
           {res.diffs.length > 0 && (
             <div className="px-5 py-4 border-t border-line">
               <Button onClick={suggest} disabled={busy}>{busy ? 'Working…' : 'Suggest a fix'}</Button>
@@ -126,8 +137,8 @@ export default function Parity() {
                   <pre className="font-mono text-[13px] bg-fail-bg border-l-4 border-fail p-3 overflow-x-auto">{fix.original}</pre>
                   <pre className="font-mono text-[13px] bg-pass-bg border-l-4 border-pass p-3 overflow-x-auto">{fix.replacement}</pre>
                   {fix.after && <p className={`font-semibold ${fix.verified ? 'text-pass' : 'text-warn'}`}>
-                    {fix.verified ? 'Verified: with this change every accepted test matches GnuCOBOL' : 'Not verified: some accepted tests still differ'} ({fix.after.passed}/{fix.after.run}, was {fix.before?.passed}/{fix.before?.run}).</p>}
-                  <p className="text-muted">{s.ai} proposed this from the code and the differences; comments were removed first, since they can name the bug. The re-run on your accepted tests is the check. Nothing was written to your file.</p>
+                    {fix.verified ? 'Verified: with this change every accepted test matches GnuCOBOL' : fix.fresh ? 'Not verified: it fits the accepted tests only' : 'Not verified: some accepted tests still differ'} ({fix.after.passed}/{fix.after.run}, was {fix.before?.passed}/{fix.before?.run}){fix.fresh ? `, and ${fix.fresh.passed} of ${fix.fresh.run} new inputs match` : ''}.</p>}
+                  <p className="text-muted">{s.ai} proposed this from the code and the differences; comments were removed first, since they can name the bug. The re-run on your accepted tests, then on new inputs, is the check. Nothing was written to your file.</p>
                 </div>
               )}
             </div>
@@ -170,6 +181,32 @@ function BigDiff({ d }: { d: Diff }) {
   )
 }
 
+/** What new random inputs showed. A difference can be kept, so that it is tested from then on. */
+export function Fresh({ f }: { f: FreshResult }) {
+  const [kept, setKept] = useState<string | null>(null)
+  const [err, setErr] = useState<unknown>(null)
+  const s = f.smallest
+  const keep = async () => {
+    try {
+      const t = await api.addTest({ ...s!.inputs, ...Object.fromEntries((s!.absent ?? []).map((k) => [k, 'missing'])) } as Parameters<typeof api.addTest>[0], '',
+        `New input on which a translation differed: ${s!.diff.file} ${s!.diff.field}`)
+      setKept(t.id)
+    } catch (e) { setErr(e) }
+  }
+  const bad = f.tests_run - f.tests_passed
+  if (!f.tests_run) return <p className="mt-4 text-[15px]">The original finished on none of the new inputs, so there is nothing to compare. Try again for other values.</p>
+  return (
+    <div className="mt-4">
+      <p className={`text-[17px] font-semibold ${bad ? 'text-fail' : 'text-pass'}`}>{bad ? `${bad} of ${f.tests_run} new inputs show a difference` : `All ${f.tests_run} new inputs match GnuCOBOL`}</p>
+      {!bad && <p className="mt-1 text-sm text-muted">Random values rarely land on an exact limit or a rare date. The accepted tests are there for those.</p>}
+      {s && <Smallest s={s} />}
+      {s && <div className="mt-3">{kept ? <p className="text-[15px]"><span className="font-mono">{kept}</span> is on the Review screen, waiting for your decision.</p> :
+        <Button variant="secondary" onClick={keep}>Keep this input as a test</Button>}</div>}
+      <ErrorPanel error={err} />
+    </div>
+  )
+}
+
 /** The few values that are enough to show the difference: one line per record, only the fields that hold something. */
 export function Smallest({ s }: { s: SmallestInput }) {
   return (
@@ -184,6 +221,7 @@ export function Smallest({ s }: { s: SmallestInput }) {
           </Fragment>)))}
       </dl>
       <p className="mt-3 text-[15px]">On this input <span className="font-mono">{s.diff.field}</span> is <b className="font-mono">{s.diff.expected}</b> from COBOL and <b className="font-mono text-fail">{s.diff.actual ?? 'nothing'}</b> from Python.</p>
+      {s.near && <p className="mt-2 text-[15px]">Change <span className="font-mono">{s.near.field}</span> from <b className="font-mono text-fail">{s.near.differs}</b> to <b className="font-mono text-pass">{s.near.matches}</b> and both programs agree.</p>}
       <p className="mt-1 text-sm text-muted">Fields not shown are blank or zero. GnuCOBOL ran {s.runs} times{s.finished ? '' : ' before the time limit, so a smaller one may exist'}.</p>
     </div>
   )

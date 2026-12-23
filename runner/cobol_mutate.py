@@ -147,10 +147,10 @@ def workers() -> int:
         return PARALLEL
 
 
-def catchers(mid: str, cases: list[dict], ids: list[int] | None = None, limit: int = 40, budget: float = 60) -> dict[int, dict]:
+def catchers(mid: str, cases: list[dict], ids: list[int] | None = None, limit: int = 40, budget: float = 60, enough: int = 1) -> dict[int, dict]:
     """{mutant id: {line, change, code, caught_by: [the first test that noticed it]}}, the shape of
     runner.mutate.catchers. Mutants that do not compile are left out, and so are those the time budget (seconds)
-    did not reach. A case may carry lines_hit, which saves running tests that never reach the changed line."""
+    did not reach. enough=2 looks for a second test; `only` is true when every test had its turn and one noticed. A case may carry lines_hit, which saves running tests that never reach the changed line."""
     source = patched_source(mid)
     all_m, until, out = mutants(source), time.monotonic() + budget, {}
     ids = sample(all_m, limit) if ids is None else ids
@@ -179,18 +179,21 @@ def catchers(mid: str, cases: list[dict], ids: list[int] | None = None, limit: i
             n, _, what, text = all_m[i]
             # A test that never ran the line cannot notice it. A line gcov does not count (a continuation) is tried on every test.
             ran = [c for c in cases if n in c.get("lines_hit", ())] or cases
-            lib, hit = Path(tmp) / str(i), None
+            lib, hits, late = Path(tmp) / str(i), [], False
             try:
                 genrun.compile_copy(mid, text, lib)
             except CompileError:
                 return
             for c in ran:
-                if time.monotonic() > until + 10:
+                late = time.monotonic() > until + 10
+                if late and not hits:
                     return  # out of time before every test had its turn, so nothing is known about this one
-                if notices(c, lib):
-                    hit = c["test_id"]
+                if late or len(hits) == enough:
                     break
-            out[i] = {"line": n, "change": what, "code": lines[n - 1][7:72].strip(), "caught_by": [hit] if hit else []}
+                if notices(c, lib):
+                    hits.append(c["test_id"])
+            out[i] = {"line": n, "change": what, "code": lines[n - 1][7:72].strip(), "caught_by": hits,
+                      "only": len(hits) == 1 and enough > 1 and not late}
 
         with ThreadPoolExecutor(workers()) as pool:
             list(pool.map(one, ids))
@@ -202,7 +205,11 @@ def score(mid: str, cases: list[dict], limit: int = 40, budget: float = 60, done
     found; this call goes on from there and adds to it."""
     done = {} if done is None else done
     all_m = mutants(patched_source(mid))
-    done |= catchers(mid, cases, [i for i in sample(all_m, len(all_m)) if i not in done][:limit], budget=budget)
+    done |= catchers(mid, cases, [i for i in sample(all_m, len(all_m)) if i not in done][:limit], budget=budget, enough=2)
     left = [{k: m[k] for k in ("line", "change", "code")} for m in done.values() if not m["caught_by"]]
+    only: dict[str, list] = {}
+    for m in sorted(done.values(), key=lambda m: m["line"]):
+        if m.get("only"):
+            only.setdefault(m["caught_by"][0], []).append({k: m[k] for k in ("line", "change", "code")})
     return {"module": mid, "mutants": len(done), "of": len(all_m), "caught": len(done) - len(left),
-            "survivors": sorted(left, key=lambda m: m["line"]), "tests": len(cases), "note": NOTE}
+            "survivors": sorted(left, key=lambda m: m["line"]), "tests": len(cases), "only": only, "note": NOTE}
