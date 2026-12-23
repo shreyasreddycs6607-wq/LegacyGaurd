@@ -6,7 +6,7 @@ import pytest
 
 from engine.generate import build_prompt_for, encode_inputs, io_fault_tests
 from engine.layout_inputs import layout_tests
-from engine.online import ACCOUNT, OPEN, PATHS, situations, step
+from engine.online import ACCOUNT, OPEN, PATHS, online_tests, situations, step
 from runner import genrun, mainframe, programs
 from runner.codec import decode
 from runner.region import Param, Region, packed
@@ -92,6 +92,13 @@ def test_every_screen_program_has_a_conversation():
     assert set(PATHS) == {m for m in REGION if "SCREEN" in programs.spec(m).extras}
 
 
+def test_every_field_a_user_can_type_in_gets_odd_values():
+    about = {t["rationale"].split(" is ")[0] for t in online_tests("COACTUPC")}
+    assert {"OPNYEAR", "DOBDAY", "ACURBAL", "ACSTTUS"} <= about  # the conversations never fill in the first three
+    asked = [t["inputs"]["SCREEN"][1] for t in online_tests("COUSR00C") if t["rationale"].startswith("USRIDIN is letters")]
+    assert asked and "SEL0001" not in asked[0]  # picking a user would leave the screen before the field is read
+
+
 def test_the_prompt_explains_screens():
     text = build_prompt_for("COSGN00C", {"branches": []}, [], [])
     assert "online program COSGN00C" in text and "KEY is the key pressed" in text and "PASSWD" in text
@@ -141,6 +148,14 @@ def test_mq_request_gets_one_reply():
     r = play("COACCT01", {"MQIN": [{"WS-FUNC": "INQA", "WS-KEY": ACCOUNT}]})
     assert len(r["MQOUT"]) == 1 and ACCOUNT in r["MQOUT"][0]
     assert r["MQOUT"][0] != play("COACCT01", {"MQIN": [{"WS-FUNC": "INQA", "WS-KEY": "99999"}]})["MQOUT"][0]
+
+
+@needs_cobc
+def test_each_mq_request_has_its_own_time_and_the_run_stops_after_501():
+    two = play("COPAUA0C", path("COPAUA0C", "two approved requests"))
+    assert len(two["MQOUT"]) == 2 and two["TDQUEUE"] == [] and len(set(two["PAUTDTL1"])) == len(two["PAUTDTL1"]) == 4  # two are in the sample data
+    many = play("COPAUA0C", path("COPAUA0C", "more requests than it takes in one run"))
+    assert len(many["MQOUT"]) == 501  # line 339 asks "more than 500?" only after a request is done
 
 
 @needs_cobc

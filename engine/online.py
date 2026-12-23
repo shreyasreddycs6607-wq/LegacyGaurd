@@ -14,7 +14,8 @@ from runner.paths import IO_FAULT
 NOTE = "(written by LegacyGuard, not Gemini)"
 CARD, ACCOUNT = "0500024453765740", "00000000050"  # the first row of CardDemo's cross-reference file
 ODD = {"blank": "", "an asterisk": "*", "letters": "ABCDEFGHIJ" * 6, "zeros": "0" * 60, "nines": "9" * 60, "symbols": "#-?/" * 15}
-LIMIT = 150  # candidates per program
+ROW = r"(SEL|CRDSEL|TRTSEL)\d"  # the field that picks a row of a list
+LIMIT = 300  # candidates per program
 
 
 def step(key: str = "ENTER", **fields) -> dict:
@@ -155,6 +156,7 @@ def situations(mid: str) -> list[tuple[str, dict]]:
         return [(what, {"MQIN": [ok, {**ok, **change}], **rows}) for what, change, rows in (
             ("two approved requests", {}, {}), ("more than the credit left", {"PA-RQ-TRANSACTION-AMT": "9999999.99"}, {}),
             ("an unknown card", {"PA-RQ-CARD-NUM": "1" * 16}, {}), ("no earlier authorisations", {}, {"PAUTSUM0": [{"PA-ACCT-ID": "1"}]}),
+            ("more requests than it takes in one run", {}, {"MQIN": [ok] * 502}),
             ("the account is missing", {}, {"ACCTDAT": [{**acct, "ACCT-ID": "1"}]}),
             ("the customer is missing", {}, {"CUSTDAT": [{"CUST-ID": "1"}]}))]
     if mid == "CBPAUP0C":
@@ -188,12 +190,13 @@ def online_tests(mid: str) -> list[dict]:
         out.append(("Back from another program, screen already open", {"COMMAREA": [{**area, "CDEMO-PGM-CONTEXT": "1"}], "SCREEN": [OPEN, OPEN]}))
         out.append(("No caller named, then PF3", {"COMMAREA": [{**area, "CDEMO-FROM-PROGRAM": "", "CDEMO-FROM-TRANID": ""}],
                                                   "SCREEN": [OPEN, step("PF3")]}))
-        for caller, screen in (("COCRDLIC", "COCRDLI"), ("COTRN00C", ""), ("COUSR00C", ""), ("COTRTLIC", ""), ("COADM01C", "")):
+        for caller, tran, screen in (("COCRDLIC", "CCLI", "COCRDLI"), ("COTRN00C", "CT00", ""), ("COUSR00C", "CU00", ""),
+                                     ("COTRTLIC", "CTLI", ""), ("COADM01C", "CA00", "")):
             sel = {k: v for k, v in {"CDEMO-CT01-TRN-SELECTED": "0000000000683580", "CDEMO-CU02-USR-SELECTED": "USER0001",
                                      "CDEMO-CU03-USR-SELECTED": "USER0001", "CDEMO-CT02-TRN-SELECTED": CARD,
                                      "CDEMO-CB00-TRN-SELECTED": ACCOUNT}.items() if k in area}
             out.append((f"Called from {caller}, then PF3", {
-                "COMMAREA": [{**area, **sel, "CDEMO-FROM-PROGRAM": caller, "CDEMO-FROM-TRANID": "", "CDEMO-USER-TYPE": "A",
+                "COMMAREA": [{**area, **sel, "CDEMO-FROM-PROGRAM": caller, "CDEMO-FROM-TRANID": tran, "CDEMO-USER-TYPE": "A",
                               "CDEMO-LAST-MAPSET": screen}], "SCREEN": [OPEN, step("PF12"), step("PF3")]}))
         for what, inputs in [b for b in base if ": " not in b[0]]:
             steps, rest = inputs["SCREEN"], {k: v for k, v in inputs.items() if k != "SCREEN"}
@@ -201,8 +204,9 @@ def online_tests(mid: str) -> list[dict]:
                 out += [(f"{key} after {n} step{'s' * (n > 1)} of: {what}", {**rest, "SCREEN": [*steps[:n], step(key)]})
                         for key in _keys(mid)]
         size = {f.name for f in programs.spec(mid).layout("SCREEN")}
-        for f in sorted(n for n in size if re.match(r"(SEL|CRDSEL|TRTSEL)\d", n)):
+        for f in sorted(n for n in size if re.match(ROW, n)):
             out += [(f"Row {f[-2:].lstrip('L0')} picked with {c}", {"COMMAREA": [area], "SCREEN": [OPEN, step(**{f: c})]}) for c in "SX"]
+        done = set()
         for what, inputs in sorted(base, key=lambda b: -max(map(len, b[1]["SCREEN"])))[:2]:  # the fullest screens
             steps, rest = inputs["SCREEN"], {k: v for k, v in inputs.items() if k != "SCREEN"}
             for n, s in enumerate(steps):
@@ -214,6 +218,17 @@ def online_tests(mid: str) -> list[dict]:
                 for f in typed:
                     out += [(f"{f} is {name}, step {n + 1} of: {what}", {**rest, "SCREEN": [*steps[:n], {**s, f: value}, OPEN]})
                             for name, value in ODD.items() if len(typed) < 20 or name in ("letters", "zeros")]
+                    done.add(f)
+        # Every field a user can type in gets odd values, also those the conversations above leave as they are.
+        screens = [(what, inputs, n) for what, inputs in base if ": " not in what for n in range(1, len(inputs["SCREEN"]))]
+        for f in sorted(size - done - {"KEY"}):
+            if re.search(r"\d$", f):
+                continue  # a row of a list
+            what, inputs, n = max(screens, key=lambda x: (f in x[1]["SCREEN"][x[2]], len(x[1]["SCREEN"][x[2]])))
+            steps = inputs["SCREEN"]
+            here = {k: v for k, v in steps[n].items() if not re.match(ROW, k)}  # picking a row would leave the screen
+            out += [(f"{f} is {name}, step {n + 1} of: {what}", {**inputs, "SCREEN": [*steps[:n], {**here, f: value}, OPEN]})
+                    for name, value in ODD.items()]
     seen, tests = set(), []
     for what, inputs in out:
         inputs = _fit(mid, inputs)
