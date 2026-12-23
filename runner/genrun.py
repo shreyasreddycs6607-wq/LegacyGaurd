@@ -122,19 +122,30 @@ def _build_region_program(mid: str) -> None:
         _mark(BUILD / f"{mid}.so", stamp)
 
 
-def compile_copy(mid: str, text: str, out: Path) -> None:
-    """Compile a changed copy of the program into its own folder, for run(..., lib=out). No coverage; nothing in build/ changes."""
+def compile_copy(mid: str, text: str, out: Path, edit=None) -> None:
+    """Compile a changed copy of the program into its own folder, for run(..., lib=out). No coverage; nothing in build/ changes.
+    edit: a last change to the text cobc gets, whose lines may be longer than 72 columns."""
     out.mkdir()
     flags = [*COB_FLAGS[:COB_FLAGS.index("-g")], "-A", "-O0 -fno-lto", "-Q", "-fno-lto"]
     if BATCH.get(mid) == "region":
         text = mainframe.translate(mid, text)[0]
-        flags += ["-I", str(mainframe.SCREEN_CPY), f"-ftext-column={mainframe.WIDTH + 20}"]
+        flags += ["-I", str(mainframe.SCREEN_CPY)]
     else:
         flags += [a for d in cpy_dirs(mid) for a in ("-I", str(d))]
+        if edit:
+            lines = [l[:72] for l in text.split("\n")]
+            for n in range(len(lines) - 1, 0, -1):  # a quoted text that runs on would run to the wider margin: join it
+                if lines[n][6:7] == "-":
+                    lines[n - 1], lines[n] = lines[n - 1].ljust(72) + lines[n][7:].lstrip()[1:], ""
+            text = "\n".join(lines)
+    if edit:
+        text = edit(text)
+    if edit or BATCH.get(mid) == "region":
+        flags.append(f"-ftext-column={mainframe.WIDTH + 20}")
     (out / f"{mid}.cbl").write_text(text, encoding="latin-1", newline="\n")
     p = cobc(["-m", *flags, "-o", f"{mid}.so", f"{mid}.cbl"], cwd=out)
     if p.returncode != 0:
-        raise CompileError(f"{mid}.so: {(p.stderr or p.stdout).strip()[:2000]}")
+        raise CompileError(f"{mid}.so: {(p.stderr or p.stdout).strip()[:2000]}", p.stderr or p.stdout)
 
 
 # ── generated loader / unloader for one indexed-file shape ────────────────────

@@ -7,7 +7,9 @@ from runner.paths import BUILD, CPY, HARNESS, SOURCE
 
 
 class CompileError(Exception):
-    pass
+    def __init__(self, message: str, full: str = ""):
+        super().__init__(message)
+        self.full = full or message  # everything the compiler said
 
 
 def cobc(args: list[str], cwd=BUILD) -> subprocess.CompletedProcess:

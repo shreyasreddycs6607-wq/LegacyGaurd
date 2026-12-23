@@ -11,7 +11,7 @@ Legacy behaviour kept on purpose, all confirmed against GnuCOBOL:
 from decimal import Decimal
 
 from runner.paths import MISSING
-from translations._cobol import indexed, num, open_abend, records
+from translations._cobol import indexed, num, open_abend, records, trunc
 
 MID = "CBTRN03C"
 W = 133
@@ -38,6 +38,10 @@ def edited(value: Decimal, sign: str) -> str:
 
 def shown(value: Decimal) -> str:  # DISPLAY of a PIC S9(9)V99 field
     return f"{int(abs(value) * 100):011d}{'-' if value < 0 else '+'}"
+
+
+def total(so_far: Decimal, amount: Decimal) -> Decimal:  # each total is PIC S9(9)V99: higher digits are lost
+    return trunc(so_far + amount, 11, 2)
 
 
 def in_range(date: str, start: str, end: str) -> bool:
@@ -88,10 +92,10 @@ def run(files: dict) -> dict:
         amt = num(tran, 132, 11, 2, True) if tran[132:143].strip() else Decimal(0)
         if eof:
             out += [f"TRAN-AMT {shown(amt)}", f"WS-PAGE-TOTAL{shown(page)}"]
-            page += amt
-            account += amt
+            page = total(page, amt)
+            account = total(account, amt)
             rep.append(line("Page Total".ljust(11) + "." * 86 + edited(page, "+")))
-            grand += page
+            grand = total(grand, page)
             rep += [DASHES, line("Grand Total".ljust(11) + "." * 86 + edited(grand, "+"))]
             break
         out.append(tran)
@@ -116,15 +120,15 @@ def run(files: dict) -> dict:
             write(DASHES)
         if counter % 20 == 0:
             write("Page Total".ljust(11) + "." * 86 + edited(page, "+"))
-            grand += page
+            grand = total(grand, page)
             page = Decimal(0)
             write(DASHES)
             write("DALYREPT".ljust(38) + "Daily Transaction Report".ljust(41) + "Date Range: " + start + " to " + end)
             write("")
             write(HEADER_1)
             write(DASHES)
-        page += amt
-        account += amt
+        page = total(page, amt)
+        account = total(account, amt)
         write(tran[0:16] + " " + xrec[25:36] + " " + tran[16:18] + "-" + types[tran[16:18]][2:17] + " "
               + tran[18:22] + "-" + cats[tran[16:22]][6:35] + " " + tran[22:32] + "    " + edited(amt, "-") + "  ")
     out.append(f"END OF EXECUTION OF PROGRAM {MID}")

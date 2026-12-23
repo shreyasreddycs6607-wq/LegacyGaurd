@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, moduleRef, type Diff, type FixSuggestion, type MutationScore, type SmallestInput, type TranslationSource, type TryResult } from '../api'
+import { api, moduleRef, type Diff, type FixSuggestion, type LostDigits, type MutationScore, type SmallestInput, type TranslationSource, type TryResult } from '../api'
 import { useStore } from '../store'
 import { Button, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
 
@@ -145,6 +145,7 @@ export default function Parity() {
       </Panel>
       </>}
       <CobolBugs disabled={s.accepted === 0} />
+      <Lost disabled={s.accepted === 0} />
       <Button variant="secondary" onClick={() => nav('/report')}>Next: Report</Button>
     </div>
   )
@@ -206,6 +207,41 @@ function CobolBugs({ disabled }: { disabled: boolean }) {
       <ErrorPanel error={err} onRetry={run} />
       {m && <MutationResult m={m} />}
     </Panel>
+  )
+}
+
+/** Statements whose result did not fit its field while the accepted tests ran on the original. */
+function Lost({ disabled }: { disabled: boolean }) {
+  const [m, setM] = useState<LostDigits | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<unknown>(null)
+  const run = async () => {
+    setBusy(true); setErr(null)
+    try { setM(await api.lostDigits()) } catch (e) { setErr(e) } finally { setBusy(false) }
+  }
+  return (
+    <Panel title="Where does the original lose digits?">
+      <div className="p-3 flex items-center gap-4 flex-wrap">
+        <Button variant="secondary" onClick={run} disabled={busy || disabled}>{busy ? 'Running the accepted tests…' : 'Find lost digits'}</Button>
+        <span className="text-sm text-muted max-w-2xl">{disabled ? 'Accept tests on Review first.' : 'When a result is too big for its field, COBOL drops the leading digits and carries on without an error. A Python number keeps them. This lists each statement where an accepted test makes that happen.'}</span>
+      </div>
+      <ErrorPanel error={err} onRetry={run} />
+      {m && <LostResult m={m} />}
+    </Panel>
+  )
+}
+
+export function LostResult({ m }: { m: LostDigits }) {
+  const tests = `the ${m.tests} accepted test${m.tests === 1 ? '' : 's'}`
+  if (!m.lost.length) return <div className="border-t border-line px-5 py-4">No result was too big for its field in {tests}. {m.watched} statements were watched.</div>
+  return (
+    <div className="border-t border-line">
+      <p className="px-5 py-3 border-l-4 border-l-warn"><b>{m.lost.length} of {m.watched} watched statements</b> lose leading digits or a minus sign in {tests}. The new code must do the same, or the team must agree to change it.</p>
+      <table className="data">
+        <thead><tr><th>Line</th><th>Statement in the original</th><th>Shown by</th></tr></thead>
+        <tbody>{m.lost.map(x => <tr key={x.line}><td className="font-mono">{x.line}</td><td className="font-mono">{x.code}</td><td className="font-mono">{x.tests.slice(0, 4).join(', ')}{x.tests.length > 4 ? ` and ${x.tests.length - 4} more` : ''}</td></tr>)}</tbody>
+      </table>
+    </div>
   )
 }
 

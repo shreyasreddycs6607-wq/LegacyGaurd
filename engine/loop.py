@@ -9,8 +9,10 @@ from engine.gemini_client import GeminiUnavailable, ReplayMiss, provider
 from engine.generate import encode_inputs, fault_tests, generate, generate_for_mutants, io_fault_tests
 from engine.layout_inputs import layout_tests
 from engine.limit_search import limit_pairs
+from engine.overflow_search import overflow_tests
 from runner import coverage, programs
 from runner.branches import all_arms, open_error_arms, program_map
+from runner.build import CompileError
 from runner.codec import decode, fmt
 from runner.copybook import layout
 from runner.mutate import catchers, source_of, try_code
@@ -278,6 +280,19 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
             if pairs:
                 s = close(0, [t["target_arm"] for t, _ in pairs], len(pairs), len(pairs))
                 log(f"Limit search: {len(pairs)} tests exactly where a condition changes its answer, lines {s['line_pct']}%, arms {arms_text(s)}")
+            # Inputs whose results do not fit their fields: the original drops the leading digits, and so must a translation.
+            try:
+                lost = overflow_tests(mid)
+            except CompileError as e:  # an uploaded program the check does not suit
+                log(f"Lost digits: not checked ({str(e)[:200]})")
+                lost = []
+            for t, _ in lost:
+                test_id, _, _ = add(t, 0, {"source": "layout"})
+                db.execute("UPDATE tests SET status='verified' WHERE id=?", (test_id,))  # verified against its own aim
+                log(f"  {test_id}: {t['rationale']}")
+            if lost:
+                close(0, [], len(lost), len(lost))
+                log(f"Lost digits: {len(lost)} tests with a result too big for its field, at {sum(len(n) for _, n in lost)} statements")
             # Then each READ, WRITE, REWRITE and CLOSE made to fail (runner/harness/IOFAULT.c).
             keep_new(io_fault_tests(mid), "fault-injection", "I/O failure round", "file operations made to fail")
         for a in arms:

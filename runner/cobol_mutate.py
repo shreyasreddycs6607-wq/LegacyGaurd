@@ -126,13 +126,17 @@ def sample(all_m: list, limit: int, seed: int = 7) -> list[int]:
     return out[:limit]
 
 
+def differs(mid: str, case: dict, r: dict) -> bool:
+    """Whether this run of a changed copy gave anything other than the original's output."""
+    return r["rc"] != case["golden"].get("rc", 0) or bool(compare(case["test_id"], case["golden"], {**r, "stdout": r.get("sysout", "")}, module=mid))
+
+
 def _differs(mid: str, case: dict, lib: Path, timeout: float) -> bool:
     try:
         r = run_test(case["files"], timeout=timeout, module=mid, lib=lib)
     except Exception:  # it hung or could not run; the original did neither
         return True
-    actual = {**r, "stdout": r.get("sysout", "")}
-    return r["rc"] != case["golden"].get("rc", 0) or bool(compare(case["test_id"], case["golden"], actual, module=mid))
+    return differs(mid, case, r)
 
 
 def workers() -> int:
