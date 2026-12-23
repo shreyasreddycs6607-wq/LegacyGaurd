@@ -332,7 +332,7 @@ export function DriftResult({ m }: { m: Drift }) {
       <thead><tr><th>Setting</th><th>Tests that change</th><th>Example</th></tr></thead>
       <tbody>{m.settings.map((x) => (
         <tr key={x.flag}>
-          <td><b>{x.name}</b><br /><span className="text-sm text-muted">{x.what}</span> <span className="font-mono text-sm">{x.flag}</span></td>
+          <td><b>{x.name}</b><br /><span className="text-sm text-muted">{x.what}</span> <span className="font-mono text-sm whitespace-nowrap">{x.flag}</span></td>
           <td className={`font-mono tnum whitespace-nowrap ${x.tests.length ? 'text-warn font-semibold' : ''}`} title={x.tests.join(', ')}>{x.problem ? '-' : `${x.tests.length} of ${m.tests}`}</td>
           <td className="text-[15px]">{x.problem ?? (x.example ? <><span className="font-mono">{x.example.field}</span> in <span className="font-mono">{x.example.test_id}</span>: <b className="font-mono">{visible(x.example.expected)}</b> becomes <b className="font-mono text-warn">{visible(x.example.actual)}</b></> : 'No accepted test shows a difference')}</td>
         </tr>
