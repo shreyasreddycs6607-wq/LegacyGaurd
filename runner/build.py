@@ -2,8 +2,30 @@
 import shutil
 import subprocess
 import sys
+import threading
+from functools import wraps
 
 from runner.paths import BUILD, CPY, HARNESS, SOURCE
+
+
+_building = threading.RLock()
+
+
+def one_at_a_time(f):
+    """Two first runs of a program must not build it together: one would rewrite the source while the compiler reads
+    it for the other, and an empty program compiles without an error."""
+    @wraps(f)
+    def locked(*args, **kwargs):
+        with _building:
+            return f(*args, **kwargs)
+    return locked
+
+
+def put(path, text: str) -> None:
+    """Write a source file only when it changes: gcov may be reading it for another run."""
+    data = text.encode("latin-1")
+    if not path.exists() or path.read_bytes() != data:
+        path.write_bytes(data)
 
 
 class CompileError(Exception):
@@ -16,6 +38,7 @@ def cobc(args: list[str], cwd=BUILD) -> subprocess.CompletedProcess:
     return subprocess.run(["cobc", *args], cwd=cwd, capture_output=True, text=True)
 
 
+@one_at_a_time
 def build(force: bool = False) -> None:
     if not force and (BUILD / "CBACT04C.so").exists() and (BUILD / "RUNINT").exists():
         return
