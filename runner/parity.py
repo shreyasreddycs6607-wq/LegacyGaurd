@@ -3,7 +3,7 @@ import importlib
 
 from runner.codec import decode, fmt
 from runner.copybook import layout
-from runner.paths import INPUT_KEYS, IO_FAULT, MISSING, sample_records
+from runner.paths import INPUT_KEYS, IO_FAULT, sample_records
 
 # Fields that vary between runs even with pinned COB_CURRENT_DATE.
 # GnuCOBOL's FUNCTION CURRENT-DATE reads wall-clock time regardless of
@@ -143,6 +143,16 @@ def compare(test_id: str, golden: dict, actual: dict, module: str = "CBACT04C") 
     return diffs
 
 
+def full_inputs(mod: str, given: dict) -> dict:
+    """Exactly the files GnuCOBOL saw: those the test gives, and sample data for the others."""
+    if mod == "CBACT04C":
+        files = {k: given.get(k) or sample_records(k) for k in INPUT_KEYS}
+    else:
+        from runner import programs
+        files = {k: given[k] if k in given else programs.sample_records(mod, k) for k in programs.spec(mod).inputs}
+    return files | {k: v for k, v in given.items() if k not in files}
+
+
 def comparable(cases: list[dict]) -> list[dict]:
     """Cases a translation can be compared on. It works on records and has no file operation to fail, so a test
     of the original's I/O error handling says nothing about it."""
@@ -175,19 +185,8 @@ def check(translation: str, cases: list[dict], mod: str = "CBACT04C", pymod=None
     pymod = pymod or importlib.import_module(module_path)
     diffs, passed = [], 0
     for c in cases:
-        # For CBACT04C (original behaviour), fill in missing input keys from sample data
-        if mod == "CBACT04C":
-            files = {k: c.get("files", {}).get(k) or sample_records(k) for k in INPUT_KEYS}
-            if c.get("files", {}).get("TRANSACT") == MISSING:
-                files["TRANSACT"] = MISSING
-        else:  # the translation sees exactly the files GnuCOBOL saw, samples included
-            from runner import programs
-            given = c.get("files", {})
-            files = {k: given[k] if k in given else programs.sample_records(mod, k)
-                     for k in programs.spec(mod).inputs}
-            files.update({k: v for k, v in given.items() if k not in files})
         try:
-            actual = pymod.run(files)
+            actual = pymod.run(full_inputs(mod, c.get("files", {})))
         except Exception as e:  # the program did not crash here, so this is a difference like any other
             diffs.append(crash(c["test_id"], e))
             continue

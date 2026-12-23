@@ -20,6 +20,7 @@ export default function Report() {
     <div className="px-10 py-8 space-y-5 max-w-6xl">
       <div className="flex items-center gap-4 flex-wrap">
         <h1 className="text-3xl font-bold flex-1">Evaluation & Run Report</h1>
+        {s.accepted > 0 && <a className="text-sm font-semibold text-accent underline" href={api.testPackUrl()} download title="A zip with the accepted tests. It runs on a build server without this app.">Download the test pack</a>}
         <a className="text-sm font-semibold text-accent underline" href={api.reportPdfUrl()} download>Download {moduleRef.id} as PDF</a>
       </div>
       <p className="text-sm text-muted">{SCOPE_LINE}</p>
