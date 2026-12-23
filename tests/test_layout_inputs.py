@@ -1,8 +1,11 @@
 from decimal import Decimal
 import random
+import shutil
+
+import pytest
 
 from engine.generate import encode_inputs
-from engine.layout_inputs import _around, boundary, digits, kind_tests, layout_tests, limit_tests
+from engine.layout_inputs import _around, boundary, date_tests, digits, kind_tests, layout_tests, limit_tests, table_tests
 from runner import programs
 from runner.codec import decode
 from runner.copybook import Field, layout
@@ -27,7 +30,7 @@ def test_layout_tests_encode_and_keep_keys():
             encode_inputs(t["inputs"], mid)  # every boundary value fits its field
     acct = [t for t in layout_tests("CBACT04C") if "ACCTFILE" in t["inputs"]]
     first = decode(layout("ACCTFILE"), sample_records("ACCTFILE")[0])["ACCT-ID"]
-    assert len(acct) == 4 and all(t["inputs"]["ACCTFILE"][0]["ACCT-ID"] == str(first) for t in acct)
+    assert len(acct) == 4 + len(date_tests("CBACT04C")) == 7 and all(t["inputs"]["ACCTFILE"][0]["ACCT-ID"] == str(first) for t in acct)
     assert layout_tests("CBACT02C", seed=5) == layout_tests("CBACT02C", seed=5)  # seeded: repeatable
 
 
@@ -54,3 +57,23 @@ def test_two_records_of_every_kind_the_program_tells_apart():
     assert [r["EXPORT-REC-TYPE"] for r in t["inputs"]["EXPFILE"]] == [*"CCAAXXTTDD??"]
     assert len(encode_inputs(t["inputs"], "CBIMPORT")["EXPFILE"]) == 12 and "EXPORT-REC-TYPE (C, A, X, T, D)" in t["rationale"]
     assert kind_tests("CBCUS01C") == []  # nothing there to tell apart
+
+
+@pytest.mark.skipif(shutil.which("cobc") is None, reason="needs GnuCOBOL")
+@pytest.mark.parametrize("mid, make", [("CSUTLDTC", date_tests), ("CBSTM03A", table_tests)])
+def test_odd_dates_and_full_tables_catch_bugs_that_no_other_input_showed(mid, make):
+    from engine.loop import raw_outputs
+    from runner.parity import check
+    from runner.run import run_test
+    cases = []
+    for t in make(mid):
+        files = encode_inputs(t["inputs"], mid)
+        r = run_test(files, module=mid)
+        cases.append({"test_id": t["rationale"], "files": files, "golden": {**raw_outputs(r, mid), "rc": r["rc"]}})
+    ok, bug = (check(which, cases, mod=mid) for which in ("correct", "bug"))
+    assert cases and ok["diffs"] == [] and bug["tests_passed"] < bug["tests_run"]
+
+
+def test_odd_dates_go_only_where_dates_are():
+    assert [t["rationale"].split(" holds")[0] for t in date_tests("CBTRN03C")] == ["DATEPARM: WS-START-DATE", "DATEPARM: WS-END-DATE"]
+    assert len(date_tests("COTRN02C")) == 36 and date_tests("CBACT03C") == table_tests("CBACT03C") == table_tests("COTRN02C") == []
