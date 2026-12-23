@@ -33,8 +33,9 @@ limits. Bugs were planted in the COBOL. "Before" is the same code with the two l
   real limit, the age at which an authorisation expires in `CBPAUP0C` (line 284), and the search does not find it yet.
 - The search added up to about 30 seconds to a generation job, with nine jobs running at once.
 
-**Tried and dropped.** Following ACH, we aimed test generation at the planted COBOL bugs that no test noticed. On 16
-online programs its tests caught 441 of 629 bugs it had not aimed at, against 440 without it, for about 10 to 50 more seconds a job. Most of
+**Tried and dropped.** Following ACH, we aimed test generation at the planted COBOL bugs that no test noticed. On 15
+programs that run on the stand-in, its tests caught 441 of 629 bugs it had not aimed at, against 440 without it, for 6 to
+53 more seconds a job. Most of
 what is left changes nothing a test can see, such as clearing a field that is already clear. The step is not in the
 product. We did not try it with Gemini writing the inputs.
 
