@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, moduleRef, type Diff, type FixSuggestion, type FreshResult, type LostDigits, type MutationScore, type SmallestInput, type TranslationSource, type TryResult } from '../api'
+import { api, moduleRef, type Diff, type Drift, type FixSuggestion, type FreshResult, type LostDigits, type MutationScore, type SmallestInput, type TranslationSource, type TryResult } from '../api'
 import { useStore } from '../store'
 import { Button, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
 
@@ -102,6 +102,19 @@ export default function Parity() {
           </div>
           {firstValueDiff(res.diffs) && <BigDiff d={firstValueDiff(res.diffs)!} />}
           {res.diffs.length === 0 ? <Empty>No differences on any accepted test.</Empty> : (
+            <>
+            <table className="data">
+              <thead><tr><th>What differs</th><th>How</th><th>Values</th><th>Tests</th><th>COBOL, for example</th><th>Python</th></tr></thead>
+              <tbody>{groupDiffs(res.diffs).map((g) => (
+                <tr key={g.key}>
+                  <td className="font-mono">{g.first.file} {g.first.field}</td><td>{g.how}</td>
+                  <td className="font-mono tnum">{g.count}</td><td className="font-mono tnum" title={g.tests.join(', ')}>{g.tests.length}</td>
+                  <td className="font-mono text-[15px]">{g.first.expected}</td>
+                  <td className="font-mono text-[15px] bg-fail-bg text-fail font-semibold border-l-2 border-fail">{g.first.actual}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+            <details className="border-t border-line"><summary className="cursor-pointer px-5 py-3 text-sm font-medium">Show {res.diffs.length === 1 ? 'the difference' : `all ${res.diffs.length} differences one by one`}</summary>
             <table className="data">
               <thead><tr><th>Test</th><th>File</th><th>Record</th><th>Field</th><th>Expected (GnuCOBOL)</th><th>Actual (Python)</th></tr></thead>
               <tbody>{res.diffs.map((d, i) => (
@@ -112,6 +125,8 @@ export default function Parity() {
                 </tr>
               ))}</tbody>
             </table>
+            </details>
+            </>
           )}
           {res.diffs.length > 0 && (
             <div className="px-5 py-4 border-t border-line">
@@ -157,6 +172,7 @@ export default function Parity() {
       </>}
       <CobolBugs disabled={s.accepted === 0} />
       <Lost disabled={s.accepted === 0} />
+      <Compilers disabled={s.accepted === 0} />
       <Button variant="secondary" onClick={() => nav('/report')}>Next: Report</Button>
     </div>
   )
@@ -179,6 +195,25 @@ function BigDiff({ d }: { d: Diff }) {
       </dl>
     </div>
   )
+}
+
+/** The differences put together that go wrong in the same way, most frequent first: one mistake often shows up in every test. */
+export function groupDiffs(diffs: Diff[]) {
+  const groups = new Map<string, { key: string; first: Diff; count: number; tests: string[]; how: string; off: Set<string> }>()
+  for (const d of diffs) {
+    const e = String(d.expected ?? ''), a = String(d.actual ?? ''), num = /^\s*[+-]?\d+(\.\d+)?\s*$/
+    const by = num.test(e) && num.test(a) ? Number(a) - Number(e) : null
+    const how = d.field === '(record)' ? (a === 'missing' ? 'record missing' : 'extra record') : d.field === '(crash)' ? 'crashed'
+      : by ? (by > 0 ? 'too high' : 'too low') : a.trim() === '' || d.actual == null ? 'left empty' : by === 0 ? 'written differently' : 'other text'
+    const key = [d.file, d.field, how].join('|')
+    const g = groups.get(key) ?? { key, first: d, count: 0, tests: [], how, off: new Set() }
+    g.count++
+    if (!g.tests.includes(d.test_id)) g.tests.push(d.test_id)
+    if (by) g.off.add(Math.abs(by).toFixed(Math.max(...[e, a].map((v) => v.trim().split('.')[1]?.length ?? 0))))
+    groups.set(key, g)
+  }
+  return [...groups.values()].map((g) => ({ ...g, how: g.off.size === 1 ? `${g.how} by ${[...g.off][0]}${g.count > 1 ? ' each time' : ''}` : g.how }))
+    .sort((x, y) => y.tests.length - x.tests.length || y.count - x.count)
 }
 
 /** What new random inputs showed. A difference can be kept, so that it is tested from then on. */
@@ -266,6 +301,43 @@ function Lost({ disabled }: { disabled: boolean }) {
       <ErrorPanel error={err} onRetry={run} />
       {m && <LostResult m={m} />}
     </Panel>
+  )
+}
+
+function Compilers({ disabled }: { disabled: boolean }) {
+  const [m, setM] = useState<Drift | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<unknown>(null)
+  const run = async () => {
+    setBusy(true); setErr(null)
+    try { setM(await api.drift()) } catch (e) { setErr(e) } finally { setBusy(false) }
+  }
+  return (
+    <Panel title="Would another compiler give other results?">
+      <div className="p-3 flex items-center gap-4 flex-wrap">
+        <Button variant="secondary" onClick={run} disabled={busy || disabled}>{busy ? 'Compiling and running…' : 'Try other compiler settings'}</Button>
+        <span className="text-sm text-muted max-w-2xl">{disabled ? 'Accept tests on Review first.' : 'The same COBOL can give other results on another machine without a changed line or an error. This compiles the original with one setting changed at a time and runs your accepted tests on it.'}</span>
+      </div>
+      <ErrorPanel error={err} onRetry={run} />
+      {m && <DriftResult m={m} />}
+    </Panel>
+  )
+}
+
+const visible = (v: string) => String(v).replace(/\0+/g, (z) => ` [${z.length} NUL]`)
+
+export function DriftResult({ m }: { m: Drift }) {
+  return (
+    <table className="data border-t border-line">
+      <thead><tr><th>Setting</th><th>Tests that change</th><th>Example</th></tr></thead>
+      <tbody>{m.settings.map((x) => (
+        <tr key={x.flag}>
+          <td><b>{x.name}</b><br /><span className="text-sm text-muted">{x.what}</span> <span className="font-mono text-sm">{x.flag}</span></td>
+          <td className={`font-mono tnum whitespace-nowrap ${x.tests.length ? 'text-warn font-semibold' : ''}`} title={x.tests.join(', ')}>{x.problem ? '-' : `${x.tests.length} of ${m.tests}`}</td>
+          <td className="text-[15px]">{x.problem ?? (x.example ? <><span className="font-mono">{x.example.field}</span> in <span className="font-mono">{x.example.test_id}</span>: <b className="font-mono">{visible(x.example.expected)}</b> becomes <b className="font-mono text-warn">{visible(x.example.actual)}</b></> : 'No accepted test shows a difference')}</td>
+        </tr>
+      ))}</tbody>
+    </table>
   )
 }
 

@@ -337,6 +337,8 @@ def test_bugs_in_the_cobol_and_the_smallest_input(client, monkeypatch):
     assert client.get("/api/modules/CBACT04C/test-pack").json()["error"] == "invalid_input"  # nothing accepted yet
     lost = client.post("/api/modules/COUSR01C/lost-digits").json()
     assert lost["tests"] == 1 and lost["lost"] == [] and client.get("/api/modules/COUSR01C/report").json()["lost_digits"] == lost
+    other = client.post("/api/modules/COUSR01C/drift").json()
+    assert other["tests"] == 1 and len(other["settings"]) == 4
     t = client.post("/api/modules/COBSWAIT/tests", json={"inputs": {"SYSIN": [{"PARM-VALUE": "ABC"}]}}).json()
     client.patch(f"/api/tests/{t['id']}", json={"decision": "accept"})
     small = client.post("/api/modules/COBSWAIT/parity/smallest", json={"translation": "bug"}).json()

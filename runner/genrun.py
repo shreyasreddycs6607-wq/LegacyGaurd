@@ -122,11 +122,11 @@ def _build_region_program(mid: str) -> None:
         _mark(BUILD / f"{mid}.so", stamp)
 
 
-def compile_copy(mid: str, text: str, out: Path, edit=None) -> None:
+def compile_copy(mid: str, text: str, out: Path, edit=None, dialect: list[str] | None = None) -> None:
     """Compile a changed copy of the program into its own folder, for run(..., lib=out). No coverage; nothing in build/ changes.
-    edit: a last change to the text cobc gets, whose lines may be longer than 72 columns."""
+    edit: a last change to the text cobc gets, whose lines may be longer than 72 columns. dialect: compiler settings in place of the usual ones (runner/drift.py)."""
     out.mkdir()
-    flags = [*COB_FLAGS[:COB_FLAGS.index("-g")], "-A", "-O0 -fno-lto", "-Q", "-fno-lto"]
+    flags = [*(dialect or COB_FLAGS[:COB_FLAGS.index("-g")]), "-A", "-O0 -fno-lto", "-Q", "-fno-lto"]
     if BATCH.get(mid) == "region":
         text = mainframe.translate(mid, text)[0]
         flags += ["-I", str(mainframe.SCREEN_CPY)]

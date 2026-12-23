@@ -2,7 +2,7 @@ from decimal import Decimal
 import random
 
 from engine.generate import encode_inputs
-from engine.layout_inputs import _around, boundary, digits, layout_tests, limit_tests
+from engine.layout_inputs import _around, boundary, digits, kind_tests, layout_tests, limit_tests
 from runner import programs
 from runner.codec import decode
 from runner.copybook import Field, layout
@@ -47,3 +47,10 @@ def test_limits_come_from_the_programs_own_conditions():
     online = limit_tests("COBIL00C")
     assert online and all("SCREEN" in x["inputs"] and "ACCT-CURR-BAL" in x["rationale"] for x in online)
     assert limit_tests("CBACT02C") == []  # it compares no input field
+
+
+def test_two_records_of_every_kind_the_program_tells_apart():
+    (t,) = kind_tests("CBIMPORT")
+    assert [r["EXPORT-REC-TYPE"] for r in t["inputs"]["EXPFILE"]] == [*"CCAAXXTTDD??"]
+    assert len(encode_inputs(t["inputs"], "CBIMPORT")["EXPFILE"]) == 12 and "EXPORT-REC-TYPE (C, A, X, T, D)" in t["rationale"]
+    assert kind_tests("CBCUS01C") == []  # nothing there to tell apart

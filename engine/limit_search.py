@@ -48,19 +48,20 @@ def limit_pairs(mid: str, budget: float = 20) -> list[tuple[dict, dict]]:
             continue
         if not span:  # read from top to bottom: one record, so that the IF is decided once
             rows[key] = rows[key][:1]
-        fields += [(key, f) for f in lay if f.kind != "X" and not f.name.startswith("FILLER")
-                   and not (span and span[0] <= f.offset < span[0] + span[1])]
+        fields += [(key, f, bool(span) and span[0] <= f.offset < span[0] + span[1])
+                   for f in lay if f.kind != "X" and not f.name.startswith("FILLER")]
+    fields.sort(key=lambda x: x[2])  # part of a key last: other files may look it up, but a date can sit in one too
     one = {} if region else {k: r for k, r in rows.items() if len(r) == 1}
     keyed = {key for key, _, _, span in _inputs(mid) if span} | {"SCREEN"}
     out, found, used = [], set(), set()
     for talk in talks:
         talk = {k: v if k in keyed else v[:1] for k, v in talk.items()}  # one request at a time, for the same reason
-        for key, f in fields:
+        for key, f, in_key in fields:
             step, top = Decimal(1).scaleb(-f.decimals), 10 ** digits(f) - 1
             base, ran = {**one, **talk}, {}
             if key in talk and key != "COMMAREA":
                 continue  # the situation needs its own records there
-            records = talk.get(key) or rows[key]
+            records = (talk.get(key) or rows[key])[:1 if in_key else None]  # one record: a key is there once
 
             def run(v: int) -> tuple[dict, dict]:
                 if v not in ran:
