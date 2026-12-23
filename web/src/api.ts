@@ -142,6 +142,7 @@ export const api = {
   suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${moduleRef.id}/parity/suggest-fix`, { translation }),
   report: () => call<Report>('GET', `/api/modules/${moduleRef.id}/report`),
   reportPdfUrl: () => `${API_BASE}/api/modules/${moduleRef.id}/report?format=pdf`,
+  testPackUrl: () => `${API_BASE}/api/modules/${moduleRef.id}/test-pack`,
   portfolioPdfUrl: () => `${API_BASE}/api/portfolio?format=pdf`,
   reportHtmlUrl: () => `${API_BASE}/api/modules/${moduleRef.id}/report?format=html`,
 }
