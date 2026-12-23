@@ -154,3 +154,21 @@ it('new inputs say what they showed, and a difference can be kept', async () => 
     diff: { test_id: 'new 4', file: 'program', record: null, field: 'return code', expected: '0', actual: '12' } } }} />)
   for (const text of ['2 of 40 new inputs show a difference', 'ABC', 'Keep this input as a test']) expect(out).toContain(text)
 })
+
+it('puts differences together that go wrong in the same way', async () => {
+  const { groupDiffs } = await import('./screens/Parity')
+  const d = (test_id: string, field: string, expected: string, actual: string) => ({ test_id, file: 'TRANSACT', record: 0, field, expected, actual })
+  const got = groupDiffs([d('T1', '(record)', 'present', 'missing'), d('T1', 'TRAN-AMT', '12.50', '12.51'), d('T1', 'TRAN-AMT', '3.10', '3.11'), d('T2', 'TRAN-AMT', '-6.25', '-6.24'),
+    d('T2', 'TRAN-AMT', '9.00', '8.00'), d('T3', 'CVV', '123', '07b'), d('T3', 'ID', '007', '7')])
+  expect(got.map((g) => [g.first.field, g.how, g.count, g.tests.length])).toEqual([['TRAN-AMT', 'too high by 0.01 each time', 3, 2],
+    ['(record)', 'record missing', 1, 1], ['TRAN-AMT', 'too low by 1.00', 1, 1], ['CVV', 'other text', 1, 1], ['ID', 'written differently', 1, 1]])
+})
+
+it('shows what another compiler setting changes, with invisible bytes named', async () => {
+  const { DriftResult } = await import('./screens/Parity')
+  const row = { what: '', problem: null, example: null, tests: [] }
+  const eg = (field: string, expected: string, actual: string) => ({ test_id: 'T1', file: 'TRANSACT', record: 0, field, expected, actual })
+  const out = html(<DriftResult m={{ tests: 9, settings: [{ ...row, name: 'Signs', flag: '-a', tests: ['T1', 'T2'], example: eg('TRAN-AMT', '-6.25', '6.25') },
+    { ...row, name: 'Unset', flag: '-b', tests: ['T1'], example: eg('TRAN-DESC', 'x', 'x' + '\0'.repeat(76)) }, { ...row, name: 'Same', flag: '-c' }, { ...row, name: 'Odd', flag: '-d', problem: 'It does not compile: x' }] }} />)
+  for (const text of ['2 of 9', '-6.25', '6.25', 'x [76 NUL]', '0 of 9', 'No accepted test shows a difference', 'It does not compile']) expect(out).toContain(text)
+})

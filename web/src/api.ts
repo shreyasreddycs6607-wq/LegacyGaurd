@@ -49,6 +49,8 @@ export type TestCase = {
 }
 export type Diff = { test_id: string; file: string; record: number | null; field: string; expected: string; actual: string }
 export type ParityReport = { translation: 'correct' | 'bug'; tests_run: number; tests_passed: number; diffs: Diff[]; note: string; not_compared?: number }
+/** The accepted tests on the original compiled with one setting changed at a time. */
+export type Drift = { tests: number; settings: { name: string; what: string; flag: string; tests: string[]; example: Diff | null; problem: string | null }[] }
 /** The translation on random new inputs that no accepted test holds. */
 export type FreshResult = { tests_run: number; tests_passed: number; seed: number; diffs: Diff[]; smallest: SmallestInput | null }
 export type FixSuggestion = {
@@ -148,6 +150,7 @@ export const api = {
   cobolMutation: () => call<MutationScore>('POST', `/api/modules/${moduleRef.id}/cobol-mutation`),
   lostDigits: () => call<LostDigits>('POST', `/api/modules/${moduleRef.id}/lost-digits`),
   smallest: (translation: 'correct' | 'bug') => call<SmallestInput>('POST', `/api/modules/${moduleRef.id}/parity/smallest`, { translation }),
+  drift: () => call<Drift>('POST', `/api/modules/${moduleRef.id}/drift`),
   fresh: (translation: 'correct' | 'bug') => call<FreshResult>('POST', `/api/modules/${moduleRef.id}/parity/fresh`, { translation }),
   suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${moduleRef.id}/parity/suggest-fix`, { translation }),
   report: () => call<Report>('GET', `/api/modules/${moduleRef.id}/report`),

@@ -32,6 +32,8 @@ def test_each_copy_has_one_changed_line_and_the_same_line_numbers():
     got = {(line, change): text.split("\n")[line - 1].strip() for line, _, change, text in found}
     assert got[4, ">= became >"] == "IF A-FLD > 10 AND B-FLD NOT = 'X > Y'"
     assert got[4, "NOT = became ="] == "IF A-FLD >= 10 AND B-FLD = 'X > Y'"  # and nothing inside the quotes changes
+    assert got[5, "1 became 2"] == "ADD 2 TO COUNTER" and got[8, "1200 became 1201"] == "= (A-FLD * RATE) / 1201"
+    assert got[4, "10 became 11"] == "IF A-FLD >= 11 AND B-FLD NOT = 'X > Y'"
     assert got[5, "ADD became SUBTRACT"] == "SUBTRACT 1 FROM COUNTER"
     assert got[7, "the result is rounded instead of truncated"] == "COMPUTE TOTAL ROUNDED"
     assert got[8, "* became /"] == "= (A-FLD / RATE) / 1200"

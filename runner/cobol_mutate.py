@@ -11,6 +11,7 @@ import re
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
@@ -29,6 +30,7 @@ VERB = re.compile(r"(ACCEPT|ADD|CALL|CLOSE|COMPUTE|CONTINUE|DELETE|DISPLAY|DIVID
                   r"INITIALIZE|INSPECT|MOVE|MULTIPLY|OPEN|PERFORM|READ|RETURN|REWRITE|SEARCH|SET|START|STOP|STRING|SUBTRACT|"
                   r"UNSTRING|WHEN|WRITE)\b", re.I)
 RELATION = re.compile(r"(\bNOT\s+)?(>=|<=|=|>|<|\bEQUAL\b|\bGREATER\b|\bLESS\b)", re.I)
+NUMBER = re.compile(r"(?<=\s)[+-]?\d+(\.\d+)?(?=\s|\.\s*$|$)")
 SWAP = {">": ">=", ">=": ">", "<": "<=", "<=": "<", "GREATER": "LESS", "LESS": "GREATER"}
 
 
@@ -61,6 +63,13 @@ def _edits(code: str, raw: str, computing: str, whole: bool) -> list[tuple[str, 
             put("logic", f"{r[1].upper()} became {new}", m.start() + r.start(), m.start() + r.end(), new)
         if r := re.fullmatch(r"\s*IF\s+(NOT\s+)?([\w-]+)(\s+THEN)?\s*", code, re.I):
             put("comparison", f"IF {r[1] or ''}{r[2]} was reversed", r.start(1) if r[1] else r.start(2), r.start(2), "" if r[1] else "NOT ")
+    # Not in a MOVE: MOVE 8 TO APPL-RESULT and the like are markers that no output shows, whatever their value.
+    at = m.start() if m else 0 if computing or re.match(r"\s*(ADD|SUBTRACT|MULTIPLY|DIVIDE)\b", code, re.I) else len(code)
+    for r in NUMBER.finditer(code, at):
+        n = Decimal(r[0])
+        n += Decimal(1).scaleb(n.as_tuple().exponent)
+        new = f"{'-' if n < 0 else '+' if r[0][0] == '+' else ''}{str(abs(n)).zfill(len(r[0].lstrip('+-')))}"
+        put("constant", f"{r[0]} became {new}", *r.span(), new)
     if r := re.match(r"\s*(ADD)\b.*\s(TO)\s|\s*(SUBTRACT)\b.*\s(FROM)\s", code, re.I):
         g = 1 if r[1] else 3
         verb, link = ("SUBTRACT", "FROM") if r[1] else ("ADD", "TO")

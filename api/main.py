@@ -387,6 +387,14 @@ def lost_digits(mid: str):
     return res
 
 
+@app.post("/api/modules/{mid}/drift")
+def compiler_drift(mid: str):
+    """The accepted tests on the original, compiled with one setting changed at a time."""
+    _module(mid)
+    from runner.drift import drift
+    return drift(mid, _accepted_cases(mid))
+
+
 @app.get("/api/modules/{mid}/test-pack")
 def test_pack(mid: str):
     """The accepted tests as a zip that runs without the app (runner/pack.py)."""

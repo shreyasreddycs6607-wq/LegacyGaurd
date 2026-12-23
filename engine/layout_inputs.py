@@ -9,7 +9,7 @@ from decimal import Decimal
 
 from engine.online import online_tests, situations
 from runner import programs
-from runner.branches import branches
+from runner.branches import branches, code_lines
 from runner.codec import decode
 from runner.copybook import layout as cb_layout
 from runner.paths import INPUT_KEYS, sample_records as cb_samples
@@ -110,6 +110,31 @@ def limit_tests(mid: str) -> list[dict]:
     return list(out.values())
 
 
+def kind_tests(mid: str) -> list[dict]:
+    """Two sample records for each value of a short code the program looks at, such as a record type. The variants below
+    keep to the first records of a file, which can all be of one type. Two, because after one record an unsigned counter
+    holds 1 whether 1 was added or subtracted. The last two hold a code that does not exist."""
+    code, out = " ".join(c for _, c in code_lines(programs.patched_source(mid))).upper().split("PROCEDURE DIVISION", 1)[-1], []
+    for key, lay, samples, span in _inputs(mid):
+        for f in lay:
+            if f.kind != "X" or f.length > 2 or f.name.startswith("FILLER") or not re.search(rf"(?<![\w-]){re.escape(f.name)}(?![\w-])", code):
+                continue
+            first: dict[str, list[str]] = {}
+            for r in samples:
+                first.setdefault(r[f.offset:f.offset + f.length], []).append(r)
+            if not 1 < len(first) <= 12 or len({r[f.offset:f.offset + f.length] for r in samples[:3]}) == len(first):
+                continue
+            spare = [r for rs in first.values() for r in rs[2:4]][:2]  # with keys of their own, or they would not load
+            try:
+                rows = [{k: str(v) for k, v in decode(lay, r).items()} for rs in first.values() for r in rs[:2]]
+                rows += [{k: str(v) for k, v in decode(lay, r).items()} | {f.name: "?" * f.length} for r in spare]
+            except ValueError:
+                continue
+            out.append({"target_arm": "", "inputs": {key: rows}, "rationale":
+                        f"{key}: two records for each {f.name} ({', '.join(first)}) and two of an unknown one (chosen by LegacyGuard, not Gemini)."})
+    return out
+
+
 def layout_tests(mid: str, seed: int = 7, limit: int = 24) -> list[dict]:
     """Candidate tests (target_arm left empty; the caller keeps those that reach new code)."""
     rng = random.Random(seed)
@@ -140,4 +165,4 @@ def layout_tests(mid: str, seed: int = 7, limit: int = 24) -> list[dict]:
             tests.append({"target_arm": "", "inputs": {key: [row, *rest]},
                           "rationale": f"{key}: every non-key field set to its {variant} value for its PIC "
                                        f"(written by LegacyGuard from the record layout, not Gemini)."})
-    return (online_tests(mid) if region else []) + tests[:limit] + limit_tests(mid)
+    return (online_tests(mid) if region else kind_tests(mid)) + tests[:limit] + limit_tests(mid)

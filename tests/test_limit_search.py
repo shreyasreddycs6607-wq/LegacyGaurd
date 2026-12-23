@@ -16,6 +16,7 @@ def test_flip_finds_two_neighbours_on_either_side():
 @pytest.mark.skipif(shutil.which("cobc") is None, reason="needs GnuCOBOL")
 @pytest.mark.parametrize("mid, line, values", [
     ("CBTRN02C", 407, ("2065.00", "2065.01")),  # the credit limit against a balance the program works out
+    ("CBPAUP0C", 284, ("77804", "77805")),  # the day an authorisation expires, worked out from a date inside a record key
     ("COPAUA0C", 668, ("174.99", "175.00")),  # the same in an online program, behind a CICS and IMS stand-in
 ])
 def test_a_limit_the_program_computes_is_found_by_running_it(mid, line, values):
