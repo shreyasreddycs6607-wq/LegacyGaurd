@@ -111,6 +111,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!moduleLoaded || !jobId) return
     let live = true
     api.analyze().then((a) => { if (live) setAnalysis((cur) => cur ?? a) }).catch(() => {})
+    return () => { live = false }
+  }, [moduleLoaded, jobId, currentId])
+
+  // Tests can exist without a job: an engineer can write them by hand.
+  useEffect(() => {
+    if (!moduleLoaded) return
+    let live = true
     api.tests().then((ts) => { if (live) setAccepted(ts.filter((t) => t.decision === 'accepted').length) }).catch(() => {})
     return () => { live = false }
   }, [moduleLoaded, jobId, currentId])
