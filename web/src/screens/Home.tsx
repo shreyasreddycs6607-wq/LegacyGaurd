@@ -16,6 +16,15 @@ const DOES: Record<string, string> = {
   CBACT04C: 'Calculates monthly interest', CBCUS01C: 'Lists every customer', CBTRN01C: 'Checks the day\'s transactions',
   CBTRN02C: 'Posts the day\'s transactions', CBTRN03C: 'Prints the transaction report', CBSTM03A: 'Prints account statements',
   CBEXPORT: 'Exports customers, accounts and cards', CBIMPORT: 'Imports the export file', COBSWAIT: 'Waits for a set time', CSUTLDTC: 'Checks that a date is valid',
+  COSGN00C: 'Sign-on screen', COMEN01C: 'Main menu', COADM01C: 'Administrator menu', COACTVWC: 'Shows an account', COACTUPC: 'Changes an account',
+  COBIL00C: 'Pays an account\'s balance', COCRDLIC: 'Lists credit cards', COCRDSLC: 'Shows a credit card', COCRDUPC: 'Changes a credit card',
+  CORPT00C: 'Asks for a transaction report', COTRN00C: 'Lists transactions', COTRN01C: 'Shows a transaction', COTRN02C: 'Adds a transaction',
+  COUSR00C: 'Lists users', COUSR01C: 'Adds a user', COUSR02C: 'Changes a user', COUSR03C: 'Deletes a user',
+  COTRTLIC: 'Lists transaction types (DB2)', COTRTUPC: 'Changes transaction types (DB2)', COBTUPDT: 'Updates transaction types from a file (DB2)',
+  COPAUA0C: 'Approves or declines card payments (MQ, IMS)', COPAUS0C: 'Lists pending authorisations (IMS)', COPAUS1C: 'Shows an authorisation (IMS)',
+  COPAUS2C: 'Reports a payment as fraud (DB2)', CBPAUP0C: 'Deletes expired authorisations (IMS)', DBUNLDGS: 'Unloads the authorisations (IMS)',
+  PAUDBUNL: 'Unloads the authorisations to files (IMS)', PAUDBLOD: 'Loads the authorisations (IMS)', COACCT01: 'Answers account requests (MQ)',
+  CODATE01: 'Answers date requests (MQ)',
 }
 
 export default function Home() {
@@ -29,6 +38,7 @@ export default function Home() {
   const mods = sortModules(s.modules).filter((m) => `${m.name} ${m.status} ${DOES[m.id] ?? ''} ${m.reason}`.toLowerCase().includes(q))
   const count = (st: ModuleInfo['status']) => s.modules.filter((m) => m.status === st).length
   const ready = count('ready')
+  const standIn = s.modules.filter((m) => m.status === 'ready' && m.reason.includes('stand-in')).length
 
   const load = async (m: ModuleInfo) => {
     setBusy(true); setErr(null)
@@ -80,6 +90,7 @@ export default function Home() {
               <pre className="whitespace-pre-wrap font-mono text-[13px] mt-1">{current.reason}</pre>
             </div>
           )}
+          {current?.status === 'ready' && current.reason && <p className="mt-3 text-sm text-muted max-w-prose">{current.reason}</p>}
           <div className="mt-4"><ErrorPanel error={err} onRetry={() => current && load(current)} /></div>
         </div>
 
@@ -89,7 +100,7 @@ export default function Home() {
             <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a program" aria-label="Find a program"
               className="h-9 w-52 px-3 border border-rule rounded-[3px] bg-surface text-sm" />
           </div>
-          {s.modules.length > 0 && <p className="text-sm text-muted mt-1 mb-3">{ready} run here on GnuCOBOL. {count('subroutine')} is a subroutine, tested through the program that calls it. {count('unsupported')} need CICS, DB2, IMS or MQ, which this prototype does not have.</p>}
+          {s.modules.length > 0 && <p className="text-sm text-muted mt-1 mb-3">{ready} run here on GnuCOBOL. {count('subroutine')} is a subroutine, tested through the program that calls it. {standIn > 0 && `${standIn} need CICS, DB2, IMS or MQ and run on LegacyGuard's stand-in for those, not on a mainframe.`}{count('unsupported') > 0 && ` ${count('unsupported')} cannot run here.`}</p>}
           <ErrorPanel error={s.modulesError} onRetry={s.refreshModules} />
           <ul className="greenbar border border-rule bg-surface overflow-y-auto max-h-[30rem]">
             {mods.map((m) => {

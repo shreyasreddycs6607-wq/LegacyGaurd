@@ -146,7 +146,7 @@ const fx = {
     { id: 'CBACT04C', name: 'CBACT04C', status: 'ready', reason: '' },
     { id: 'CBEXPORT', name: 'CBEXPORT', status: 'ready', reason: 'Compatibility patch, line numbers kept: the RECORD KEY is declared in WORKING-STORAGE.' },
     { id: 'CBSTM03B', name: 'CBSTM03B', status: 'subroutine', reason: 'Called by CBSTM03A; tested through it.' },
-    { id: 'COBTUPDT', name: 'COBTUPDT', status: 'unsupported', reason: 'It uses EXEC SQL (embedded database calls). GnuCOBOL cannot run those without a database setup this prototype does not have.' },
+    { id: 'COBTUPDT', name: 'COBTUPDT', status: 'ready', reason: 'Runs on LegacyGuard\'s stand-in for DB2, not on a mainframe.' },
     { id: 'BADSYNTAX', name: 'BADSYNTAX', status: 'failed', reason: 'cobc could not compile badsyntax.cbl:\nbadsyntax.cbl:14: error: syntax error, unexpected END-IF' },
   ] as ModuleInfo[],
   jobPolls: 0,

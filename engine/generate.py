@@ -6,6 +6,7 @@ from engine import config
 from engine.analyze import numbered_source
 from engine.gemini_client import call_json
 from engine.ollama_client import pin_ids
+from engine.online import FAILURES, failure_tests
 from runner.codec import encode
 from runner.copybook import layout
 from runner import programs
@@ -157,6 +158,8 @@ def io_fault_tests(mid: str) -> list[dict]:
     """One candidate per file operation the program can do, with that operation failing on the shipped sample data.
     Status 30 is a permanent I/O error; 90 on the first OPEN reaches the code that prints 9x statuses. #2 and up
     fail only the second, third... statement of that kind, for programs that READ or WRITE a file in several places."""
+    if programs.BATCH.get(mid) == "region":
+        return failure_tests(mid)
     files = programs.spec(mid).files
     faults = [f"{files[0].key} OPEN 90"] if files else []
     for f in files:
@@ -173,6 +176,13 @@ def io_fault_tests(mid: str) -> list[dict]:
     return out
 
 
+REGION_INPUTS = {
+    "SCREEN": "what the user does, one row per step: KEY is the key pressed (ENTER, CLEAR, PF1 to PF24), the other fields are what "
+              "is typed; a field left out keeps what the program last showed. The first row only opens the screen",
+    "COMMAREA": "one row, the COMMAREA the first screen starts from",
+}
+
+
 def _input_lines(mid: str, purpose: dict) -> list[str]:
     """One line per input: kind, record length, fields, key, and what happens when it is left out."""
     p = programs.spec(mid)
@@ -180,7 +190,9 @@ def _input_lines(mid: str, purpose: dict) -> list[str]:
     for key in p.inputs:
         f = p.file(key)
         names = [x.name for x in p.layout(key) if not x.name.startswith("FILLER")]
-        kind = (f"{f.org} file opened {'/'.join(sorted(f.modes))}" if f else
+        kind = (REGION_INPUTS[key] if key in REGION_INPUTS and not f else
+                f"{f.org} opened {'/'.join(sorted(f.modes))}" if f and f.org in FAILURES else
+                f"{f.org} file opened {'/'.join(sorted(f.modes))}" if f else
                 "SYSIN card image (one line per record)" if key == "SYSIN" else "one CALL per record")
         rk = ""
         if f and f.key_span:
@@ -238,12 +250,12 @@ def generate_for_mutants(analysis: dict, survivors: dict[int, dict], history: li
 
 
 def build_prompt_for(mid: str, analysis: dict, target_arms: list[str], history: list[dict]) -> str:
-    """Any batch program: its files, layouts and keys come from its own SELECT and FD entries."""
+    """Any program: its files, layouts and keys come from its own SELECT and FD entries."""
     p = programs.spec(mid)
     purpose = {f["key"]: f.get("purpose", "") for f in analysis.get("files", [])}
     lines = _input_lines(mid, purpose)
     hist = "\n".join(f"- {h['target_arm']}: {h['problem']}" for h in history[-20:]) or "none"
-    return f"""You generate test INPUT data for the COBOL batch program {mid}.
+    return f"""You generate test INPUT data for the COBOL {programs.kind(mid)} {mid}.
 The original program will be run on GnuCOBOL to produce the expected outputs, so do NOT predict outputs.
 
 Each test is one small, self-consistent data set given as JSON field values (copybook field names).

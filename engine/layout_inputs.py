@@ -6,6 +6,7 @@ seeded random value. Key fields are kept so lookups in the other files still lin
 import random
 from decimal import Decimal
 
+from engine.online import online_tests
 from runner import programs
 from runner.codec import decode
 from runner.copybook import layout as cb_layout
@@ -47,9 +48,12 @@ def _inputs(mid: str) -> list[tuple[str, list, list[str], tuple | None]]:
 def layout_tests(mid: str, seed: int = 7, limit: int = 24) -> list[dict]:
     """Candidate tests (target_arm left empty; the caller keeps those that reach new code)."""
     rng = random.Random(seed)
+    region = programs.BATCH.get(mid) == "region"
     tests = []
     for key, lay, samples, span in _inputs(mid):
         if len(lay) == 1 and lay[0].name == "RECORD":  # no field layout: nothing to set per field
+            continue
+        if region and key == "SCREEN":  # a screen needs a conversation, not a boundary record: engine/online.py
             continue
         try:
             base = decode(lay, samples[0]) if samples else {}
@@ -71,4 +75,4 @@ def layout_tests(mid: str, seed: int = 7, limit: int = 24) -> list[dict]:
             tests.append({"target_arm": "", "inputs": {key: [row, *rest]},
                           "rationale": f"{key}: every non-key field set to its {variant} value for its PIC "
                                        f"(written by LegacyGuard from the record layout, not Gemini)."})
-    return tests[:limit]
+    return (online_tests(mid) if region else []) + tests[:limit]

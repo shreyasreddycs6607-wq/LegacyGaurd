@@ -6,15 +6,16 @@ and keys, so no program needs a hand-written loader. CBACT04C keeps its own runn
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
 from pathlib import Path
 
-from runner import coverage
+from runner import coverage, mainframe, region
 from runner.build import CompileError, cobc
 from runner.paths import BUILD, CPY, HARNESS, IO_FAULT, MISSING
-from runner.programs import CALLEES, cpy_dirs, patched_source, sample_records, spec
+from runner.programs import BATCH, CALLEES, cpy_dirs, patched_source, sample_records, spec
 
 COB_FLAGS = ["-std=ibm", "-fsign=EBCDIC", "-fdefaultbyte=32", "-g", "-A", "--coverage -fno-lto -O0",
              "-Q", "--coverage -fno-lto", "-I", str(CPY)]
@@ -25,6 +26,8 @@ STUBS = [  # IBM services and CardDemo assembler routines the batch programs cal
     (["-m", "-o", "CEEDAYS.so", str(HARNESS / "CEEDAYS.c")], "CEEDAYS.so"),
     (["-x", "-free", "-o", "DRVDTC", str(HARNESS / "DRVDTC.cob")], "DRVDTC"),
     (["-m", "-o", "IOFAULT.so", str(HARNESS / "IOFAULT.c")], "IOFAULT.so"),  # preloaded, never called
+    (["-m", "-o", "LGEXEC.so", str(HARNESS / "LGEXEC.c")], "LGEXEC.so"),  # the way into runner/region.py
+    (["-x", "-I", str(HARNESS / "cpy"), "-o", "LGDRV", str(HARNESS / "LGDRV.cob")], "LGDRV"),
 ]
 GEN = BUILD / "gen"
 
@@ -60,17 +63,22 @@ IO_OPS = ("OPEN", "READ", "WRITE", "REWRITE", "START", "DELETE", "CLOSE")
 
 
 def parse_fault(mid: str, fault: str) -> list[str]:
-    """[SELECT name, operation, status, n?] from "<file key> <operation> <status>[ #n]". ValueError if it is not one."""
+    """[SELECT name, operation, status, n?] from "<file key> <operation> <status>[ #n]". ValueError if it is not one.
+    For what the stand-in holds, the status is the one the program tests: a RESP, an SQLCODE, an IMS or an MQ code."""
+    if held := re.fullmatch(r"([A-Z0-9]+) ([A-Z]+) (\S+?)(?: #([1-9][0-9]?))?", fault) if isinstance(fault, str) else None:
+        f = spec(mid).file(held[1])
+        if f and f.org in region.ORGS and held[2] in IO_OPS and re.fullmatch(region.FAULT_STATUS[f.org], held[3]):
+            return [f.key, held[2], held[3], *([held[4]] if held[4] else [])]
     m = re.fullmatch(r"([A-Z0-9-]+) ([A-Z]+) ([1-9][0-9])(?: #([1-9][0-9]?))?", fault) if isinstance(fault, str) else None
     f = spec(mid).file(m[1]) if m else None
-    if not f or m[2] not in IO_OPS:
+    if not f or m[2] not in IO_OPS or f.org in region.ORGS:
         raise ValueError(f'{IO_FAULT} must be "<file> <{"|".join(IO_OPS)}> <status 10-99>[ #n]", with a file of {mid}')
     return [f.fd, m[2], m[3], *([m[4]] if m[4] else [])]
 
 
 def fault_env(mid: str, files: dict) -> dict[str, str]:
     """Extra environment for the program under test when the test asks for an I/O failure."""
-    if not files.get(IO_FAULT):
+    if not files.get(IO_FAULT) or spec(mid).file(files[IO_FAULT].split()[0]).org in region.ORGS:
         return {}
     _build_stubs()
     return {"LG_IO_FAULT": ":".join(parse_fault(mid, files[IO_FAULT])), "LD_PRELOAD": str(BUILD / "IOFAULT.so")}
@@ -80,6 +88,9 @@ def build(mid: str) -> None:
     _build_stubs()
     GEN.mkdir(exist_ok=True)
     for m in [*CALLEES.get(mid, []), mid]:
+        if BATCH.get(m) == "region":
+            _build_region_program(m)
+            continue
         text = patched_source(m)
         extra = [str(d) for d in cpy_dirs(m) if d != CPY]  # an upload's own copybooks come first
         cpys = "".join(sorted(f"{p.name}{p.stat().st_mtime_ns}" for d in cpy_dirs(m) for p in d.iterdir()))
@@ -87,6 +98,24 @@ def build(mid: str) -> None:
         (BUILD / f"{m}.cbl").write_text(text, encoding="latin-1")  # gcov maps lines to this copy
         inc = [a for d in extra for a in ("-I", d)]
         _compile(["-m", *inc, *COB_FLAGS, "-o", f"{m}.so", f"{m}.cbl"], BUILD / f"{m}.so", stamp)
+
+
+def _build_region_program(mid: str) -> None:
+    """Compile the program with its EXEC blocks turned into calls. Every line keeps its number (runner/mainframe.py)."""
+    mainframe.write_copybooks()
+    text = mainframe.translate(mid, patched_source(mid))[0]
+    flags = [*COB_FLAGS[:-1], str(mainframe.SCREEN_CPY), f"-ftext-column={mainframe.WIDTH + 20}"]
+    stamp = hashlib.sha256((text + "".join(mainframe.copybooks()[0].values()) + " ".join(flags)).encode("latin-1")).hexdigest()
+    (BUILD / f"{mid}.cbl").write_text(text, encoding="latin-1", newline="\n")
+    if _stale(BUILD / f"{mid}.so", stamp):
+        with tempfile.TemporaryDirectory() as tmp:  # cobc writes in tiny pieces: minutes on a WSL Windows drive, a second here
+            shutil.copy(BUILD / f"{mid}.cbl", tmp)
+            p = cobc(["-m", *flags, "-o", f"{mid}.so", f"{mid}.cbl"], cwd=Path(tmp))
+            if p.returncode != 0:
+                raise CompileError(f"{mid}.so: {(p.stderr or p.stdout).strip()[:2000]}")
+            for out in [*Path(tmp).glob("*.gcno"), Path(tmp) / f"{mid}.so"]:
+                shutil.copy(out, BUILD)
+        _mark(BUILD / f"{mid}.so", stamp)
 
 
 # ── generated loader / unloader for one indexed-file shape ────────────────────
@@ -193,7 +222,11 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
         env = dict(os.environ, COB_LIBRARY_PATH=str(BUILD), COB_CURRENT_DATE="2022/07/18 00:00:00",
                    GCOV_PREFIX=str(work), GCOV_PREFIX_STRIP="99")
         log, unload = [], []
+        given_to = lambda k: files.get(k) if files.get(k) is not None else sample_records(mid, k)
+        held = [f for f in p.files if f.org in region.ORGS]  # in the stand-in, not on disk
         for f in p.files:
+            if f in held:
+                continue
             line = f.org == "LINE SEQUENTIAL"
             path = work / (f"{f.key}.idx" if f.org == "INDEXED" else f"{f.key}.dat")
             env[f"DD_{f.key}"] = str(path)
@@ -215,6 +248,8 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
             if f.is_output and f.org == "INDEXED" and f.key_span:
                 unload.append(f)
         for x in p.extras:  # SYSIN / CALLS
+            if x in ("SCREEN", "COMMAREA"):
+                continue
             if files.get(x) == MISSING:  # no file at all (SYSIN: nothing on standard input)
                 env[f"DD_{x}"] = str(work / "no-such-folder" / f"{x}.dat")
                 continue
@@ -229,9 +264,20 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
         sysin = work / "SYSIN.dat"
         stdin = sysin.read_text(encoding="latin-1") if sysin.exists() else ""
         t0 = time.perf_counter()
+        reg = None
         try:
-            r = subprocess.run(cmd, cwd=work, env={**env, **fault_env(mid, files)}, input=stdin, capture_output=True, text=True,
-                               timeout=timeout, encoding="latin-1")
+            if p.entry == "region":
+                fault = parse_fault(mid, files[IO_FAULT]) if files.get(IO_FAULT) else []
+                nth = int(fault[3]) if len(fault) > 3 else None
+                reg = region.Region(p, {k: given_to(k) for k in [*(f.key for f in held if f.is_input or files.get(f.key) == MISSING),
+                                                                  *(x for x in p.extras if x != "SYSIN")]},
+                                    (*fault[:3], nth) if fault else None)
+                rc, sysout, err = region.play(reg, [str(BUILD / "LGDRV")], work,
+                                              {**env, "COB_PRE_LOAD": "LGEXEC", **fault_env(mid, files)}, stdin, timeout)
+                r = subprocess.CompletedProcess(cmd, rc, sysout, err)
+            else:
+                r = subprocess.run(cmd, cwd=work, env={**env, **fault_env(mid, files)}, input=stdin, capture_output=True,
+                                   text=True, timeout=timeout, encoding="latin-1")
             rc, out, sysout = r.returncode, r.stdout + r.stderr, r.stdout
         except subprocess.TimeoutExpired as e:
             rc, out, sysout = -1, f"{(e.stdout or b'')!s}\nTimed out after {timeout} s", ""
@@ -239,7 +285,7 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
 
         outputs = {}
         for f in p.files:
-            if not f.is_output or files.get(f.key) == MISSING:
+            if not f.is_output or files.get(f.key) == MISSING or f in held:
                 continue
             path = work / (f"{f.key}.idx" if f.org == "INDEXED" else f"{f.key}.dat")
             if f in unload and (path.exists() or any(work.glob(f"{f.key}.idx*"))):
@@ -250,6 +296,8 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
                 outputs[f.key] = _read_records(seq, f.reclen, False)
             else:
                 outputs[f.key] = _read_records(path, f.reclen, f.org == "LINE SEQUENTIAL", f.varying)
+        if reg:
+            outputs |= reg.outputs()
         if p.entry == "call":
             outputs["RESULTS"] = _read_records(work / "RESULTS.dat", 80, False)
 
@@ -266,6 +314,6 @@ def run(mid: str, files: dict | None = None, timeout: int = 30) -> dict:
             "duration_ms": duration_ms,
             "lines_hit": sorted(hit),
             "executable": sorted(counts),
-            "fault_fired": (work / "io_fault_fired").exists(),
+            "fault_fired": (work / "io_fault_fired").exists() or bool(reg and reg.fault_fired),
             "arms_hit": coverage.arms_hit(hit, set(counts), arms=arms, counts=counts) if counts else [],
         }

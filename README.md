@@ -14,12 +14,17 @@ LegacyGuard was built for CODE RED '26, Niveus Solutions PS 01, "Verified AI Mod
 
 All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lists each one with its status.
 
-- **13 run here on GnuCOBOL**, end to end: analysis, test generation, review and report. Their files, keys and
+- **13 batch programs run on GnuCOBOL**, end to end: analysis, test generation, review and report. Their files, keys and
   record layouts are read from each program's own `SELECT` and `FD` entries (`runner/programs.py`);
   `runner/genrun.py` builds, loads, runs and unloads them with line coverage.
 - **1 is a subroutine** (`CBSTM03B`), tested through `CBSTM03A`, which calls it.
-- **30 cannot run here.** They use CICS screens, DB2, IMS or MQ, and the app says which.
-- **Parity** runs for all 13. Each Python translation matches GnuCOBOL byte for byte on the sample data, on edge
+- **30 use CICS screens, DB2, IMS or MQ, and run on LegacyGuard's stand-in** for those, not on a mainframe.
+  The COBOL itself is compiled by GnuCOBOL. Each `EXEC` block becomes one call (`runner/mainframe.py`) that Python
+  answers (`runner/region.py`): files, screens, SQL on SQLite, the IMS segments and the MQ queues. No line moves, so
+  coverage maps to the original source. A test for an online program is a conversation: the key pressed and what is
+  typed at each step. Ready-made conversations, key and field variations, and failures of each store are in
+  `engine/online.py`. These programs have no Python translations yet, so there is no parity check for them.
+- **Parity** runs for the 13 batch programs. Each Python translation matches GnuCOBOL byte for byte on the sample data, on edge
   inputs, with each file missing (`tests/test_programs.py`) and on random valid records
   (`tests/test_random_parity.py`), and each has a copy with one planted bug.
   Legacy quirks are kept, not fixed: the translation must behave like the original, and a "tidied" copy is
@@ -97,8 +102,8 @@ What this shows, and what it doesn't:
 - One run per source, so small differences between programs mean little. Times include waits for the free tier's
   per-minute limit.
 
-Programs that use `EXEC CICS` or `EXEC SQL` cannot run on GnuCOBOL. They are reported as unsupported with
-the reason, not left out. Check the current status in the app.
+The 30 programs that run on the stand-in are not in this evaluation, because they have no translations yet. An
+uploaded program that uses CICS, DB2, IMS or MQ is still reported as unsupported, with the reason.
 
 ## How it works
 
@@ -235,7 +240,7 @@ Running on Google Cloud is covered in [docs/cloud-run.md](docs/cloud-run.md). Se
 
 ## Adding a new program
 
-1. **Check it can run.** Batch COBOL only. `runner/programs.py` classifies a program as unsupported when it uses CICS, SQL, IMS or MQ, and the app shows why. Don't fake a run.
+1. **Check it can run.** Batch COBOL runs as it is. The stand-in for CICS, SQL, IMS and MQ covers what the 30 bundled programs use; another program may need more commands in `runner/region.py`. Don't fake a run.
 2. **Add the files.** The `.cbl` goes in `samples/`, copybooks in `samples/cpy/`, ASCII records in `samples/data/`.
 3. **Register it** in `BATCH` in `runner/programs.py`, with sample data for each file name in `SAMPLE_DATA`. Files, keys and layouts come from the source. If the source needs a fix to compile, add a line-preserving entry to `PATCHES`.
 4. **Check it runs**: `python -m runner.programs` prints its spec, and `tests/test_programs.py` runs every registered program.
@@ -256,12 +261,14 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and on pull reque
 
 ## Limits
 
-- Batch programs only. No CICS, DB2, IMS or MQ.
+- CICS, DB2, IMS and MQ are a stand-in written for the bundled programs, not the IBM products. It keeps their documented
+  rules and return codes for the commands those programs use, and has not been compared with a real mainframe.
 - ASCII sample data, not EBCDIC binary files.
 - GnuCOBOL is not the mainframe runtime.
 - The translations are checked on field values that are valid for their PIC. On letters in a numeric field, where a
   mainframe program would normally abend, six of them behave differently from GnuCOBOL.
-- 13 of the 44 CardDemo programs run here. The rest need CICS, DB2, IMS or MQ.
+- Uploaded programs that use CICS, DB2, IMS or MQ do not run yet.
+- 13 of the 44 CardDemo programs have a Python translation, so only those have a parity check.
 - On unmodified code the pass rate is 100% by construction. The useful numbers are coverage and how many planted bugs the suite catches.
 
 How the pieces fit together is in [docs/architecture.md](docs/architecture.md). The plan for taking this to the rest of the CardDemo batch programs is in [docs/pilot.md](docs/pilot.md).

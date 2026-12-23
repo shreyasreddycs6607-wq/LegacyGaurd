@@ -1,24 +1,30 @@
 """Every CardDemo program LegacyGuard knows: its status, and for batch programs a spec read from the source.
 
 The spec (files, record layouts, keys, open modes) comes from each program's own SELECT and FD entries,
-so a batch program needs no hand-written harness. No AI here.
+so a batch program needs no hand-written harness. Programs that need CICS, DB2, IMS or MQ run on the stand-in in
+runner/region.py, with a spec read from their EXEC commands and copybooks. No AI here.
 """
 import re
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
+from runner import mainframe
+from runner.codec import encode
 from runner.copybook import Field, parse, parse_code
 from runner.paths import CPY, DATA, SAMPLES
 
 # Programs that run on GnuCOBOL. "main" runs on its own, "call" is a subroutine driven by a harness
-# program, "parm" gets a PARM string (CBACT04C, which keeps its own runner in runner/run.py).
+# program, "parm" gets a PARM string (CBACT04C, which keeps its own runner in runner/run.py), "region" runs on
+# the stand-in for CICS, DB2, IMS and MQ (runner/region.py).
 BATCH = {
     "CBACT01C": "main", "CBACT02C": "main", "CBACT03C": "main", "CBACT04C": "parm", "CBCUS01C": "main",
     "CBEXPORT": "main", "CBIMPORT": "main", "CBSTM03A": "main", "CBTRN01C": "main", "CBTRN02C": "main",
     "CBTRN03C": "main", "COBSWAIT": "main", "CSUTLDTC": "call",
 }
-CALLEES = {"CBSTM03A": ["CBSTM03B"]}  # compiled with the caller; their files belong to the caller's tests
+BATCH |= {p.stem: "region" for p in sorted(SAMPLES.glob("*.cbl")) if mainframe.needs_region(p.read_text(encoding="latin-1"))}
+CALLEES = {"CBSTM03A": ["CBSTM03B"], "COPAUS1C": ["COPAUS2C"],
+           **{m: ["CSUTLDTC"] for m in ("COACTUPC", "CORPT00C", "COTRN02C")}}  # compiled with the caller; their files belong to the caller's tests
 SUBROUTINE_OF = {"CBSTM03B": "CBSTM03A"}
 
 # Line-for-line compatibility patches: the line count never changes, so coverage maps to the original.
@@ -42,7 +48,8 @@ PATCHES = {
 SAMPLE_DATA = {"ACCTFILE": "acctdata.txt", "CARDFILE": "carddata.txt", "XREFFILE": "cardxref.txt",
                "CARDXREF": "cardxref.txt", "CUSTFILE": "custdata.txt", "DALYTRAN": "dailytran.txt",
                "TCATBALF": "tcatbal.txt", "DISCGRP": "discgrp.txt", "TRANTYPE": "trantype.txt",
-               "TRANCATG": "trancatg.txt",
+               "TRANCATG": "trancatg.txt", "ACCTDAT": "acctdata.txt", "CARDDAT": "carddata.txt",
+               "CUSTDAT": "custdata.txt", "CCXREF": "cardxref.txt",
                # CVTRA05Y and CVTRA06Y have the same layout, so the daily transactions serve as a transaction file
                "TRANSACT": "dailytran.txt", "TRANFILE": "posted.dat",  # posted.dat: TRANFILE written by CBTRN02C
                "EXPFILE": "export.dat"}  # written by CBEXPORT from the samples above (fixed 500-byte records)
@@ -68,6 +75,8 @@ EXTRA_LAYOUTS = {
                Field("FILLER-2", 28, 1, "X"), Field("ERR-SEQUENCE", 29, 7, "9"), Field("FILLER-3", 36, 1, "X"),
                Field("ERR-MESSAGE", 37, 50, "X"), Field("FILLER-4", 87, 45, "X")],  # CBIMPORT's WS-ERROR-RECORD
 }
+EXTRA_LAYOUTS |= {"INFILE1": list(mainframe.SUMMARY), "OUTFIL1": list(mainframe.SUMMARY),
+                  "INFILE2": list(mainframe.DETAIL), "OUTFIL2": list(mainframe.DETAIL)}
 DEFAULT_RECORDS = {"DATEPARM": ["2022-01-01 2022-12-31"], "SYSIN": ["00000001"],
                    "CALLS": ["2022-07-18YYYY-MM-DD"]}
 
@@ -101,6 +110,8 @@ class Program:
     entry: str
     files: list[FileSpec]
     extras: dict[str, int]   # non-file inputs: name -> record length
+    out_extras: list[str] = field(default_factory=list)  # non-file outputs of the region: SCREENOUT, COMMAREAOUT, EVENTS
+    layouts: dict[str, tuple[Field, ...]] = field(default_factory=dict)  # this program's own layouts for either
 
     @property
     def inputs(self) -> list[str]:
@@ -108,18 +119,18 @@ class Program:
 
     @property
     def outputs(self) -> list[str]:
-        return [f.key for f in self.files if f.is_output] + (["RESULTS"] if self.entry == "call" else [])
+        return [f.key for f in self.files if f.is_output] + (["RESULTS"] if self.entry == "call" else []) + self.out_extras
 
     def file(self, key: str) -> FileSpec | None:
         return next((f for f in self.files if f.key == key), None)
 
     def layout(self, key: str) -> tuple[Field, ...]:
         f = self.file(key)
-        return f.layout if f else tuple(EXTRA_LAYOUTS[key])
+        return f.layout if f else tuple(self.layouts.get(key) or EXTRA_LAYOUTS[key])
 
     def reclen(self, key: str) -> int:
         f = self.file(key)
-        return f.reclen if f else (self.extras.get(key) or sum(x.length for x in EXTRA_LAYOUTS[key]))
+        return f.reclen if f else (self.extras.get(key) or sum(x.length for x in self.layout(key)))
 
 
 # Uploaded batch programs: id -> (source file, folder of the copybooks uploaded with it). Filled by add_upload.
@@ -153,8 +164,13 @@ def add_upload(mid: str, src: Path, cpy_dir: Path) -> None:
 
 
 def is_batch(mid: str) -> bool:
-    """A program genrun can run: a bundled batch program or a runnable upload."""
+    """A program genrun can run: a bundled program or a runnable upload."""
     return mid in BATCH or mid in UPLOADED
+
+
+def kind(mid: str) -> str:
+    """What to call the program in a prompt."""
+    return "online program" if "SCREEN" in spec(mid).extras else "program" if BATCH.get(mid) == "region" else "batch program"
 
 
 def check_upload(mid: str) -> tuple[str, str]:
@@ -206,17 +222,24 @@ def patched_source(mid: str) -> str:
     return "\n".join(lines)
 
 
+def _needs(text: str) -> list[str]:
+    return [name for name, pat in (("CICS", r"EXEC\s+CICS"), ("DB2", r"EXEC\s+SQL"),
+                                   ("IMS", r"CBLTDLI|EXEC\s+DLI|AIBTDLI"), ("MQ", r"'MQ(OPEN|PUT|GET|CONN)"))
+            if re.search(pat, text.upper())]
+
+
+def classify_needs(text: str) -> str:
+    return " and ".join(", ".join(_needs(text)).rsplit(", ", 1))
+
+
 def classify(text: str) -> tuple[str, str]:
-    """(status, reason) from what a program needs at run time."""
-    u = text.upper()
-    needs = [name for name, pat in (("CICS", r"EXEC\s+CICS"), ("DB2", r"EXEC\s+SQL"),
-                                    ("IMS", r"CBLTDLI|EXEC\s+DLI|AIBTDLI"), ("MQ", r"'MQ(OPEN|PUT|GET|CONN)"))
-             if re.search(pat, u)]
+    """(status, reason) for an upload, from what it needs at run time."""
+    needs = _needs(text)
     if needs:
         what = {"CICS": "an online CICS transaction (screens and CICS file calls)", "DB2": "embedded DB2 SQL",
                 "IMS": "IMS DL/I database calls", "MQ": "IBM MQ messaging"}
         return "unsupported", ("Uses " + ", ".join(what[n] for n in needs)
-                               + ". GnuCOBOL has no " + "/".join(needs) + " runtime, so it cannot run here.")
+                               + ". The stand-in for " + "/".join(needs) + " covers the bundled CardDemo programs, not uploads yet.")
     return "batch", ""
 
 
@@ -226,7 +249,9 @@ def catalog() -> list[dict]:
     for p in sorted(SAMPLES.glob("*.cbl")):
         mid = p.stem.upper()
         status, reason = classify(p.read_text(encoding="latin-1"))
-        if mid in BATCH:
+        if BATCH.get(mid) == "region":
+            status, reason = "ready", f"Runs on LegacyGuard's stand-in for {classify_needs(p.read_text(encoding='latin-1'))}, not on a mainframe."
+        elif mid in BATCH:
             status, reason = "ready", PATCHES.get(mid, ([], ""))[1]
         elif mid in SUBROUTINE_OF:
             status, reason = "subroutine", f"Called by {SUBROUTINE_OF[mid]}; it runs, and is tested, through that program."
@@ -346,12 +371,21 @@ def spec(mid: str) -> Program:
                 alt_keys=[(*s, d) for n, d in alts if (s := _span(block, n))],
                 status=status.group(1) if status else None,
                 varying=bool(re.search(r"\bVARYING\b", block, re.I))))
-    return Program(mid, BATCH.get(mid, "main"), files, EXTRA_INPUTS.get(mid, {}))  # uploads run on their own
+    entry = BATCH.get(mid, "main")  # uploads run on their own
+    if entry != "region":
+        return Program(mid, entry, files, EXTRA_INPUTS.get(mid, {}))
+    parts = mainframe.region_parts(mid, texts[0])
+    files += [FileSpec(key, key, org, modes, reclen, layout, cb, span) for key, org, modes, reclen, layout, cb, span in parts["files"]]
+    size = lambda layout: sum(f.length for f in layout)
+    return Program(mid, entry, files, {k: size(v) for k, v in parts["inputs"].items()}, list(parts["outputs"]),
+                   {**parts["inputs"], **parts["outputs"]})
 
 
 def sample_records(mid: str, key: str) -> list[str]:
     """Shipped sample data for a file, or a default record, or nothing."""
     n = spec(mid).reclen(key)
+    if BATCH.get(mid) == "region" and (rows := _region_sample(mid, key)) is not None:
+        return rows
     if key in DEFAULT_RECORDS:
         return [r.ljust(n)[:n] for r in DEFAULT_RECORDS[key]]
     if key in DERIVED:
@@ -364,6 +398,54 @@ def sample_records(mid: str, key: str) -> list[str]:
         raw = (DATA / name).read_bytes().decode("latin-1")
         return [raw[i:i + n] for i in range(0, len(raw), n)]
     return [l.ljust(n)[:n] for l in (DATA / name).read_text().splitlines() if l.strip()]
+
+
+# CardDemo's own demo users (its DUSRSECJ job): the first five are administrators
+USERS = [("ADMIN001", "MARGARET", "GOLD"), ("ADMIN002", "RUSSELL", "RUSSELL"), ("ADMIN003", "RAYMOND", "WHITMORE"),
+         ("ADMIN004", "EMMANUEL", "CASGRAIN"), ("ADMIN005", "GRANVILLE", "LACHAPELLE"), ("USER0001", "LAWRENCE", "THOMAS"),
+         ("USER0002", "AJITH", "KUMAR"), ("USER0003", "LAURITZ", "ALME"), ("USER0004", "AVERARDO", "MAZZI"),
+         ("USER0005", "LEE", "TING")]
+
+
+def _region_sample(mid: str, key: str) -> list[str] | None:
+    """Sample data for what the stand-in holds and CardDemo ships no text file for. None: not one of those."""
+    p = spec(mid)
+    lay = p.layout(key)
+    card = (DATA / "cardxref.txt").read_text().splitlines()[0]
+    number, customer, account = card[:16], card[16:25], card[25:36]
+    if key == "USRSEC":
+        return [encode(lay, {"SEC-USR-ID": u, "SEC-USR-FNAME": f, "SEC-USR-LNAME": l, "SEC-USR-PWD": "PASSWORD",
+                             "SEC-USR-TYPE": u[0]}) for u, f, l in USERS]
+    if key == "COMMAREA":  # a signed-on user who has picked the first account
+        row = {"CDEMO-USER-ID": "USER0001", "CDEMO-USER-TYPE": "U", "CDEMO-FROM-PROGRAM": "COMEN01C", "CDEMO-ACCT-ID": account,
+               "CDEMO-FROM-TRANID": "CM00", "CDEMO-CUST-ID": customer, "CDEMO-CARD-NUM": number}
+        return [encode(lay, {k: v for k, v in row.items() if any(f.name == k for f in lay)})]
+    if key == "SCREEN":  # open the screen, then press Enter on it
+        return [encode(lay, {"KEY": "ENTER"})] * 2
+    if key in ("PAUTSUM0", "INFILE1"):
+        return [encode(lay, {"PA-ACCT-ID": a, "PA-CUST-ID": c, "PA-CREDIT-LIMIT": "5000.00", "PA-CREDIT-BALANCE": "150.00",
+                             "PA-APPROVED-AUTH-CNT": 1, "PA-DECLINED-AUTH-CNT": 1, "PA-APPROVED-AUTH-AMT": "100.00",
+                             "PA-DECLINED-AUTH-AMT": "50.00"}) for c, a in [(customer, account), (customer, int(account) + 1)]]
+    if key in ("PAUTDTL1", "INFILE2"):  # its key holds 99999 minus the date, so the latest comes first
+        return [encode(lay, {"ROOT-SEG-KEY": account, "PA-AUTH-DATE-9C": 99999 - day, "PA-AUTH-TIME-9C": 999999999 - 101500000,
+                             "PA-AUTH-ORIG-DATE": "220718", "PA-AUTH-ORIG-TIME": "101500", "PA-CARD-NUM": number,
+                             "PA-AUTH-TYPE": "0100", "PA-CARD-EXPIRY-DATE": "1225", "PA-AUTH-RESP-CODE": code,
+                             "PA-AUTH-RESP-REASON": why, "PA-TRANSACTION-AMT": amount,
+                             "PA-APPROVED-AMT": amount if code == "00" else 0, "PA-MERCHANT-NAME": "CORNER SHOP",
+                             "PA-TRANSACTION-ID": f"{day}", "PA-MATCH-STATUS": "P" if code == "00" else "D"})
+                for day, code, why, amount in ((22198, "00", "0000", "100.00"), (22190, "05", "4100", "50.00"))]
+    if key == "INPFILE":
+        return [r.ljust(p.reclen(key)) for r in ("A08Refund", "U01Purchase in store", "D09")]
+    if key == "SYSIN":
+        return ["05,00005,00010,N".ljust(80)]
+    if key == "MQIN" and len(lay) > 10:
+        return [encode(lay, {"PA-RQ-AUTH-DATE": "220718", "PA-RQ-AUTH-TIME": "101500", "PA-RQ-CARD-NUM": number,
+                             "PA-RQ-AUTH-TYPE": "0100", "PA-RQ-CARD-EXPIRY-DATE": "1225", "PA-RQ-TRANSACTION-AMT": amount,
+                             "PA-RQ-MERCHANT-ID": "M1", "PA-RQ-MERCHANT-NAME": "CORNER SHOP", "PA-RQ-TRANSACTION-ID": t})
+                for t, amount in (("T1", "25.00"), ("T2", "99999.00"))]
+    if key == "MQIN":
+        return [f"INQA{account}".ljust(p.reclen(key))]
+    return [] if key == "AUTHFRDS" else None
 
 
 if __name__ == "__main__":

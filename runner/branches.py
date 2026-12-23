@@ -49,6 +49,7 @@ def branches(text: str) -> list[dict]:
     found = []   # finished branches
     stack = []   # open IF / EVALUATE / READ: {"b": branch, "arm": current arm or None}
     pending_read = None  # (line, text) of a READ that may get INVALID KEY / AT END arms
+    searching = False    # inside a SEARCH: its WHEN and AT END are not arms of an EVALUATE or READ
 
     def open_arm(entry, arm_id, first_line):
         entry["arm"] = {"id": arm_id, "start": first_line, "end": None, "_lines": []}
@@ -91,6 +92,12 @@ def branches(text: str) -> list[dict]:
                 close_entry(stack.pop())
             pending_read = None
             continue
+
+        searching = (searching or u.startswith("SEARCH ")) and not u.startswith("END-SEARCH")
+        if searching and re.match(r"^(WHEN|AT\s+END)\b", u):
+            add_line(n)
+            continue
+        searching = searching and not u.endswith(".")
 
         if pending_read and re.match(r"^(NOT\s+)?(INVALID\s+KEY|AT\s+END)\b", u):
             rl, rtext = pending_read
@@ -142,6 +149,10 @@ def branches(text: str) -> list[dict]:
             continue
         if u.startswith("WHEN "):
             e = _innermost(stack, "EVALUATE")
+            if e["arm"] is not None and not e["arm"]["_lines"] and not e["arm"]["id"].endswith(".other") \
+                    and not u.startswith("WHEN OTHER"):
+                e["arm"]["when"] += ", " + c[5:].strip()  # WHEN a WHEN b: one arm, reached by either value
+                continue
             k = len(e["b"]["arms"]) + 1
             arm_id = f"{e['b']['id']}.other" if u.startswith("WHEN OTHER") else f"{e['b']['id']}.w{k}"
             open_arm(e, arm_id, None)
