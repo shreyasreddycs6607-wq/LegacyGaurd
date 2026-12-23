@@ -74,6 +74,7 @@ class Region:
         self.queues: dict[str, list[str]] = {f.key: [] for f in program.files if f.org in ("GSAM FILE", "TD QUEUE", "MQ QUEUE")}
         self.db = self._tables()
         self.messages = [r for r in self._given("MQIN")]
+        self.sent, self.clock = len(self.messages), 0  # milliseconds: each message arrives one after the last
         self.handles: dict[int, str] = {}
         self.events: list[str] = []
         self.screens: list[str] = []
@@ -454,15 +455,16 @@ class Region:
         return 0, {}, 0
 
     def _asktime(self, c, arg):
-        return 0, {c.args["ABSTIME"]: ABSTIME}, 0
+        return 0, {c.args["ABSTIME"]: ABSTIME + self.clock}, 0
 
     def _formattime(self, c, arg):
         sep = lambda name, default: (arg[name].text or default) if name in arg else default if name in c.flags else ""
         d, t = sep("DATESEP", "/"), sep("TIMESEP", ":")
-        # ponytail: the clock is pinned, so ABSTIME is always TODAY at midnight
+        # ponytail: always now, whatever ABSTIME was passed. The clock starts at midnight and moves only with the messages read.
+        s, ms = divmod(self.clock, 1000)
         values = {"YYYYMMDD": f"{TODAY:%Y}{d}{TODAY:%m}{d}{TODAY:%d}", "MMDDYYYY": f"{TODAY:%m}{d}{TODAY:%d}{d}{TODAY:%Y}",
                   "MMDDYY": f"{TODAY:%m}{d}{TODAY:%d}{d}{TODAY:%y}", "YYMMDD": f"{TODAY:%y}{d}{TODAY:%m}{d}{TODAY:%d}",
-                  "YYDDD": f"{TODAY:%y%j}", "TIME": f"00{t}00{t}00", "MILLISECONDS": "0"}
+                  "YYDDD": f"{TODAY:%y%j}", "TIME": f"{s // 3600:02}{t}{s // 60 % 60:02}{t}{s % 60:02}", "MILLISECONDS": str(ms)}
         return 0, {c.args[k]: int(v) if arg[k].numeric else v.ljust(len(arg[k].raw)) for k, v in values.items() if k in arg}, 0
 
     def _assign(self, c, arg):
@@ -639,6 +641,7 @@ class Region:
         elif call == "MQGET":
             reason = self.failing("MQIN", "READ") or (0 if self.messages else 2033)
             if not reason:
+                self.clock = self.sent - len(self.messages)
                 msg = self._message(self.messages.pop(0))[:max(0, a[4].value)]
                 md = a[2].raw
                 put |= {3: md[:48] + b"MSG".ljust(24) + b"CORREL".ljust(24) + md[96:100] + b"CARD.DEMO.REPLY".ljust(48) + md[148:],

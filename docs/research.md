@@ -26,7 +26,7 @@ reading list, COBRAIN (EASE 2025, ACM), is behind a login and was not read; noth
 
 ## What we measured
 
-### 24 Dec: four more checks
+### 24 Dec: more checks
 
 All without Gemini.
 
@@ -40,6 +40,10 @@ All without Gemini.
   of the 13 planted bugs, so it adds to the limit tests and does not replace them.
 - **Compiler settings.** Reading signs the PC way changes 26 of 27 `CBTRN02C` tests and 8 of 21 `CBACT04C` tests. A
   recompile alone can change results.
+- **The 30 online programs.** Branches no test reached went from 343 to 309 of 2307 (average coverage 87.5% to 88.0%),
+  because every field a user can type in now gets odd values. Many of the rest cannot be reached by any input. On the way we
+  fixed our stand-in: its clock stood still, so a second MQ request in one run always failed on a duplicate key.
+  With that fixed, a test shows that `COPAUA0C`, whose limit is written as 500 requests, answers 501.
 
 **Tried and dropped on 24 Dec.**
 - Ranking suspicious COBOL lines by which tests fail on them pointed to the right place for 2 of 13 planted bugs.
