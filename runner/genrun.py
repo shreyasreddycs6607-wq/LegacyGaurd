@@ -9,13 +9,12 @@ import re
 import shutil
 import subprocess
 import tempfile
-import threading
 import time
 from contextlib import nullcontext
 from pathlib import Path
 
 from runner import coverage, mainframe, region
-from runner.build import CompileError, cobc
+from runner.build import CompileError, cobc, one_at_a_time, put
 from runner.paths import BUILD, CPY, HARNESS, IO_FAULT, MISSING
 from runner.programs import BATCH, CALLEES, cpy_dirs, patched_source, sample_records, spec
 
@@ -32,7 +31,7 @@ STUBS = [  # IBM services and CardDemo assembler routines the batch programs cal
     (["-x", "-I", str(HARNESS / "cpy"), "-o", "LGDRV", str(HARNESS / "LGDRV.cob")], "LGDRV"),
 ]
 GEN = BUILD / "gen"
-_compiling = threading.Lock()
+SAFE = "one at a time"  # in every stamp, so that a program built before builds took turns is built again
 
 
 def _stale(target: Path, stamp: str) -> bool:
@@ -46,14 +45,14 @@ def _mark(target: Path, stamp: str) -> None:
     target.with_name(target.name + ".stamp").write_text(stamp)
 
 
+@one_at_a_time  # tests of changed copies run at the same time and share the loaders
 def _compile(args: list[str], target: Path, stamp: str, cwd: Path = BUILD) -> None:
-    with _compiling:  # tests of changed copies run at the same time and share the loaders
-        if not _stale(target, stamp):
-            return
-        p = cobc(args, cwd=cwd)
-        if p.returncode != 0:
-            raise CompileError(f"{target.name}: {(p.stderr or p.stdout).strip()[:2000]}")
-        _mark(target, stamp)
+    if not _stale(target, stamp):
+        return
+    p = cobc(args, cwd=cwd)
+    if p.returncode != 0:
+        raise CompileError(f"{target.name}: {(p.stderr or p.stdout).strip()[:2000]}")
+    _mark(target, stamp)
 
 
 def _build_stubs() -> None:
@@ -88,6 +87,7 @@ def fault_env(mid: str, files: dict) -> dict[str, str]:
     return {"LG_IO_FAULT": ":".join(parse_fault(mid, files[IO_FAULT])), "LD_PRELOAD": str(BUILD / "IOFAULT.so")}
 
 
+@one_at_a_time
 def build(mid: str) -> None:
     _build_stubs()
     GEN.mkdir(exist_ok=True)
@@ -98,8 +98,8 @@ def build(mid: str) -> None:
         text = patched_source(m)
         extra = [str(d) for d in cpy_dirs(m) if d != CPY]  # an upload's own copybooks come first
         cpys = "".join(sorted(f"{p.name}{p.stat().st_mtime_ns}" for d in cpy_dirs(m) for p in d.iterdir()))
-        stamp = hashlib.sha256((text + cpys + " ".join(COB_FLAGS + extra)).encode("latin-1")).hexdigest()
-        (BUILD / f"{m}.cbl").write_text(text, encoding="latin-1")  # gcov maps lines to this copy
+        stamp = hashlib.sha256((text + cpys + " ".join(COB_FLAGS + extra) + SAFE).encode("latin-1")).hexdigest()
+        put(BUILD / f"{m}.cbl", text)  # gcov maps lines to this copy
         inc = [a for d in extra for a in ("-I", d)]
         _compile(["-m", *inc, *COB_FLAGS, "-o", f"{m}.so", f"{m}.cbl"], BUILD / f"{m}.so", stamp)
 
@@ -109,8 +109,8 @@ def _build_region_program(mid: str) -> None:
     mainframe.write_copybooks()
     text = mainframe.translate(mid, patched_source(mid))[0]
     flags = [*COB_FLAGS[:-1], str(mainframe.SCREEN_CPY), f"-ftext-column={mainframe.WIDTH + 20}"]
-    stamp = hashlib.sha256((text + "".join(mainframe.copybooks()[0].values()) + " ".join(flags)).encode("latin-1")).hexdigest()
-    (BUILD / f"{mid}.cbl").write_text(text, encoding="latin-1", newline="\n")
+    stamp = hashlib.sha256((text + "".join(mainframe.copybooks()[0].values()) + " ".join(flags) + SAFE).encode("latin-1")).hexdigest()
+    put(BUILD / f"{mid}.cbl", text)
     if _stale(BUILD / f"{mid}.so", stamp):
         with tempfile.TemporaryDirectory() as tmp:  # cobc writes in tiny pieces: minutes on a WSL Windows drive, a second here
             shutil.copy(BUILD / f"{mid}.cbl", tmp)
@@ -208,12 +208,13 @@ PROCEDURE DIVISION.
 """
 
 
+@one_at_a_time
 def _ix_tool(mode: str, reclen: int, key: tuple[int, int], alts: list) -> Path:
     sig = f"{reclen}_{key[0]}_{key[1]}" + "".join(f"_{o}_{n}{'d' if d else ''}" for o, n, d in alts)
     name = f"{'LD' if mode == 'load' else 'UL'}{hashlib.sha1(sig.encode()).hexdigest()[:6].upper()}"
     exe = GEN / name
     src = _ix_program(name, mode, reclen, key, alts)
-    (GEN / f"{name}.cob").write_text(src)
+    put(GEN / f"{name}.cob", src)
     _compile(["-x", "-free", "-o", name, f"{name}.cob"], exe, hashlib.sha256(src.encode()).hexdigest(), cwd=GEN)
     return exe
 
