@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, type Record_, type TestCase } from '../api'
+import { api, type Planted, type Record_, type TestCase } from '../api'
 import InputsEditor from '../components/InputsEditor'
 import type { Focus } from '../CodeView'
 import { useStore } from '../store'
-import { Button, Chip, Empty, ErrorPanel, Panel, SkeletonRows, armLines, lineClaims, paragraphsRun } from '../ui'
+import { Button, Chip, Empty, ErrorPanel, Panel, SkeletonRows, armLines, lineClaims, onlyHere, paragraphsRun } from '../ui'
 import Split from './Split'
 
 export default function Review() {
@@ -16,6 +16,9 @@ export default function Review() {
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState<null | 'edit' | 'new'>(null)
 
+  const [planted, setPlanted] = useState<Record<string, Planted[]>>({})
+
+  useEffect(() => { api.report().then((r) => setPlanted(r.cobol_mutation?.only ?? {})).catch(() => {}) }, [])
   const load = () => { setErr(null); api.tests().then((t) => { setTests(t); if (t.length && !sel) setSel(t[0].id) }).catch(setErr) }
   useEffect(load, [])
   useEffect(() => { if (s.analysis == null) api.analyze().then(s.setAnalysis).catch(() => {}) }, [])
@@ -94,6 +97,7 @@ export default function Review() {
                 : <><Chip tone="warn">Unverified</Chip> {who[0].toUpperCase() + who.slice(1)} claimed <span className="font-mono">{t.target_arm}</span>, but the run hit {t.run.arms_hit.length} other arms. Review before accepting.</>}
             </div>
             <Why t={t} arm={arm} who={who} paragraphs={s.analysis?.paragraphs ?? []} />
+            {t.run && <Keep only={onlyHere(t, tests ?? [])} planted={planted[t.id] ?? []} />}
             <dl className="grid grid-cols-5 border border-line rounded-[4px] text-[13px]">
               {[['Model', t.provenance.model], ['Round', t.round], ['Run', t.run?.run_id], ['Job', t.provenance.job_id], ['Created', t.provenance.created_at]].map(([k, v], i) => (
                 <div key={k as string} className={`px-3 py-1.5 ${i ? 'border-l border-line' : ''}`}><dt className="text-xs text-muted">{k}</dt><dd className="font-mono truncate">{v ?? '-'}</dd></div>
@@ -136,6 +140,22 @@ function Records({ title, rows }: { title: string; rows: Record_[] | string }) {
           <tbody>{rows.map((r, i) => <tr key={i}>{cols.map((c) => <td key={c} className={`font-mono whitespace-nowrap ${r[c] === '<masked>' ? 'text-muted italic' : ''}`}>{String(r[c] ?? '')}</td>)}</tr>)}</tbody>
         </table>
       </div>
+    </div>
+  )
+}
+
+/** What the suite would lose without this test. */
+export function Keep({ only, planted }: { only: ReturnType<typeof onlyHere>; planted: Planted[] }) {
+  return (
+    <div className="border border-line rounded-[4px] px-3 py-2 text-sm">
+      <div className="text-xs text-muted mb-0.5">What only this test does</div>
+      {!only.arms.length && !only.lines.length && !planted.length
+        ? <span className="text-muted">Other tests reach every line and branch arm it reaches. It can still notice mistakes they miss, because its values differ.</span>
+        : <ul className="space-y-1">
+          {only.arms.length > 0 && <li>Reaches <b>{only.arms.length} branch arm{only.arms.length === 1 ? '' : 's'}</b> no other test reaches: <span className="font-mono">{only.arms.slice(0, 8).join(', ')}{only.arms.length > 8 ? ', …' : ''}</span></li>}
+          {only.lines.length > 0 && <li>Runs <b>{only.lines.length} line{only.lines.length === 1 ? '' : 's'}</b> no other test runs, from <span className="font-mono">L{Math.min(...only.lines)}</span></li>}
+          {planted.length > 0 && <li>Notices <b>{planted.length} planted bug{planted.length === 1 ? '' : 's'}</b> the other accepted tests missed: {planted.slice(0, 4).map((p) => <div key={`${p.line}${p.change}`} className="ml-4"><span className="font-mono">L{p.line}</span> {p.change}</div>)}{planted.length > 4 && <div className="ml-4 text-muted">and {planted.length - 4} more</div>}</li>}
+        </ul>}
     </div>
   )
 }

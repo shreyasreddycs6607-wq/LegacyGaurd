@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ApiError, type ErrorCode } from './api'
+import { ApiError, type ErrorCode, type TestCase } from './api'
 
 export function Button({ children, onClick, disabled, variant = 'primary', title }: {
   children: ReactNode; onClick?: () => void; disabled?: boolean; variant?: 'primary' | 'secondary' | 'danger' | 'pass'; title?: string
@@ -117,6 +117,13 @@ type Span = { start: number | null; end: number | null }
 
 /** Line numbers a rationale cites ("line 233", "lines 230-235", "L233"), each checked against the parser:
  *  inside the targeted arm or on its branch line, only reached by the run, or contradicted. */
+/** Arms and lines that no other test (rejected ones aside) reaches: what the suite loses without this one. */
+export function onlyHere(t: TestCase, tests: TestCase[]) {
+  const others = tests.filter((x) => x.id !== t.id && x.decision !== 'rejected' && x.run)
+  const alone = <T,>(of: (x: TestCase) => T[]) => { const seen = new Set(others.flatMap(of)); return of(t).filter((v) => !seen.has(v)) }
+  return { arms: alone((x) => x.run?.arms_hit ?? []), lines: alone((x) => x.run?.lines_hit ?? []) }
+}
+
 export function lineClaims(text: string, arm: Span | undefined, branchLine: number | undefined, hit: number[] = []) {
   const cited = new Set<number>()
   for (const m of text.matchAll(/\b(?:lines?|L)\s*(\d+)(?:\s*(?:-|to|through)\s*(\d+))?/gi)) {

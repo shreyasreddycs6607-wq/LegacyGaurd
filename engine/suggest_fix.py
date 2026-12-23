@@ -2,7 +2,8 @@
 
 Gemini proposes a one-snippet patch. We never trust it: the snippet must occur exactly once in the
 translation, cited COBOL lines must exist, and the patched translation is re-run on every accepted
-test. Only that re-run decides "verified".
+test, then on new inputs the tests never used, because a patch can fit the tests and nothing else.
+Only those re-runs decide "verified".
 """
 import ast
 import copy
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from engine import config
 from engine.analyze import numbered_source
+from engine.fresh import fresh_cases
 from engine.gemini_client import GeminiUnavailable, ReplayMiss, call_json, provider
 from runner import programs
 from runner.mutate import try_code
@@ -150,4 +152,12 @@ def _attempt(r: dict, py: str, cases: list[dict], mid: str) -> tuple[dict, str]:
         return out, out["problem"]
     out["after"] = {"passed": res["tests_passed"], "run": res["tests_run"]}
     out["verified"] = res["tests_passed"] == res["tests_run"]
+    if out["verified"] and (new := fresh_cases(mid, cases)):
+        res = try_code(mid, patched, new)
+        out["fresh"] = {"passed": res["tests_passed"], "run": res["tests_run"]}
+        if res["diffs"] or res.get("timed_out"):
+            out["verified"] = False
+            out["problem"] = (f"It fits every accepted test, but on {res['tests_run'] - res['tests_passed']} of {res['tests_run']} "
+                              "new inputs it still differs from the original.")
+            return out, out["problem"] + f" Those differences:\n{_rows(res['diffs'])}"
     return out, f"{res['tests_passed']} of {res['tests_run']} tests match. Remaining differences:\n{_rows(res['diffs'])}"

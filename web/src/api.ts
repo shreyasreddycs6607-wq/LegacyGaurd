@@ -49,10 +49,14 @@ export type TestCase = {
 }
 export type Diff = { test_id: string; file: string; record: number | null; field: string; expected: string; actual: string }
 export type ParityReport = { translation: 'correct' | 'bug'; tests_run: number; tests_passed: number; diffs: Diff[]; note: string; not_compared?: number }
+/** The translation on random new inputs that no accepted test holds. */
+export type FreshResult = { tests_run: number; tests_passed: number; seed: number; diffs: Diff[]; smallest: SmallestInput | null }
 export type FixSuggestion = {
   needed: boolean; message?: string; file?: string; cause?: string; cobol_lines?: number[]
   original?: string; replacement?: string; verified?: boolean; problem?: string
   before?: { passed: number; run: number }; after?: { passed: number; run: number } | null
+  /** New inputs the accepted tests never used, run once every accepted test matches. */
+  fresh?: { passed: number; run: number }
 }
 export type ReportRow = {
   source: 'sample_data' | 'baseline' | 'legacyguard'; line_pct: number | null; arm_pct: number | null
@@ -71,9 +75,14 @@ export type PortfolioProgram = ModuleInfo & {
   parity: { passed: number; run: number; bug_passed: number; bug_caught: boolean } | { error: string } | null
   mutation: { caught: number; mutants: number } | null; calls: string[]; transfers: string[]; copies: string[]
 }
-export type MutationScore = { module: string; mutants: number; of: number; caught: number; survivors: { line: number; change: string; code?: string }[]; tests: number; note: string }
+export type MutationScore = { module: string; mutants: number; of: number; caught: number; survivors: Planted[]; tests: number; note: string; only?: Record<string, Planted[]> }
+export type Planted = { line: number; change: string; code?: string }
 export type LostDigits = { module: string; watched: number; tests: number; lost: { line: number; code: string; fields: string[]; tests: string[] }[] }
-export type SmallestInput = { test_id: string; records_before: number; records: number; runs: number; finished: boolean; inputs: Record<string, Record<string, string>[]>; diff: Diff; note: string }
+export type SmallestInput = { test_id: string; records_before: number; records: number; runs: number; finished: boolean; inputs: Record<string, Record<string, string>[]>; diff: Diff; note: string
+  /** Input files that were not there at all. */
+  absent?: string[]
+  /** The same input with one value changed a little, on which both programs agree. */
+  near?: { file: string; record: number; field: string; differs: string; matches: string } | null }
 
 export type Report = {
   rows: ReportRow[]; runs: ReportRun[]; assumptions: string[]
@@ -139,6 +148,7 @@ export const api = {
   cobolMutation: () => call<MutationScore>('POST', `/api/modules/${moduleRef.id}/cobol-mutation`),
   lostDigits: () => call<LostDigits>('POST', `/api/modules/${moduleRef.id}/lost-digits`),
   smallest: (translation: 'correct' | 'bug') => call<SmallestInput>('POST', `/api/modules/${moduleRef.id}/parity/smallest`, { translation }),
+  fresh: (translation: 'correct' | 'bug') => call<FreshResult>('POST', `/api/modules/${moduleRef.id}/parity/fresh`, { translation }),
   suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${moduleRef.id}/parity/suggest-fix`, { translation }),
   report: () => call<Report>('GET', `/api/modules/${moduleRef.id}/report`),
   reportPdfUrl: () => `${API_BASE}/api/modules/${moduleRef.id}/report?format=pdf`,
@@ -210,7 +220,7 @@ async function fixture<T>(method: string, path: string, body?: any): Promise<T> 
     needed: true, file: 'translations/cbact04c_bug.py', cause: 'The Python rounds the interest to 2 places. The COBOL COMPUTE has no ROUNDED, so it truncates.',
     cobol_lines: [467], original: 'Decimal(str(round(float(balance * rate) / 1200, 2)))',
     replacement: '((balance * rate) / 1200).quantize(Decimal("0.01"), rounding=ROUND_DOWN)',
-    verified: true, before: { passed: 0, run: 1 }, after: { passed: 1, run: 1 } })
+    verified: true, before: { passed: 0, run: 1 }, after: { passed: 1, run: 1 }, fresh: { passed: 40, run: 40 } })
   if (p.endsWith('/parity')) {
     if (!testsFor().some((t) => t.decision === 'accepted')) throw new ApiError('invalid_input', 'No accepted tests yet. Accept tests on the Review screen first.')
     return out(body.translation === 'bug' ? parityBugFx : parityOkFx)

@@ -26,8 +26,9 @@ def test_a_rounding_bug_comes_down_to_one_balance_and_one_rate():
     (balance,), (rate,) = s["inputs"]["TCATBALF"], s["inputs"]["DISCGRP"]
     assert balance["TRAN-CAT-BAL"] == "1000.40" and rate["DIS-INT-RATE"] == "15.00"
     assert (s["diff"]["expected"], s["diff"]["actual"]) == ("12.50", "12.51")
+    assert s["near"] == {"file": "TCATBALF", "record": 0, "field": "TRAN-CAT-BAL", "differs": "1000.40", "matches": "1000.39"}
     text = shrink.as_text(s)
-    assert "1000.40" in text and "COBOL gave '12.50', Python gave '12.51'" in text
+    assert "1000.40" in text and "TRAN-CAT-BAL 1000.39 instead of 1000.40 both" in text and "COBOL gave '12.50', Python gave '12.51'" in text
 
 
 @pytest.mark.skipif(shutil.which("cobc") is None, reason="needs GnuCOBOL")

@@ -463,6 +463,17 @@ def parity_smallest(mid: str, body: dict):
     return {**small, "note": "Evidence within the tested inputs. Inputs outside them were not checked."}
 
 
+@app.post("/api/modules/{mid}/parity/fresh")
+def parity_fresh(mid: str, body: dict):
+    """The translation against the original on new random inputs that no accepted test holds."""
+    _module(mid)
+    tr = _translation(body)
+    if not translations_for(mid):
+        raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
+    from engine.fresh import fresh
+    return fresh(mid, tr, _parity_cases(mid))
+
+
 _PARITY_CACHE: dict[tuple, dict] = {}
 
 

@@ -3,11 +3,13 @@ long as the same field still comes out wrong (delta debugging). GnuCOBOL is run 
 expected side is always the original's own output. No AI here."""
 import tempfile
 import time
+from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 from runner import genrun, programs
 from runner.codec import decode, encode
-from runner.parity import _layout, check, comparable
+from runner.parity import _layout, _output_keys_for, check, comparable
 from runner.paths import MISSING
 from runner.programs import sample_records
 from runner.run import run_test
@@ -46,17 +48,23 @@ def _smallest(mid: str, translation: str, cases: list[dict], budget: float, lib:
     keys = programs.spec(mid).inputs
     files = {**{k: sample_records(mid, k) for k in keys}, **case["files"]}
 
-    def holds(changed: dict) -> bool:
-        nonlocal runs, best
+    def run(changed: dict) -> tuple[list[dict], tuple] | None:
+        """The differences, and the return code with the number of records written."""
+        nonlocal runs
         if time.monotonic() > until:
-            return False
+            return None
         runs += 1
         try:
             r = run_test(changed, module=mid, lib=lib)
         except Exception:  # not an input the original can run on
-            return False
+            return None
         golden = {**r, "stdout": r.get("sysout", "")}
         diffs = check(translation, [{"test_id": case["test_id"], "files": changed, "golden": golden}], mod=mid)["diffs"]
+        return diffs, (r["rc"], *(len(golden[k].splitlines() if k == "stdout" else golden[k]) for k in _output_keys_for(mid)))
+
+    def holds(changed: dict) -> bool:
+        nonlocal best
+        diffs = (run(changed) or ([], ()))[0]
         same = next((d for d in diffs if (d["file"], d["field"]) == want), None)
         if same:
             best = (changed, same)
@@ -73,9 +81,45 @@ def _smallest(mid: str, translation: str, cases: list[dict], budget: float, lib:
             for n in range(len(files[key])):
                 files = {**files, key: [*files[key][:n], _emptied(mid, key, files, n, holds), *files[key][n + 1:]]}
     small, diff = best
-    return {"test_id": case["test_id"], "records_before": before,
+    done = time.monotonic() <= until
+    return {"test_id": case["test_id"], "records_before": before, "absent": [k for k in keys if small[k] == MISSING], "near": _near(mid, {k: small[k] for k in keys}, small, run),
             "records": sum(len(small[k]) for k in keys if small[k] != MISSING), "runs": runs,
-            "finished": time.monotonic() <= until, "inputs": {k: _shown(mid, k, small[k]) for k in keys if small[k] != MISSING}, "diff": diff}
+            "finished": done, "inputs": {k: _shown(mid, k, small[k]) for k in keys if small[k] != MISSING}, "diff": diff}
+
+
+def _next_to(f, v) -> list[tuple[int, object]]:
+    """Values close to v with how far away they are: one or a few last digits, or days for a date."""
+    if f.kind != "X":
+        return [(n, v - s * Decimal(n).scaleb(-f.decimals)) for n in (1, 2, 5, 10, 100) for s in (1, -1)] if v else []
+    try:
+        day = date.fromisoformat(v)
+    except ValueError:
+        return []
+    return [(n, (day - timedelta(s * n)).isoformat()) for n in (1, 2, 5, 10, 100) for s in (1, -1)]
+
+
+def _near(mid: str, inputs: dict, small: dict, run) -> dict | None:
+    """The same input with one value slightly changed on which both programs agree. Seen next to the one that differs
+    it shows what the mistake depends on. A change after which the original writes fewer records does not count."""
+    if not (at := run(small)):
+        return None
+    tries = []
+    for key, recs in inputs.items():
+        for n, rec in enumerate(recs if recs != MISSING else []):
+            try:
+                values = decode(lay := _layout(key, mid), rec)
+            except ValueError:
+                continue
+            tries += [(not f.decimals, far, key, n, f, values, v) for f in lay for far, v in _next_to(f, values[f.name])]
+    for _, _, key, n, f, values, v in sorted(tries, key=lambda t: t[:2]):  # amounts before keys, nearest first
+        try:
+            text = encode(_layout(key, mid), {**values, f.name: v})
+        except ValueError:
+            continue
+        got = run({**small, key: [*small[key][:n], text, *small[key][n + 1:]]})
+        if got and not got[0] and got[1] == at[1]:
+            return {"file": key, "record": n, "field": f.name, "differs": str(values[f.name]), "matches": str(v)}
+    return None
 
 
 def _emptied(mid: str, key: str, files: dict, n: int, holds) -> str:
@@ -121,5 +165,7 @@ def as_text(s: dict) -> str:
     """The smallest input in a few lines, for a prompt."""
     rows = "\n".join(f"  {k}: {row}" for k, recs in s["inputs"].items() for row in recs)
     d = s["diff"]
+    near = s.get("near")
     return (f"The smallest input that still shows a difference (fields not listed are blank or zero):\n{rows}\n"
-            f"On it, {d['file']} {d['field']}: COBOL gave {str(d['expected'])[:300]!r}, Python gave {str(d['actual'])[:300]!r}")
+            f"On it, {d['file']} {d['field']}: COBOL gave {str(d['expected'])[:300]!r}, Python gave {str(d['actual'])[:300]!r}"
+            + (f"\nWith {near['field']} {near['matches']} instead of {near['differs']} both give the same output." if near else ""))
