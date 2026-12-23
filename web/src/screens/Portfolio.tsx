@@ -45,7 +45,7 @@ export default function Portfolio() {
               <tbody>{shown.map((r) => (
                 <tr key={r.id} onClick={() => setSel(r.id === sel ? null : r.id)} className={`cursor-pointer ${r.id === sel ? 'bg-tint' : 'hover:bg-page'}`}>
                   <td className="font-mono font-semibold">{r.id}</td>
-                  <td><Chip tone={TONE[r.status]}>{r.status}</Chip>{r.status !== 'ready' && <div className="text-xs text-muted mt-0.5 max-w-xs truncate" title={r.reason}>{r.reason.split('\n')[0]}</div>}</td>
+                  <td><Chip tone={TONE[r.status]}>{r.status}</Chip>{(r.status !== 'ready' || r.reason.includes('stand-in')) && <div className="text-xs text-muted mt-0.5 max-w-xs truncate" title={r.reason}>{r.reason.split('\n')[0]}</div>}</td>
                   <td className="font-mono">{pct(r.line_pct)}</td><td className="font-mono">{pct(r.arm_pct)}</td>
                   <td className="font-mono">{r.tests ? `${r.accepted}/${r.tests}` : '-'}</td>
                   <td className="font-mono">{!r.parity ? <span className="text-muted">{r.translation ? 'no accepted tests' : '-'}</span>

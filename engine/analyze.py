@@ -43,7 +43,7 @@ def build_prompt(text: str, pm: dict, mid: str = "CBACT04C") -> str:
                   else f"   arm {a['id']}: no statements of its own" for a in b["arms"])
         for b in pm["branches"])
     paras = "\n".join(f"{p['name']} (starts line {p['start']})" for p in pm["paragraphs"])
-    return f"""You are helping a modernization engineer understand the legacy COBOL batch program {mid}.
+    return f"""You are helping a modernization engineer understand the legacy COBOL {programs.kind(mid)} {mid}.
 The line numbers, paragraphs and branches below come from a deterministic parser and are correct.
 
 Return JSON with:

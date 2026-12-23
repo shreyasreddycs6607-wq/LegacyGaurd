@@ -1,12 +1,12 @@
 # Pilot outline: all CardDemo batch programs
 
-The prototype covers one module, CBACT04C. This is how a pilot would take the same method to a
+The 13 batch programs now run in the prototype; the online programs run on a stand-in for CICS, DB2, IMS and MQ. This is how a pilot would take the same method to a
 larger public codebase. Everything below is a plan, not a measured result.
 
 ## Scope
 AWS CardDemo (Apache-2.0) has 12 batch COBOL programs in `app/cbl` (CBACT01C-04C, CBCUS01C,
 CBTRN01C-03C, CBSTM03A/B, CBEXPORT, CBIMPORT), about 4,500 lines together. None of them use
-EXEC CICS or EXEC SQL, so all can run on GnuCOBOL. The online CICS screens are out of scope.
+EXEC CICS or EXEC SQL, so all can run on GnuCOBOL. The online CICS screens are out of scope of the pilot.
 
 ## What changes per program, and what does not
 | Part | Reused as is | Work per program |

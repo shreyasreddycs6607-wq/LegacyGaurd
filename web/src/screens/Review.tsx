@@ -99,16 +99,19 @@ export default function Review() {
                 <div key={k as string} className={`px-3 py-1.5 ${i ? 'border-l border-line' : ''}`}><dt className="text-xs text-muted">{k}</dt><dd className="font-mono truncate">{v ?? '-'}</dd></div>
               ))}
             </dl>
-            <h3 className="text-sm font-semibold">Inputs ({who === 'the engineer' ? 'written by an engineer' : src === 'layout' ? 'layout values by LegacyGuard' : who === 'LegacyGuard' ? 'fault injection by LegacyGuard' : `proposed by ${who}`}{t.edits ? `, edited ${t.edits} time${t.edits > 1 ? 's' : ''}` : ''})</h3>
+            <h3 className="text-sm font-semibold">Inputs ({who === 'the engineer' ? 'written by an engineer' : src === 'layout' ? 'written by LegacyGuard, not Gemini' : who === 'LegacyGuard' ? 'fault injection by LegacyGuard' : `proposed by ${who}`}{t.edits ? `, edited ${t.edits} time${t.edits > 1 ? 's' : ''}` : ''})</h3>
             {mode === 'edit'
               ? <InputsEditor key={t.id} initial={t.inputs} onCancel={() => setMode(null)} onSave={(inputs) => api.edit(t.id, inputs).then(upsert)} />
               : Object.entries(t.inputs).map(([f, rows]) => <Records key={f} title={f} rows={rows} />)}
             <h3 className="text-sm font-semibold">Expected outputs (produced by GnuCOBOL{t.run ? `, rc ${t.run.rc}, ${t.run.duration_ms} ms` : ''})</h3>
             {!t.run ? <div className="text-sm text-muted">Not run yet.</div> : (
               <>
-                {Object.entries(t.run.outputs).map(([f, rows]) => rows.length
-                  ? <Records key={f} title={rows.length > 5 ? `${f} (first 5 of ${rows.length})` : f} rows={rows.slice(0, 5)} />
-                  : <div key={f} className="text-sm font-mono">{f}: no records written</div>)}
+                {Object.entries(t.run.outputs).map(([f, rows]) => {
+                  const cap = f === 'SCREENOUT' || f === 'EVENTS' ? 20 : 5
+                  return rows.length
+                  ? <Records key={f} title={rows.length > cap ? `${f} (first ${cap} of ${rows.length})` : f} rows={rows.slice(0, cap)} />
+                  : <div key={f} className="text-sm font-mono">{f}: no records written</div>
+                })}
                 {t.run.stdout && <details className="text-sm"><summary className="cursor-pointer text-muted">Program output</summary><pre className="font-mono text-[13px] whitespace-pre-wrap bg-page border border-line p-2 max-h-48 overflow-auto">{t.run.stdout}</pre></details>}
               </>
             )}
@@ -121,9 +124,9 @@ export default function Review() {
 
 function Records({ title, rows }: { title: string; rows: Record_[] | string }) {
   if (rows === 'missing') return <div className="text-sm"><span className="font-mono font-semibold">{title}</span>: <Chip tone="warn">missing</Chip> <span className="text-muted">The file is not there when the program runs, so its OPEN fails.</span></div>
-  if (typeof rows === 'string') return <div className="text-sm"><Chip tone="warn">I/O failure</Chip> <span className="font-mono font-semibold">{rows}</span> <span className="text-muted">This file operation returns an error status; everything else uses the shipped sample data. It is not compared with the Python translation, which has no file operations.</span></div>
+  if (typeof rows === 'string') return <div className="text-sm"><Chip tone="warn">I/O failure</Chip> <span className="font-mono font-semibold">{rows}</span> <span className="text-muted">This file operation returns an error status; everything else runs as usual. It is not compared with the Python translation, which has no file operations.</span></div>
   if (!rows?.length) return null
-  const cols = Object.keys(rows[0])
+  const cols = [...new Set(rows.flatMap(Object.keys))] // a later screen step can fill in fields the first one left out
   return (
     <div>
       <div className="font-mono text-xs font-semibold mb-1">{title}</div>

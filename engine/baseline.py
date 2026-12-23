@@ -83,7 +83,7 @@ SOURCE
 {numbered_source(SOURCE.read_text())}
 """
     _, out_prop, out_key, fields = schema_for(module)
-    return f"""Write 10 unit tests for the COBOL batch program {module} below, covering as much of its
+    return f"""Write 10 unit tests for the COBOL {programs.kind(module)} {module} below, covering as much of its
 logic as you can. For each test give the input records as JSON field values (copybook field names,
 files {", ".join(programs.spec(module).inputs)}; a file you omit uses the shipped sample data) and `{out_prop}` with
 the EXPECTED {"DISPLAY output lines" if out_key == "stdout" else out_key + " output records"} containing the fields {", ".join(fields)} as strings.

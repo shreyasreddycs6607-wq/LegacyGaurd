@@ -267,7 +267,8 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
             log(f"After fault injection: lines {s['line_pct']}%, arms {arms_text(s)}")
         if config.LAYOUT_ROUND:
             # Boundary values per PIC and seeded random records, from the layouts alone.
-            keep_new(layout_tests(mid), "layout", "Layout round", "boundary and random records from the record layouts")
+            keep_new(layout_tests(mid), "layout", "Layout round", "screen conversations and boundary records" if "SCREEN" in programs.spec(mid).extras
+                     else "boundary and random records from the record layouts")
             # Then each READ, WRITE, REWRITE and CLOSE made to fail (runner/harness/IOFAULT.c).
             keep_new(io_fault_tests(mid), "fault-injection", "I/O failure round", "file operations made to fail")
         for a in arms:

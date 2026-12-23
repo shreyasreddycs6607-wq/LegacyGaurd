@@ -71,5 +71,5 @@ flowchart LR
 
 ## Limits
 
-Batch programs only (no CICS or DB2). ASCII sample data. GnuCOBOL is not the mainframe runtime, so a
+CICS, DB2, IMS and MQ are a stand-in (`runner/region.py`), not the IBM products. ASCII sample data. GnuCOBOL is not the mainframe runtime, so a
 pilot would also compare against mainframe output. The web app runs one generation job at a time.

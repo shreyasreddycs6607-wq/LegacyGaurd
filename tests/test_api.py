@@ -137,10 +137,10 @@ CICS = (b"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. ONLINE1.\n       P
 def test_modules_registry(client):
     mods = {m["id"]: m for m in client.get("/api/modules").json()["modules"]}
     assert len(mods) == 44  # every CardDemo program, each with a status and, if it cannot run, why
-    assert sum(m["status"] == "ready" for m in mods.values()) == 13
+    assert sum(m["status"] == "ready" for m in mods.values()) == 43  # all but the one subroutine
     assert mods["CBSTM03B"]["status"] == "subroutine" and "CBSTM03A" in mods["CBSTM03B"]["reason"]
-    assert mods["COSGN00C"]["status"] == "unsupported" and "CICS" in mods["COSGN00C"]["reason"]
-    assert mods["PAUDBLOD"]["status"] == "unsupported" and "IMS" in mods["PAUDBLOD"]["reason"]
+    for mid, runtime in (("COSGN00C", "CICS"), ("PAUDBLOD", "IMS")):  # these say what they run on instead of a mainframe
+        assert runtime in mods[mid]["reason"] and "stand-in" in mods[mid]["reason"] and "not on a mainframe" in mods[mid]["reason"]
     assert "WORKING-STORAGE" in mods["CBEXPORT"]["reason"]  # a ready program with a patch says so
     r = client.post("/api/modules", files={"file": ("online1.cbl", CICS, "text/plain")})
     assert r.status_code == 400 and r.json()["error"] == "invalid_input" and "CICS" in r.json()["message"]
@@ -208,8 +208,9 @@ def test_load_another_bundled_program_and_read_its_patched_source(client):
     assert client.post("/api/modules", json={"sample": "cbtrn02c"}).json() == {"module_id": "CBTRN02C", "status": "ready"}
     src = client.get("/api/modules/CBSTM03A/source").json()["source"].split("\n")
     assert src[265][6] == "*" and "PSA-BLOCK" in src[265]  # line 266, commented out by the compatibility patch
-    r = client.post("/api/modules", json={"sample": "COSGN00C"})
-    assert r.status_code == 400 and "CICS" in r.json()["message"]
+    assert client.post("/api/modules", json={"sample": "COSGN00C"}).json()["status"] == "ready"  # runs on the CICS stand-in
+    r = client.post("/api/modules", json={"sample": "CBSTM03B"})
+    assert r.status_code == 400 and "CBSTM03A" in r.json()["message"]
 
 
 def test_report_shows_only_the_requested_modules_evaluation(client, monkeypatch):

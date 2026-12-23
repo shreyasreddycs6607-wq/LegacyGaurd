@@ -168,6 +168,9 @@ def portfolio(rows: list[dict], res: dict) -> bytes:
     d.grid(("Program", "Line", "Arm", "Tests accepted", "Parity: tests that match", "Planted bug", "Mutants caught"),
            [line(r) for r in ready], (16, 10, 10, 15, 20, 14, 15))
     d.para("A dash means not measured yet. Coverage is from each program's latest finished generation.")
+    if on_stand_in := [r["id"] for r in ready if "stand-in" in r["reason"]]:
+        d.para(f"These {len(on_stand_in)} need CICS, DB2, IMS or MQ and run on LegacyGuard's stand-in for those, not on a mainframe: "
+               + ", ".join(on_stand_in) + ".")
     d.section("Evaluation: sample data, one-shot Gemini baseline and LegacyGuard")
     ev = [(m["module"], *_eval_row(r)) for m in res.get("modules", []) for r in m["rows"]]
     if ev:

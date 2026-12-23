@@ -1,4 +1,4 @@
-"""Every CardDemo batch program: spec read from its source, and a real GnuCOBOL run with coverage."""
+"""Every CardDemo program: spec read from its source, and a real GnuCOBOL run with coverage."""
 import shutil
 
 import pytest
@@ -15,7 +15,8 @@ def test_catalog_classifies_all_44_programs():
     cat = {c["id"]: c for c in programs.catalog()}
     assert len(cat) == 44
     by = {s: sorted(m for m, c in cat.items() if c["status"] == s) for s in ("ready", "subroutine", "unsupported")}
-    assert by["ready"] == sorted(programs.BATCH) and by["subroutine"] == ["CBSTM03B"] and len(by["unsupported"]) == 30
+    assert by["ready"] == sorted(programs.BATCH) and by["subroutine"] == ["CBSTM03B"] and by["unsupported"] == []
+    assert len(by["ready"]) == 43
     assert "DB2" in cat["COBTUPDT"]["reason"] and "MQ" in cat["CODATE01"]["reason"]
 
 
@@ -61,7 +62,7 @@ def test_ix_program_has_a_key_field_at_its_offset():
 
 @needs_cobc
 @pytest.mark.parametrize("mid", [m for m in programs.BATCH if m != "CBACT04C"])
-def test_every_batch_program_runs_on_its_sample_data(mid):
+def test_every_program_runs_on_its_sample_data(mid):
     r = genrun.run(mid)
     assert r["rc"] in (0, 4), r["stdout"][-500:]  # CBTRN02C ends with 4 when it rejects transactions
     assert r["lines_hit"] and set(r["lines_hit"]) <= set(r["executable"])
