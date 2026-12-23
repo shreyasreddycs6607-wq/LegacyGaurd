@@ -5,7 +5,7 @@ export function Button({ children, onClick, disabled, variant = 'primary', title
   children: ReactNode; onClick?: () => void; disabled?: boolean; variant?: 'primary' | 'secondary' | 'danger' | 'pass'; title?: string
 }) {
   const v = {
-    primary: 'bg-ink text-page border-rule hover:bg-accent hover:border-accent',
+    primary: 'bg-accent text-surface border-accent hover:bg-ink hover:border-ink',
     secondary: 'bg-surface text-ink border-rule hover:bg-page',
     danger: 'bg-fail-bg text-fail border-fail-border hover:bg-fail/20',
     pass: 'bg-pass-bg text-pass border-pass-border hover:bg-pass/20',
@@ -32,7 +32,7 @@ export function Chip({ tone, children, title }: { tone: 'pass' | 'fail' | 'warn'
 
 export function Panel({ title, actions, children, className = '' }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`bg-surface border-2 border-rule rounded-[6px] overflow-hidden ${className}`}>
+    <section className={`bg-surface border border-rule rounded-[3px] overflow-hidden ${className}`}>
       {(title || actions) && (
         <header className="flex items-center gap-3 px-4 py-2.5 border-b border-line">
           <h2 className="text-lg font-bold flex-1">{title}</h2>{actions}
@@ -133,3 +133,6 @@ export function lineClaims(text: string, arm: Span | undefined, branchLine: numb
 /** Paragraphs that contain at least one line the run hit, in source order. */
 export const paragraphsRun = (paras: { name: string; start: number; end: number }[], hit: number[] = []) =>
   paras.filter((p) => hit.some((l) => l >= p.start && l <= p.end)).map((p) => p.name)
+
+/** A percentage without decimals, rounded down so 99.7 never reads as 100%. */
+export const wholePct = (v: number) => `${Math.floor(v)}%`

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, moduleRef, type FixSuggestion, type MutationScore, type TranslationSource, type TryResult } from '../api'
+import { api, moduleRef, type Diff, type FixSuggestion, type MutationScore, type TranslationSource, type TryResult } from '../api'
 import { useStore } from '../store'
 import { Button, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
 
@@ -88,6 +88,7 @@ export default function Parity() {
               <div className="text-sm text-muted mt-0.5">{res.diffs.length} field differences. Clock fields such as TRAN-PROC-TS are masked.{res.not_compared ? ` ${res.not_compared} accepted tests that make a file operation fail are not compared: the translation has no file operations.` : ''}</div>
             </div>
           </div>
+          {firstValueDiff(res.diffs) && <BigDiff d={firstValueDiff(res.diffs)!} />}
           {res.diffs.length === 0 ? <Empty>No differences on any accepted test.</Empty> : (
             <table className="data">
               <thead><tr><th>Test</th><th>File</th><th>Record</th><th>Field</th><th>Expected (GnuCOBOL)</th><th>Actual (Python)</th></tr></thead>
@@ -131,6 +132,25 @@ export default function Parity() {
       </Panel>
       </>}
       <Button variant="secondary" onClick={() => nav('/report')}>Next: Report</Button>
+    </div>
+  )
+}
+
+/** The first difference in one field's value, as opposed to a missing record or a crash. */
+export const firstValueDiff = (diffs: Diff[]) => diffs.find((d) => !d.field.startsWith('(') && d.field !== 'return code' && String(d.expected).length <= 24 && String(d.actual).length <= 24)
+
+/** Each character of `b`, and whether it differs from `a` in the same place counted from the right, as amounts line up. */
+export const differing = (a: string, b: string) => [...b].map((ch, i) => ({ ch, off: ch !== a[a.length - b.length + i] }))
+
+function BigDiff({ d }: { d: Diff }) {
+  const e = String(d.expected), a = String(d.actual), len = Math.max(e.length, a.length)
+  return (
+    <div className="px-5 py-6 border-b border-line">
+      <p className="text-sm text-muted">First wrong value: <span className="font-mono text-ink">{d.field}</span> in test <span className="font-mono text-ink">{d.test_id}</span></p>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-1 font-mono tnum overflow-x-auto" style={{ fontSize: len > 14 ? '1.6rem' : '2.8rem', lineHeight: 1.15 }}>
+        <dt className="font-sans text-base text-muted">COBOL wrote</dt><dd className="font-semibold whitespace-pre">{e.padStart(len)}</dd>
+        <dt className="font-sans text-base text-muted">Python wrote</dt><dd className="font-semibold whitespace-pre">{differing(e, a.padStart(len)).map((c, i) => <span key={i} className={c.off && c.ch !== ' ' ? 'bg-fail text-surface' : ''}>{c.ch}</span>)}</dd>
+      </dl>
     </div>
   )
 }

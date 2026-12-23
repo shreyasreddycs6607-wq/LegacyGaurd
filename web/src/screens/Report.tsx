@@ -129,7 +129,7 @@ function Verdict({ rep }: { rep: ReportT }) {
 
 /** Horizontal bars, plain SVG: line % (solid) and arm % (outline) per source. */
 function RaceChart({ rows }: { rows: ReportRow[] }) {
-  const W = 760, labelW = 210, barW = W - labelW - 60, rowH = 54
+  const W = 760, labelW = 210, barW = W - labelW - 110, rowH = 54
   const ticks = [0, 25, 50, 75, 100]
   return (
     <svg width="100%" viewBox={`0 0 ${W} ${rows.length * rowH + 30}`} role="img" aria-label="Coverage by source">
@@ -147,9 +147,9 @@ function RaceChart({ rows }: { rows: ReportRow[] }) {
             <text x={0} y={y + 18} fontSize="14" fill="var(--color-ink)" fontWeight={r.source === 'legacyguard' ? 700 : 400}>{LABEL[r.source]}</text>
             {r.source === 'baseline' && r.wrong_expected != null && <text x={0} y={y + 35} fontSize="12" fill="var(--color-fail)">{r.wrong_expected}% of its outputs wrong</text>}
             {r.source === 'legacyguard' && <text x={0} y={y + 35} fontSize="12" fill="var(--color-pass)">outputs from GnuCOBOL</text>}
-            <rect x={labelW} y={y} width={lw} height={16} fill="#16a34a" />
+            <rect x={labelW} y={y} width={lw} height={16} fill="var(--color-map-hit)" />
             <text x={labelW + lw + 6} y={y + 13} fontSize="12" fill="var(--color-ink)" fontFamily="ui-monospace, monospace">lines {fmt(r.line_pct, '%')}</text>
-            <rect x={labelW} y={y + 20} width={aw} height={16} fill="none" stroke="#16a34a" strokeWidth={1.5} />
+            <rect x={labelW} y={y + 20} width={aw} height={16} fill="none" stroke="var(--color-map-hit)" strokeWidth={1.5} />
             <text x={labelW + aw + 6} y={y + 33} fontSize="12" fill="var(--color-ink)" fontFamily="ui-monospace, monospace">arms {fmt(r.arm_pct, '%')}</text>
           </g>
         )

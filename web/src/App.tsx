@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { NavLink, Route, Routes } from 'react-router'
 import { USE_FIXTURES, api } from './api'
 import { useStore } from './store'
-import { Button, Chip, ErrorPanel } from './ui'
+import { Button, Chip, ErrorPanel, wholePct } from './ui'
 import Home from './screens/Home'
 import AnalysisScreen from './screens/Analysis'
 import Generate from './screens/Generate'
@@ -18,7 +18,7 @@ export default function App() {
   const steps: { to: string; label: string; done: boolean; proof: string }[] = [
     { to: '/', label: 'Load module', done: s.moduleLoaded, proof: s.moduleLoaded ? `${s.currentId} compiled` : 'Not loaded' },
     { to: '/analysis', label: 'Analysis', done: !!a, proof: a ? `${a.paragraphs.length} paragraphs, ${a.branches.length} branches` : 'Parser and AI model' },
-    { to: '/generate', label: 'Generate tests', done: job?.status === 'done', proof: job ? job.arm_pct == null ? 'No branches in this program' : `${job.arm_pct.toFixed(0)}% of arms covered` : 'Not started' },
+    { to: '/generate', label: 'Generate tests', done: job?.status === 'done', proof: job ? job.arm_pct == null ? 'No branches in this program' : `${wholePct(job.arm_pct)} of arms covered` : 'Not started' },
     { to: '/review', label: 'Review', done: s.accepted > 0, proof: s.accepted ? `${s.accepted} tests accepted` : 'No tests accepted' },
     { to: '/parity', label: 'Parity check', done: !!par, proof: par ? `${par.translation === 'bug' ? 'Bug build' : 'Correct build'}: ${par.tests_passed}/${par.tests_run} match` : 'Not run' },
     { to: '/report', label: 'Report', done: s.reportReady, proof: s.reportReady ? 'Evaluation loaded' : 'Needs eval.py' },
@@ -26,25 +26,25 @@ export default function App() {
   return (
     <div className="h-screen flex flex-col">
       <StatusBar />
-      <div className="flex flex-1 min-h-0">
-        <nav className="w-52 shrink-0 bg-surface border-r-2 border-rule flex flex-col py-3" aria-label="Steps">
-          <ol>
+      <div className="flex flex-col md:flex-row flex-1 min-h-0">
+        <nav className="md:w-52 shrink-0 bg-ink text-page flex md:flex-col md:py-4 overflow-x-auto" aria-label="Steps">
+          <ol className="flex md:block">
             {steps.map((st) => (
               <li key={st.to}>
                 <NavLink to={st.to} end className={({ isActive }) =>
-                  `flex items-center gap-3 px-4 py-3 text-[17px] font-display font-semibold ${isActive ? 'bg-ink text-page' : 'text-ink hover:bg-page'}`}>
-                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${st.done ? 'bg-pass' : 'border-2 border-current opacity-40'}`} aria-label={st.done ? 'done' : 'not done'} />
-                  {st.label}
+                  `flex items-start gap-3 px-4 py-2.5 whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
+                  <span className={`w-3 h-3 mt-1.5 rounded-full shrink-0 border-2 border-current ${st.done ? 'bg-current' : 'opacity-50'}`} role="img" aria-label={st.done ? 'done' : 'not done'} />
+                  <span className="min-w-0"><span className="block text-[17px] font-display font-semibold leading-6">{st.label}</span><span className="hidden md:block text-xs opacity-75 truncate max-w-36" title={st.proof}>{st.proof}</span></span>
                 </NavLink>
               </li>
             ))}
           </ol>
           <NavLink to="/portfolio" className={({ isActive }) =>
-            `mt-4 mx-3 px-3 py-2.5 rounded-[4px] border-2 text-[16px] font-display font-semibold ${isActive ? 'bg-ink text-page border-ink' : 'border-rule text-ink hover:bg-page'}`}>
+            `md:mt-4 px-4 py-2.5 md:border-t border-page/25 text-[17px] font-display font-semibold whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
             All programs
           </NavLink>
           <div className="flex-1" />
-          <button onClick={() => setAbout(true)} className="text-left px-4 py-3 text-sm font-semibold text-muted hover:text-ink">About and settings</button>
+          <button onClick={() => setAbout(true)} className="text-left px-4 py-3 text-sm font-medium whitespace-nowrap opacity-80 hover:opacity-100">About and settings</button>
         </nav>
         <main className="flex-1 min-w-0 overflow-auto">
           {s.healthError && <div className="p-3"><ErrorPanel error={s.healthError} onRetry={s.refreshHealth} /></div>}
@@ -75,14 +75,14 @@ function StatusBar() {
   const { health, ai, job, moduleLoaded, currentId } = useStore()
   const Cov = ({ k, pct }: { k: string; pct?: number }) => (
     <div className="flex items-baseline gap-2 px-5 border-l border-line whitespace-nowrap self-center">
-      <span className={`font-display text-3xl font-bold tnum leading-none ${pct != null ? 'text-pass' : 'text-rule'}`}>{pct != null ? `${pct.toFixed(0)}%` : '-'}</span>
+      <span className={`font-display text-3xl font-bold tnum leading-none ${pct != null ? 'text-pass' : 'text-rule'}`}>{pct != null ? wholePct(pct) : '-'}</span>
       <span className="text-muted text-sm font-medium">{k}</span>
     </div>
   )
   const bad = health && (health.backend_problem ?? (ai === 'Gemini' && !health.gemini_key_loaded && 'API key missing'))
   return (
-    <header className="h-14 shrink-0 bg-surface border-b-2 border-rule flex items-stretch overflow-x-auto [scrollbar-width:none]">
-      <div className="w-52 shrink-0 px-4 border-r-2 border-rule flex items-center">
+    <header className="h-14 shrink-0 bg-surface border-b border-rule flex items-stretch overflow-x-auto [scrollbar-width:none]">
+      <div className="md:w-52 shrink-0 px-4 bg-ink text-page flex items-center whitespace-nowrap">
         <span className="font-display font-bold tracking-tight text-[21px]">Legacy Guard</span>
       </div>
       <div className="px-5 flex items-center font-mono text-sm font-semibold whitespace-nowrap">{moduleLoaded ? currentId : 'No module'}</div>
@@ -112,7 +112,7 @@ function About({ onClose }: { onClose: () => void }) {
   ]
   return (
     <div className="fixed inset-0 bg-ink/30 flex items-center justify-center z-50" onClick={onClose}>
-      <div className="bg-surface border border-line w-[720px] max-h-[85vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-surface border border-line w-[720px] max-w-[95vw] max-h-[85vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
         <header className="flex items-center px-4 py-3 border-b border-line"><h2 className="font-semibold flex-1">About LegacyGuard</h2><Button variant="secondary" onClick={onClose}>Close</Button></header>
         <div className="p-4 space-y-4">
           <div>

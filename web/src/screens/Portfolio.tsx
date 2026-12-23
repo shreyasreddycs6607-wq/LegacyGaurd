@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type PortfolioProgram } from '../api'
 import { useStore } from '../store'
-import { Button, Chip, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
+import { Button, Chip, Empty, ErrorPanel, Panel, SkeletonRows, wholePct } from '../ui'
 
 const TONE = { ready: 'pass', subroutine: 'neutral', unsupported: 'warn', failed: 'fail' } as const
-const pct = (v: number | null) => (v == null ? '-' : `${v.toFixed(0)}%`)
+const pct = (v: number | null) => (v == null ? '-' : wholePct(v))
 
 /** Every program at once: what runs here, how well it is tested, and what it depends on. */
 export default function Portfolio() {
