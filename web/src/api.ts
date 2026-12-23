@@ -72,6 +72,7 @@ export type PortfolioProgram = ModuleInfo & {
   mutation: { caught: number; mutants: number } | null; calls: string[]; transfers: string[]; copies: string[]
 }
 export type MutationScore = { module: string; mutants: number; of: number; caught: number; survivors: { line: number; change: string; code?: string }[]; tests: number; note: string }
+export type LostDigits = { module: string; watched: number; tests: number; lost: { line: number; code: string; fields: string[]; tests: string[] }[] }
 export type SmallestInput = { test_id: string; records_before: number; records: number; runs: number; finished: boolean; inputs: Record<string, Record<string, string>[]>; diff: Diff; note: string }
 
 export type Report = {
@@ -80,6 +81,7 @@ export type Report = {
   jobs?: { job_id: string; status: string; stop_reason: string | null; line_pct: number; arm_pct: number; gemini_calls: number; tokens_in: number; tokens_out: number; seconds: number | null; error: string | null; created_at: string }[]
   mutation?: MutationScore | null
   cobol_mutation?: MutationScore | null
+  lost_digits?: LostDigits | null
   run_log?: { run_id: string; test_id: string | null; source: string; rc: number | null; duration_ms: number | null; error: string | null; created_at: string }[]
 }
 
@@ -135,6 +137,7 @@ export const api = {
   mutation: () => call<MutationScore>('POST', `/api/modules/${moduleRef.id}/mutation`),
   /** Bugs planted in the COBOL itself: up to 40 more per call, until a test is accepted, rejected or run again. */
   cobolMutation: () => call<MutationScore>('POST', `/api/modules/${moduleRef.id}/cobol-mutation`),
+  lostDigits: () => call<LostDigits>('POST', `/api/modules/${moduleRef.id}/lost-digits`),
   smallest: (translation: 'correct' | 'bug') => call<SmallestInput>('POST', `/api/modules/${moduleRef.id}/parity/smallest`, { translation }),
   suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${moduleRef.id}/parity/suggest-fix`, { translation }),
   report: () => call<Report>('GET', `/api/modules/${moduleRef.id}/report`),

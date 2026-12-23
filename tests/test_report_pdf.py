@@ -36,6 +36,15 @@ def test_bugs_planted_in_the_cobol_are_listed_with_their_lines(monkeypatch):
     assert "7 of 8 copies of COSGN00C" in text and "90 such changes" in text and "414" in seen and ">= became >" in seen
 
 
+def test_lost_digits_are_listed_with_the_tests_that_show_them(monkeypatch):
+    seen = _spy(monkeypatch)
+    lost = {"watched": 62, "tests": 9, "lost": [{"line": 464, "code": "COMPUTE WS-MONTHLY-INT = X", "fields": ["WS-MONTHLY-INT"], "tests": ["T007"]}]}
+    report_pdf.module("CBACT04C", {**RES, "lost_digits": lost}, [TEST], PAR)
+    assert "464" in seen and "T007" in seen and "62 statements were watched" in "\n".join(seen)
+    report_pdf.module("CBACT04C", {**RES, "lost_digits": {**lost, "lost": []}}, [TEST], PAR)
+    assert "None of the 9 accepted tests" in "\n".join(seen)
+
+
 def test_a_test_with_no_target_arm_is_not_reported_as_a_miss(monkeypatch):
     seen = _spy(monkeypatch)
     report_pdf.module("CBACT04C", RES, [{**TEST, "target_arm": None, "status": "unverified"}], PAR)

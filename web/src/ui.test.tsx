@@ -124,3 +124,11 @@ it('shows the smallest input with an empty record named and COBOL and Python sid
     diff: { test_id: 'T7', file: 'TRANSACT', record: 0, field: 'TRAN-AMT', expected: '12.50', actual: '12.51' } }} />)
   for (const text of ['2', 'of 154 records in T7', '1000.40', 'one empty record', '12.50', '12.51', 'GnuCOBOL ran 58 times.']) expect(out).toContain(text)
 })
+
+it('lists where the original loses digits, or says that no accepted test shows it', async () => {
+  const { LostResult } = await import('./screens/Parity')
+  const lost = [{ line: 464, code: 'COMPUTE WS-MONTHLY-INT = ( TRAN-CAT-BAL * DIS-INT-RATE) / 1200', fields: ['WS-MONTHLY-INT'], tests: ['T1', 'T2', 'T3', 'T4', 'T5'] }]
+  const out = html(<LostResult m={{ module: 'CBACT04C', watched: 62, tests: 5, lost }} />)
+  for (const text of ['1 of 62 watched statements', '464', 'WS-MONTHLY-INT', 'T4 and 1 more']) expect(out).toContain(text)
+  expect(html(<LostResult m={{ module: 'CBACT04C', watched: 62, tests: 1, lost: [] }} />)).toContain('No result was too big for its field in the 1 accepted test.')
+})

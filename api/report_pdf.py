@@ -141,6 +141,18 @@ def module(mid: str, res: dict, tests: list[dict], par: dict | None) -> bytes:
     else:
         d.para("Not run yet.")
 
+    d.section("Results too big for their field")
+    m = res.get("lost_digits")
+    if m and m["lost"]:
+        d.para(f"With the {m['tests']} tests accepted when this ran, the original drops leading digits (or a minus sign) at these "
+               f"statements and carries on without an error. A translation has to do the same, or the team has to agree to the "
+               f"change. {m['watched']} statements were watched.")
+        d.grid(("Line", "Statement", "Shown by"), [(s["line"], s["code"], ", ".join(s["tests"][:6])) for s in m["lost"]], (8, 62, 30))
+    elif m:
+        d.para(f"None of the {m['tests']} accepted tests makes a result too big for its field ({m['watched']} statements were watched).")
+    else:
+        d.para("Not run yet.")
+
     d.section("Evaluation: sample data, one-shot Gemini baseline and LegacyGuard")
     if res.get("rows"):
         d.grid(EVAL_HEAD, [_eval_row(r) for r in res["rows"]], (24, 10, 10, 24, 11, 10, 11))
