@@ -12,3 +12,5 @@ web/dist/
 *.gcov
 carddemo-src/
 .claude/settings.local.json
+
+.env.txt

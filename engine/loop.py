@@ -102,7 +102,7 @@ def new_job(module: str = "CBACT04C") -> dict:
     db.execute("INSERT INTO jobs (job_id, module, status) VALUES (?,?,?)", (job_id, module, "queued"))
     return {"job_id": job_id, "module": module, "status": "queued", "round": 0,
             "max_rounds": config.MAX_ROUNDS, "line_pct": 0.0, "arm_pct": 0.0, "stop_reason": None,
-            "log": [], "rounds": [], "model": config.GENERATION_MODEL}
+            "log": [], "rounds": [], "model": config.generation_model()}
 
 
 def run(job: dict | None = None, quiet: bool = False) -> dict:
@@ -229,8 +229,8 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                 break
             asked |= set(batch)
             rnd = config.MAX_ROUNDS + 1 + k
-            log(f"Mutation round {k + 1}: asking {provider()} ({config.GENERATION_MODEL}) for inputs that expose {len(batch)} of "
-                f"{len(left)} unnoticed changes")
+            log(f"Mutation round {k + 1}: asking {provider('generate')} ({config.generation_model()}) for inputs that expose "
+                f"{len(batch)} of {len(left)} unnoticed changes")
             try:
                 tests, errors, prov = generate_for_mutants(analysis, batch, history, mid, on_event=log)
             except (GeminiUnavailable, ReplayMiss) as e:  # the branch rounds are done; this step is extra
@@ -304,7 +304,7 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
             if not targets:
                 stop = "only_dead_code_left" if dead - covered else "all_arms_covered"
                 break
-            log(f"Round {rnd}: asking {provider()} ({config.GENERATION_MODEL}) for tests on {len(targets)} arms: {', '.join(targets)}")
+            log(f"Round {rnd}: asking {provider('generate')} ({config.generation_model()}) for tests on {len(targets)} arms: {', '.join(targets)}")
             try:
                 tests, errors, prov = generate(analysis, targets, history, on_event=log, mid=mid)
             except (GeminiUnavailable, ReplayMiss) as e:
@@ -313,7 +313,7 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                 job["error"] = str(e)
                 break
             for err in errors:
-                log(f"Invalid record from {provider()} for {err['target_arm']}: {err['problem']} (sent back next round)")
+                log(f"Invalid record from {provider('generate')} for {err['target_arm']}: {err['problem']} (sent back next round)")
             history += errors
             before_lines, before_arms = len(hit), len(covered)
             verified = 0

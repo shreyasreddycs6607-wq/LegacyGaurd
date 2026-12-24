@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from engine import config, db, ollama_client
+from engine import config, db, ollama_client, openai_client
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "cache"
@@ -45,9 +45,14 @@ def _asked_wait(message: str) -> float:
     return min(float(m[1]) + 1, 65) if m and "per minute" in message else 0
 
 
-def provider() -> str:
-    """Who answers: the name shown in logs and on screen."""
-    return "Ollama" if config.LOCAL else "Gemini"
+def provider(task: str = "") -> str:
+    """Who answers a task: the name shown in logs and on screen. Only the "generate" task (test inputs)
+    ever moves to OpenAI; every other task's answer here is unaffected by LG_BACKEND=openai."""
+    if config.LOCAL:
+        return "Ollama"
+    if config.OPENAI_BACKEND and task == "generate":
+        return "OpenAI"
+    return "Gemini"
 
 
 def backend_problem() -> str | None:
@@ -127,11 +132,22 @@ def _local_client(model: str, prompt: str, schema: dict) -> tuple[dict, int, int
         raise GeminiUnavailable(str(e)) from None
 
 
+def _openai_remote_client(model: str, prompt: str, schema: dict) -> tuple[dict, int, int]:
+    try:
+        return openai_client.call(model, prompt, schema)
+    except openai_client.OpenAIModelError as e:
+        raise GeminiUnavailable(str(e)) from None
+
+
 _client = None  # set to a fake in tests
 
 
-def _get_client():
+def _get_client(task: str):
     global _client
+    # OpenAI only ever stands in for this one feature; every other task keeps using _client below,
+    # so analysis, baseline and suggested fixes are never affected by LG_BACKEND=openai.
+    if task == "generate" and config.OPENAI_BACKEND:
+        return _openai_remote_client
     if _client is None and config.LOCAL:
         _client = _local_client
     if _client is None:
@@ -170,7 +186,7 @@ def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None) -
         try:
             if simulate:
                 raise RetryableError(429, "simulated quota exhausted (LG_SIMULATE_429=1)")
-            reply, tin, tout = _get_client()(model, prompt, schema)
+            reply, tin, tout = _get_client(task)(model, prompt, schema)
             break
         except RetryableError as e:
             last = f"HTTP {e.code}: {e}"
@@ -180,11 +196,11 @@ def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None) -
                     emit("Gemini quota reached - using saved replies")
                     return from_cache("fallback_after_retries")
                 raise GeminiUnavailable(
-                    f"{provider()} gave no usable answer after {retries} retries ({last}). "
+                    f"{provider(task)} gave no usable answer after {retries} retries ({last}). "
                     "The free-tier quota may be used up; try again later or turn on replay mode.")
             delay = max(min(2 ** retries + random.uniform(0, 0.5), 20), _asked_wait(str(e)))
             retries += 1
-            emit(f"{provider()} returned {e.code}; retry {retries}/{MAX_RETRIES} in {delay:.1f}s")
+            emit(f"{provider(task)} returned {e.code}; retry {retries}/{MAX_RETRIES} in {delay:.1f}s")
             sleep(delay)
         except GeminiUnavailable as e:
             _log(task, model, 0, 0, int((time.perf_counter() - t0) * 1000), False, retries, str(e), sha)

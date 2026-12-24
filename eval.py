@@ -231,7 +231,8 @@ def write(rows: list[dict], runs_per_source: int, modules: list[str] | None = No
     results = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "runs_per_source": runs_per_source,
-        "models": {"analysis": config.ANALYSIS_MODEL, "generation": config.GENERATION_MODEL},
+        "models": {"analysis": config.ANALYSIS_MODEL, "generation": config.generation_model(),
+                   "baseline": config.BASELINE_MODEL},
         "rows": summarize(rows),
         "module_rows": module_rows,
         "modules": modules_summary,
@@ -254,7 +255,8 @@ def write(rows: list[dict], runs_per_source: int, modules: list[str] | None = No
         f"# LegacyGuard evaluation ({results['generated_at']})",
         "",
         f"Modules: {', '.join(modules)}. Runs per source: {runs_per_source}. Models: "
-        f"{config.ANALYSIS_MODEL} (analysis), {config.GENERATION_MODEL} (generation, baseline).",
+        f"{config.ANALYSIS_MODEL} (analysis), {config.generation_model()} (generation), "
+        f"{config.BASELINE_MODEL} (baseline).",
         "",
         "## Summary across all modules",
         "",

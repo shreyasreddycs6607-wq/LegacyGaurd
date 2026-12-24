@@ -10,16 +10,28 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 # Defaults that answered live on 22 Dec (see docs/models.md). The "-latest" aliases returned 404 for new keys.
 ANALYSIS_MODEL = os.getenv("LG_ANALYSIS_MODEL", "gemini-3.5-flash")
 GENERATION_MODEL = os.getenv("LG_GENERATION_MODEL", "gemini-3.1-flash-lite")
+_BACKEND = os.getenv("LG_BACKEND", "gemini").strip().lower()
 # LG_BACKEND=ollama runs every task on one free local model instead of Gemini (engine/ollama_client.py).
-LOCAL = os.getenv("LG_BACKEND", "gemini").strip().lower() == "ollama"
+LOCAL = _BACKEND == "ollama"
+# LG_BACKEND=openai uses OpenAI for one feature only, generating test inputs (engine/openai_client.py).
+# Analysis, baseline and suggested fixes stay on Gemini either way; see generation_model() below.
+OPENAI_BACKEND = _BACKEND == "openai"
 if LOCAL:
     ANALYSIS_MODEL = GENERATION_MODEL = os.getenv("LG_OLLAMA_MODEL", "qwen2.5-coder:7b")
 BASELINE_MODEL = GENERATION_MODEL
+OPENAI_MODEL = os.getenv("LG_OPENAI_MODEL", "gpt-5-nano")
+
+
+def generation_model() -> str:
+    """Model id for the one feature OpenAI can take over: generating test inputs (engine/generate.py)."""
+    return OPENAI_MODEL if OPENAI_BACKEND else GENERATION_MODEL
+
 
 # USD per 1M tokens (input, output). Fill from docs/models.md; free tier costs 0 in practice.
 PRICES = {
     ANALYSIS_MODEL: (0.30, 2.50),
     GENERATION_MODEL: (0.10, 0.40),
+    OPENAI_MODEL: (0.05, 0.40),  # placeholder; fill from OpenAI's pricing page
 }
 if LOCAL:
     PRICES = {GENERATION_MODEL: (0.0, 0.0)}
