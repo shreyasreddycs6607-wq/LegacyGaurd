@@ -1,6 +1,6 @@
 import pytest
 
-from engine import db, gemini_client as gc
+from engine import config, db, gemini_client as gc
 
 
 @pytest.fixture(autouse=True)
@@ -141,3 +141,25 @@ def test_a_stalled_or_dropped_connection_ends_with_a_clear_message(monkeypatch, 
     with pytest.raises(gc.GeminiUnavailable, match=says):
         gc.call_json("t", "p", {}, "m")
     assert calls == [gc.config.GEMINI_TIMEOUT * 1000] * tries
+
+
+def test_only_the_generate_task_moves_to_openai(monkeypatch):
+    """LG_BACKEND=openai stands in for one feature only (test-input generation): every other task,
+    "generate" included when the flag is off, must still reach Gemini, never OpenAI."""
+    monkeypatch.setattr(config, "OPENAI_BACKEND", True)
+    calls = []
+    monkeypatch.setattr(gc.openai_client, "call", lambda model, prompt, schema: (calls.append(model) or ({"ok": True}, 7, 2)))
+    monkeypatch.setattr(gc, "_real_client", lambda: pytest.fail("the generate task must not build a Gemini client"))
+    assert gc.call_json("generate", "p", {}, "gpt-5-nano") == {"ok": True}
+    assert calls == ["gpt-5-nano"]
+
+    gc._client = f = Fake()  # any other task: OpenAI must be left alone, Gemini (faked here) answers as always
+    assert gc.call_json("analyze", "p2", {}, "m") == {"ok": True}
+    assert f.calls == 1
+
+
+def test_provider_says_openai_only_for_the_generate_task(monkeypatch):
+    monkeypatch.setattr(config, "LOCAL", False)
+    monkeypatch.setattr(config, "OPENAI_BACKEND", True)
+    assert gc.provider("generate") == "OpenAI"
+    assert gc.provider("analyze") == gc.provider("suggest_fix") == gc.provider() == "Gemini"

@@ -88,7 +88,7 @@ def health():
             "replay_mode": gemini_client.replay_mode(), "gemini_calls_today": gemini_client.calls_today(),
             "simulate_429": os.getenv("LG_SIMULATE_429", "0") == "1", "code_edit": CODE_EDIT, "debug": _debug(),
             "backend": gemini_client.provider(), "backend_problem": gemini_client.backend_problem(),
-            "models": {"analysis": config.ANALYSIS_MODEL, "generation": config.GENERATION_MODEL}}
+            "models": {"analysis": config.ANALYSIS_MODEL, "generation": config.generation_model()}}
 
 
 @app.post("/api/settings")

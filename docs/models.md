@@ -47,3 +47,12 @@ Where to look:
 Notes:
 - One project and one key for the app. Teammates use their own keys only for their own development.
 - Never send confidential code to the free tier. The CardDemo sample is open source (Apache-2.0).
+
+## OpenAI as a second provider (`LG_BACKEND=openai`)
+
+Only for one feature: generating test inputs (engine/generate.py). Analysis, baseline and suggested
+fixes stay on Gemini either way, and GnuCOBOL still decides every expected output - OpenAI only
+suggests inputs. Default model is `gpt-5-nano` (`LG_OPENAI_MODEL` to change it); check your own
+account's available models first (`GET https://api.openai.com/v1/models`), since not every key can
+see every model id. Prices in `engine/config.py` are a placeholder - fill them from OpenAI's pricing
+page before relying on the cost figures in eval/.

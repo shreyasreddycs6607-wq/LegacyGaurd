@@ -288,9 +288,9 @@ def generate(analysis: dict, target_arms: list[str], history: list[dict], on_eve
 
 
 def _ask(prompt: str, schema: dict, mid: str, on_event) -> tuple[list[dict], list[dict], dict]:
-    reply = call_json("generate", prompt, schema, config.GENERATION_MODEL, on_event)
-    prov = {"model": config.GENERATION_MODEL,
-            "prompt_sha256": hashlib.sha256((config.GENERATION_MODEL + prompt).encode()).hexdigest()}
+    model = config.generation_model()  # OpenAI only ever stands in for this one call (LG_BACKEND=openai)
+    reply = call_json("generate", prompt, schema, model, on_event)
+    prov = {"model": model, "prompt_sha256": hashlib.sha256((model + prompt).encode()).hexdigest()}
     tests, errors = [], []
     for t in reply.get("tests", []):
         inputs = t.get("inputs") or {}

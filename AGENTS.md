@@ -50,6 +50,10 @@ GnuCOBOL, produces the EXPECTED OUTPUTS. Gemini never decides expected outputs.
 ## Rules
 - Call Gemini only through engine/gemini_client.py. The key comes from .env and is never
   printed, logged, returned by the API, shown in the UI or committed.
+- LG_BACKEND=openai swaps in OpenAI (engine/openai_client.py) for one feature only: generating test
+  inputs (engine/generate.py). Analysis, baseline and suggested fixes always stay on Gemini. GnuCOBOL,
+  never OpenAI or Gemini, decides every expected output. OPENAI_API_KEY is read from the environment
+  on the server only, same as GEMINI_API_KEY: never sent to the frontend, never committed.
 - Free tier: send only the open-source sample, never confidential code.
 - Paragraphs, branches and line numbers come from the parser (runner/branches.py), never from Gemini.
   Gemini explains them; anything Gemini claims about lines is checked against the source.
@@ -62,7 +66,7 @@ GnuCOBOL, produces the EXPECTED OUTPUTS. Gemini never decides expected outputs.
 ## Layout
 ```
 runner/        harness/*.cob, build.py, run.py, copybook.py, codec.py, branches.py, coverage.py, parity.py
-engine/        config.py, gemini_client.py, analyze.py, generate.py, loop.py, baseline.py, prompts/
+engine/        config.py, gemini_client.py, ollama_client.py, openai_client.py, analyze.py, generate.py, loop.py, baseline.py, prompts/
 api/           main.py
 web/           React app
 samples/       CBACT04C.cbl, cpy/, data/, LICENSE-CardDemo
