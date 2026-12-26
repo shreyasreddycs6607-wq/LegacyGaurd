@@ -53,6 +53,14 @@ names found in `tests/<test>/expected`. What it prints and its return code are c
 - `runner/`, `samples/`, `translations/`: what `verify.py` needs. The CardDemo programs are Apache-2.0, see `samples/`.
 """
 
+ZOS = """
+## On a real mainframe
+
+    python zos.py make --hlq IBMUSER.LG
+
+writes the jobs (JCL) and the EBCDIC test data for z/OS into `zos/`, with the next steps in `zos/README.md`.
+"""
+
 WORKFLOW = """name: {mid} against the original
 on: [push, pull_request]
 jobs:
@@ -115,6 +123,9 @@ def make(mid: str, cases: list[dict], aims: dict[str, str]) -> bytes:
     files["README.md"] = README.format(mid=mid, n=len(cases), cobc=cobc, note=NOTE, tr=tr or "translations.yours").encode()
     files[".gitattributes"] = b"* -text\n"  # git must not change the line ends: the hashes would no longer match
     files["verify.py"] = b"import sys\n\nfrom runner.pack import main\n\nsys.exit(main())\n"
+    if mid == "CBACT04C":  # the one program with jobs for a real mainframe (runner/zos.py)
+        files["zos.py"] = b"import sys\n\nfrom runner.zos import main\n\nsys.exit(main())\n"
+        files["README.md"] += ZOS.encode()
     files[".github/workflows/legacyguard.yml"] = WORKFLOW.format(
         mid=mid, tr=f"      - run: python verify.py --translation {tr} --junit translation.xml\n" if tr else "").encode()
     out = io.BytesIO()

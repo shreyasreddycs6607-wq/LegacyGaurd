@@ -30,6 +30,7 @@ EXEC CICS or EXEC SQL, so all can run on GnuCOBOL. The online CICS screens are o
 - Runs where GnuCOBOL runs: a developer machine, WSL or a container. Cloud Run is optional.
 - The accepted suite exports as input/expected-output record files, so it can run in an existing CI job.
 - Output from GnuCOBOL is evidence within the tested inputs; it does not replace a check on the mainframe runtime.
+  For CBACT04C the test pack has a kit for that check (`python zos.py make`). It has not run on z/OS yet.
 
 ## Data residency and credentials
 - Only open-source code goes to the Gemini free tier. For client code: Vertex AI in the client's own
