@@ -2,8 +2,9 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { ApiError, type ModuleInfo } from './api'
+import { ApiError, type ModuleInfo, type Recognised, type TranslateJob } from './api'
 import { sortModules } from './screens/Home'
+import { describe as describeUpload, splitInputs, verdict } from './screens/Translate'
 import { Button, Chip, ErrorPanel, Meter } from './ui'
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el)
@@ -171,4 +172,35 @@ it('shows what another compiler setting changes, with invisible bytes named', as
   const out = html(<DriftResult m={{ tests: 9, settings: [{ ...row, name: 'Signs', flag: '-a', tests: ['T1', 'T2'], example: eg('TRAN-AMT', '-6.25', '6.25') },
     { ...row, name: 'Unset', flag: '-b', tests: ['T1'], example: eg('TRAN-DESC', 'x', 'x' + '\0'.repeat(76)) }, { ...row, name: 'Same', flag: '-c' }, { ...row, name: 'Odd', flag: '-d', problem: 'It does not compile: x' }] }} />)
   for (const text of ['2 of 9', '-6.25', '6.25', 'x [76 NUL]', '0 of 9', 'No accepted test shows a difference', 'It does not compile']) expect(out).toContain(text)
+})
+
+it('names the language that was checked, not always Python', async () => {
+  const { Smallest } = await import('./screens/Parity')
+  const s = { test_id: 'T1', records_before: 5, records: 1, runs: 3, finished: true, note: '', absent: [], near: null, inputs: {},
+    diff: { test_id: 'T1', file: 'TRANSACT', record: 0, field: 'TRAN-AMT', expected: '12.50', actual: '12.51' } }
+  expect(html(<Smallest s={s} name="Java" />)).toContain('from Java')
+})
+
+describe('translate any program', () => {
+  const result = { code: '', round: 1, build_error: null, tests: [{}, {}], passed: 2, new_inputs: { run: 24, passed: 23 }, match: false }
+  const job = (r: object) => ({ result: { ...result, ...r } }) as unknown as TranslateJob
+
+  it('inputs typed by hand are split at --- and keep their lines', () => {
+    expect(splitInputs('a\nb\n---\nc\n').map((t) => t.stdin)).toEqual(['a\nb\n', 'c\n'])
+    expect(splitInputs('  ')).toEqual([])
+  })
+
+  it('an upload is named with its batch job, and a changed copy says so', () => {
+    const w = { language: 'cobol', module: 'CBACT04C', match: 'same', changed_lines: 0, program_id: 'CBACT04C', kind: 'batch program', job: 'INTCALC' } as Recognised
+    expect(describeUpload(w, 'COBOL')).toBe('CBACT04C, a batch program of AWS CardDemo, run by the batch job INTCALC. Calculates monthly interest.')
+    expect(describeUpload({ ...w, match: 'changed', changed_lines: 2 }, 'COBOL')).toContain('changed copy: 2 lines differ')
+    expect(describeUpload({ ...w, module: null, match: null, program_id: 'LOAN' }, 'COBOL')).toBe('LOAN, a batch program of your own')
+    expect(describeUpload({ ...w, language: 'java', module: null, match: null }, 'Java')).toBe('A Java program')
+  })
+
+  it('a difference on a new input is not shown as a pass', () => {
+    expect(verdict(job({}), 'Go')).toEqual({ tone: 'fail', text: '2 of 2 tests match the original, and 23 of 24 new inputs' })
+    expect(verdict(job({ match: true, new_inputs: null }), 'Go')).toEqual({ tone: 'pass', text: '2 of 2 tests match the original' })
+    expect(verdict(job({ build_error: 'x' }), 'Go').text).toBe('The Go program does not compile')
+  })
 })

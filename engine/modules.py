@@ -62,6 +62,11 @@ def upload_id(filename: str, text: str) -> str:
     return program_id(text) or re.sub(r"[^A-Z0-9-]", "", Path(filename).stem.upper()) or "UPLOAD"
 
 
+def outside_copy(*texts: str) -> bool:
+    """Whether a COPY names a path. The compiler would read that file as the server does, and quote it in its messages."""
+    return any(re.search(r"\bCOPY\b[^.]*/", t if re.search(r">>|\$SET", t) else programs._code(t), re.I) for t in texts)
+
+
 def register_upload(filename: str, text: str, copybooks: dict[str, str]) -> dict:
     """Store an uploaded program, decide its status, and return the registry row."""
     mid = upload_id(filename, text)
@@ -74,6 +79,8 @@ def register_upload(filename: str, text: str, copybooks: dict[str, str]) -> dict
     for n, body in copybooks.items():
         (root / "cpy" / Path(n).name).write_text(body)
     status, reason = programs.classify(text)
+    if outside_copy(text, *copybooks.values()):
+        status, reason = "failed", "A COPY statement names a folder. Use only the copybook's name and upload the copybook with the program."
     if status == "batch":
         p = subprocess.run(["cobc", "-fsyntax-only", "-std=ibm", "-I", str(root / "cpy"), "-I", str(CPY), str(src)],
                            capture_output=True, text=True)

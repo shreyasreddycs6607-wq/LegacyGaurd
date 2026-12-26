@@ -17,6 +17,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends gnucobol3 gcc libc6-dev
           cobc --version
 
+      # The runner already has Java, Go, Rust, C, C++ and .NET. TypeScript runs directly on Node 22.18 or later.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

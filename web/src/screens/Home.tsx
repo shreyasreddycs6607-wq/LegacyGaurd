@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api, type ModuleInfo } from '../api'
 import { useStore } from '../store'
 import PunchCard from '../PunchCard'
@@ -11,7 +11,7 @@ const ORDER = { ready: 0, subroutine: 1, unsupported: 2, failed: 3 }
 export const sortModules = (ms: ModuleInfo[]) => [...ms].sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.id.localeCompare(b.id))
 
 /** What each program that runs here does, in a few words. */
-const DOES: Record<string, string> = {
+export const DOES: Record<string, string> = {
   CBACT01C: 'Reads accounts and writes three extract files', CBACT02C: 'Lists every card', CBACT03C: 'Lists card to account links',
   CBACT04C: 'Calculates monthly interest', CBCUS01C: 'Lists every customer', CBTRN01C: 'Checks the day\'s transactions',
   CBTRN02C: 'Posts the day\'s transactions', CBTRN03C: 'Prints the transaction report', CBSTM03A: 'Prints account statements',
@@ -137,6 +137,7 @@ export default function Home() {
           onChange={(e) => e.target.files?.length && upload(Array.from(e.target.files))}
           className="text-sm file:mr-3 file:h-8 file:px-3 file:rounded-[4px] file:border file:border-rule file:bg-surface file:text-ink file:font-medium hover:file:bg-page" />
       </label>
+      <p className="mt-3 text-sm">To turn old code into another language, use <Link className="text-accent underline font-semibold" to="/translate">Convert code</Link>.</p>
       <p className="mt-10 text-sm text-muted max-w-xl">
         The programs are from <a className="text-accent underline" href="https://github.com/aws-samples/aws-mainframe-modernization-carddemo" target="_blank" rel="noreferrer">AWS CardDemo</a>, Apache-2.0.
       </p>

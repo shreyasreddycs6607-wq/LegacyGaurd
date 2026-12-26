@@ -40,6 +40,19 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
   runs the program and halves the range until two neighbouring values give different answers: a transaction of 2065.00
   is accepted and 2065.01 rejected (`engine/limit_search.py`). That finds limits the program computes, which are not
   written anywhere. Limits that are written down, dates included, are read from the condition (`engine/layout_inputs.py`).
+- **Other languages.** The interest calculator is also translated to Java, TypeScript, Go, Rust, C, C++ and C#
+  (`translations/<language>/`). Each is an ordinary program that reads the input files from a folder and writes its
+  output files there, so the same accepted tests check it (`runner/languages.py`). Each has a second version with one
+  line changed to round the interest. On 26 Dec all seven matched GnuCOBOL on 301 inputs (the starter records and 300
+  random ones), and the changed version of each was caught. Suggested fixes, the mutation score and the test pack
+  still work on the Python translation only.
+- **Convert old code to a new language.** On Convert code, upload a program. LegacyGuard recognises the CardDemo programs
+  by their code, also when a copy was changed or renamed, and names the batch job that runs them. Then choose the new
+  language, and either bring the new code or let Gemini write it. The original runs on test inputs and gives every
+  expected output; where the new code differs, Gemini gets the difference and corrects it, up to three times. A version
+  that matches every test is then run on 24 inputs made on the spot. The download holds both programs, the tests and a
+  script that runs them without the app. Languages, in any direction: COBOL, Python, Java, JavaScript, TypeScript, Go,
+  Rust, C, C++ and C# (`engine/translate.py`, `engine/cobol_module.py`, `runner/anylang.py`).
 - **Bugs planted in the COBOL.** For any program, with or without a translation, Parity can plant one change at a time in
   a copy of the COBOL, compile it and run the accepted tests (`runner/cobol_mutate.py`). What no test noticed is listed by line.
 - **The smallest failing input.** When a translation differs, LegacyGuard drops records and empties fields while the
@@ -223,6 +236,20 @@ To look at the UI without the backend or GnuCOBOL:
 cd web && npm run dev -- --mode fixtures
 ```
 
+### The translations in other languages
+
+They need their own tools; a language whose tool is missing is greyed out in the app. On Ubuntu 24.04:
+`sudo apt-get install -y openjdk-21-jdk-headless golang-go rustc g++ dotnet-sdk-10.0`, and Node 22.18 or later for
+TypeScript. `python -m runner.languages` compiles them all; otherwise each is compiled the first time it is used. The
+Docker image has them ready.
+
+### Converting your own code
+
+Convert code always works for the built-in examples and for unchanged CardDemo programs. `LG_OWN_CODE=1` in `.env` also
+allows programs, and new versions, that people bring. That runs their code on your machine: it gets none of the server's
+keys, limits on time, memory and output, and, where the API runs as root on Linux or WSL, a user of its own with no
+network and no view of the project. A container such as Render's cannot take the network away, so leave it off there.
+
 ### With a local model instead of Gemini
 
 Install [Ollama](https://ollama.com), run `ollama pull qwen2.5-coder:7b`, and set `LG_BACKEND=ollama` in `.env`.
@@ -295,7 +322,11 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and on pull reque
 - The translations are checked on field values that are valid for their PIC. On letters in a numeric field, where a
   mainframe program would normally abend, six of them behave differently from GnuCOBOL.
 - Uploaded programs that use CICS, DB2, IMS or MQ do not run yet.
-- 13 of the 44 CardDemo programs have a Python translation, so only those have a parity check.
+- 13 of the 44 CardDemo programs have a Python translation, so only those have a parity check. Only the interest
+  calculator has translations in other languages, and we wrote those too.
+- Convert code takes one source file in its language's standard library. COBOL can bring copybooks, and works on files or
+  on what is typed and printed; the 31 CardDemo programs that use CICS, DB2, IMS or MQ, or run only inside another
+  program, are recognised but not converted. Missing files and failing file operations are not part of its tests.
 - On unmodified code the pass rate is 100% by construction. The useful numbers are coverage and how many planted bugs the suite catches.
 
 How the pieces fit together is in [docs/architecture.md](docs/architecture.md). The plan for taking this to the rest of the CardDemo batch programs is in [docs/pilot.md](docs/pilot.md).

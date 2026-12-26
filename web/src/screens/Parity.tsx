@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, moduleRef, type Diff, type Drift, type FixSuggestion, type FreshResult, type LostDigits, type MutationScore, type SmallestInput, type TranslationSource, type TryResult } from '../api'
+import { api, moduleRef, type Diff, type Drift, type FixSuggestion, type FreshResult, type Language, type LostDigits, type MutationScore, type SmallestInput, type TranslationSource, type TryResult } from '../api'
 import { useStore } from '../store'
 import { Button, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
 
@@ -25,22 +25,28 @@ export default function Parity() {
   const s = useStore()
   const nav = useNavigate()
   const [tr, setTr] = useState<'correct' | 'bug'>(s.parity?.translation ?? 'correct')
+  const [lang, setLang] = useState(s.parity?.language ?? 'python')
+  const [langs, setLangs] = useState<Language[]>([])
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const [fix, setFix] = useState<FixSuggestion | null>(null)
   const [mut, setMut] = useState<MutationScore | null>(null)
   const [small, setSmall] = useState<SmallestInput | null>(null)
   const [fresh, setFresh] = useState<FreshResult | null>(null)
-  const res = s.parity?.translation === tr ? s.parity : null
+  const res = s.parity?.translation === tr && (s.parity.language ?? 'python') === lang ? s.parity : null
   const mid = moduleRef.id
   const bug = BUGS[mid]
-  const file = `translations/${mid.toLowerCase()}${tr === 'bug' ? '_bug' : ''}.py`
+  const other = langs.find((l) => l.id === lang)
+  const name = other?.name ?? 'Python'
+  const file = other?.file ?? `translations/${mid.toLowerCase()}${tr === 'bug' ? '_bug' : ''}.py`
 
-  const run = async (which = tr) => {
+  const run = async (which = tr, on = lang) => {
     setBusy(true); setErr(null)
     setFix(null); setSmall(null); setFresh(null)
-    try { s.setParity(await api.parity(which)) } catch (e) { setErr(e) } finally { setBusy(false) }
+    try { s.setParity(await api.parity(which, on)) } catch (e) { setErr(e) } finally { setBusy(false) }
   }
+
+  useEffect(() => { api.languages().then(setLangs).catch(setErr) }, [])
 
   // Arriving with accepted tests and no result: run the selected translation rather than show an empty panel.
   useEffect(() => { if (!s.parity && s.accepted > 0 && bug) run() }, [s.accepted]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -52,12 +58,12 @@ export default function Parity() {
 
   const shrink = async () => {
     setBusy(true); setErr(null)
-    try { setSmall(await api.smallest(tr)) } catch (e) { setErr(e) } finally { setBusy(false) }
+    try { setSmall(await api.smallest(tr, lang)) } catch (e) { setErr(e) } finally { setBusy(false) }
   }
 
   const tryFresh = async () => {
     setBusy(true); setErr(null)
-    try { setFresh(await api.fresh(tr)) } catch (e) { setErr(e) } finally { setBusy(false) }
+    try { setFresh(await api.fresh(tr, lang)) } catch (e) { setErr(e) } finally { setBusy(false) }
   }
 
   const suggest = async () => {
@@ -67,11 +73,19 @@ export default function Parity() {
 
   return (
     <div className="px-10 py-8 space-y-5 max-w-6xl">
-      <h1 className="text-3xl font-bold">Parity check: Python translation vs. GnuCOBOL</h1>
-      <p className="text-muted max-w-3xl">The same accepted tests ran on GnuCOBOL (the old COBOL). Now they run on the new Python code. Any difference is listed below.</p>
+      <h1 className="text-3xl font-bold">Parity check: {name} translation vs. GnuCOBOL</h1>
+      <p className="text-muted max-w-3xl">The same accepted tests ran on GnuCOBOL (the old COBOL). Now they run on the new {name} code. Any difference is listed below.</p>
       {!bug ? <Panel><Empty>No Python translation of {mid} has been checked against GnuCOBOL yet. Parity runs for {Object.keys(BUGS).join(', ')}. The tests of {mid} can still be checked below, on the COBOL itself.</Empty></Panel> : <>
-      <Panel title="Choose the new Python code to test">
-        <div className="p-3 flex items-center gap-4">
+      <Panel title="Choose the new code to test">
+        {langs.length > 0 && (
+          <div className="p-3 pb-0 flex items-center gap-2 flex-wrap" role="group" aria-label="Language of the translation">
+            {[{ id: 'python', name: 'Python', ready: true, reason: '' }, ...langs].map((l) => (
+              <button key={l.id} disabled={busy || !l.ready} aria-pressed={lang === l.id} title={l.reason || undefined} onClick={() => { setLang(l.id); run(tr, l.id) }}
+                className={`px-3 py-1.5 text-sm border border-rule rounded-[4px] disabled:opacity-60 ${lang === l.id ? 'bg-accent text-page' : 'bg-surface hover:bg-page'}`}>{l.name}</button>
+            ))}
+          </div>
+        )}
+        <div className="p-3 flex items-center gap-4 flex-wrap">
           <div className="flex border border-rule rounded-[4px] overflow-hidden">
             {(['correct', 'bug'] as const).map((k) => (
               <button key={k} onClick={() => { setTr(k); run(k) }}
@@ -84,13 +98,21 @@ export default function Parity() {
           <Button variant="secondary" onClick={() => run()} disabled={busy}>{busy ? 'Running…' : 'Re-run'}</Button>
         </div>
         <p className="px-3 pb-3 text-sm text-muted">
-          {tr === 'bug' ? bug[1] : mid === 'CBACT04C' ? 'Uses Decimal with ROUND_DOWN, like COBOL COMPUTE without ROUNDED.' : 'Matches GnuCOBOL on the sample data; the accepted tests check it further.'}
+          {other ? (tr === 'bug' ? `The same program with line ${other.bug.line} changed, so that it rounds the interest. It still compiles and runs.` : 'A separate program that reads the same input files and writes its own output files. It works in whole cents and cuts off the rest, like COBOL COMPUTE without ROUNDED.') : tr === 'bug' ? bug[1] : mid === 'CBACT04C' ? 'Uses Decimal with ROUND_DOWN, like COBOL COMPUTE without ROUNDED.' : 'Matches GnuCOBOL on the sample data; the accepted tests check it further.'}
         </p>
+        {other && tr === 'bug' && (
+          <div className="px-3 pb-3 space-y-1">
+            <pre className="font-mono text-[13px] bg-pass-bg border-l-4 border-pass p-2 overflow-x-auto">{other.bug.original}</pre>
+            <pre className="font-mono text-[13px] bg-fail-bg border-l-4 border-fail p-2 overflow-x-auto">{other.bug.changed}</pre>
+          </div>
+        )}
+        {other && <details className="border-t border-line"><summary className="cursor-pointer px-3 py-2 text-sm font-medium">Show the {name} code</summary>
+          <pre className="font-mono text-[13px] px-3 pb-3 overflow-auto max-h-[420px]">{other.source}</pre></details>}
       </Panel>
       <ErrorPanel error={err} onRetry={() => run()} />
 
       {busy && !res ? <Panel><SkeletonRows rows={3} cols={6} /></Panel> : !res ? (
-        <Panel><Empty>Select a Python translation above to run all accepted tests against it.</Empty></Panel>
+        <Panel><Empty>Select a translation above to run all accepted tests against it.</Empty></Panel>
       ) : (
         <Panel title="Result">
           <div className={`px-5 py-4 flex items-center gap-5 border-b border-line border-l-4 ${res.tests_passed === res.tests_run ? 'border-l-pass bg-pass-bg' : 'border-l-fail bg-fail-bg'}`}>
@@ -100,11 +122,11 @@ export default function Parity() {
               <div className="text-sm text-muted mt-0.5">{res.diffs.length} field differences. Clock fields such as TRAN-PROC-TS are masked.{res.not_compared ? ` ${res.not_compared} accepted tests that make a file operation fail are not compared: the translation has no file operations.` : ''}</div>
             </div>
           </div>
-          {firstValueDiff(res.diffs) && <BigDiff d={firstValueDiff(res.diffs)!} />}
+          {firstValueDiff(res.diffs) && <BigDiff d={firstValueDiff(res.diffs)!} name={name} />}
           {res.diffs.length === 0 ? <Empty>No differences on any accepted test.</Empty> : (
             <>
             <table className="data">
-              <thead><tr><th>What differs</th><th>How</th><th>Values</th><th>Tests</th><th>COBOL, for example</th><th>Python</th></tr></thead>
+              <thead><tr><th>What differs</th><th>How</th><th>Values</th><th>Tests</th><th>COBOL, for example</th><th>{name}</th></tr></thead>
               <tbody>{groupDiffs(res.diffs).map((g) => (
                 <tr key={g.key}>
                   <td className="font-mono">{g.first.file} {g.first.field}</td><td>{g.how}</td>
@@ -116,7 +138,7 @@ export default function Parity() {
             </table>
             <details className="border-t border-line"><summary className="cursor-pointer px-5 py-3 text-sm font-medium">Show {res.diffs.length === 1 ? 'the difference' : `all ${res.diffs.length} differences one by one`}</summary>
             <table className="data">
-              <thead><tr><th>Test</th><th>File</th><th>Record</th><th>Field</th><th>Expected (GnuCOBOL)</th><th>Actual (Python)</th></tr></thead>
+              <thead><tr><th>Test</th><th>File</th><th>Record</th><th>Field</th><th>Expected (GnuCOBOL)</th><th>Actual ({name})</th></tr></thead>
               <tbody>{res.diffs.map((d, i) => (
                 <tr key={i}>
                   <td className="font-mono">{d.test_id}</td><td className="font-mono">{d.file}</td><td className="font-mono">{d.record ?? '-'}</td><td className="font-mono">{d.field}</td>
@@ -132,15 +154,15 @@ export default function Parity() {
             <div className="px-5 py-4 border-t border-line">
               <Button variant="secondary" onClick={shrink} disabled={busy}>{busy ? 'Working…' : 'Find the smallest input'}</Button>
               <span className="ml-3 text-sm text-muted">Drops records and empties fields while the difference stays, running GnuCOBOL again each time.</span>
-              {small && <Smallest s={small} />}
+              {small && <Smallest s={small} name={name} />}
             </div>
           )}
           <div className="px-5 py-4 border-t border-line">
             <Button variant="secondary" onClick={tryFresh} disabled={busy}>{busy ? 'Working…' : 'Try inputs no test has used'}</Button>
             <span className="ml-3 text-sm text-muted">Changes values in your tests and the sample data at random, then runs both programs on 40 of them.</span>
-            {fresh && <Fresh key={fresh.seed} f={fresh} />}
+            {fresh && <Fresh key={fresh.seed} f={fresh} name={name} />}
           </div>
-          {res.diffs.length > 0 && (
+          {res.diffs.length > 0 && !other && (
             <div className="px-5 py-4 border-t border-line">
               <Button onClick={suggest} disabled={busy}>{busy ? 'Working…' : 'Suggest a fix'}</Button>
               <span className="ml-3 text-sm text-muted">{s.ai} can take from a few seconds to a few minutes, depending on the model.</span>
@@ -161,6 +183,7 @@ export default function Parity() {
           <div className="px-3 py-2 border-t border-line text-sm font-medium">Evidence within the tested inputs. Inputs outside them were not checked.</div>
         </Panel>
       )}
+      {other ? <p className="text-sm text-muted">Suggested fixes, planting your own bug and the mutation score work on the Python translation. Select Python above to use them.</p> : <>
       <TryABug disabled={s.accepted === 0} />
       <Panel title="How strong are the tests? Mutation score">
         <div className="p-3 flex items-center gap-4 flex-wrap">
@@ -169,6 +192,7 @@ export default function Parity() {
         </div>
         {mut && <MutationResult m={mut} />}
       </Panel>
+      </>}
       </>}
       <CobolBugs disabled={s.accepted === 0} />
       <Lost disabled={s.accepted === 0} />
@@ -184,14 +208,14 @@ export const firstValueDiff = (diffs: Diff[]) => diffs.find((d) => !d.field.star
 /** Each character of `b`, and whether it differs from `a` in the same place counted from the right, as amounts line up. */
 export const differing = (a: string, b: string) => [...b].map((ch, i) => ({ ch, off: ch !== a[a.length - b.length + i] }))
 
-function BigDiff({ d }: { d: Diff }) {
+function BigDiff({ d, name }: { d: Diff; name: string }) {
   const e = String(d.expected), a = String(d.actual), len = Math.max(e.length, a.length)
   return (
     <div className="px-5 py-6 border-b border-line">
       <p className="text-sm text-muted">First wrong value: <span className="font-mono text-ink">{d.field}</span> in test <span className="font-mono text-ink">{d.test_id}</span></p>
       <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-1 font-mono tnum overflow-x-auto overflow-y-hidden pb-2" style={{ fontSize: len > 14 ? '1.6rem' : '2.8rem', lineHeight: 1.15 }}>
         <dt className="font-sans text-base text-muted">COBOL wrote</dt><dd className="font-semibold whitespace-pre">{e.padStart(len)}</dd>
-        <dt className="font-sans text-base text-muted">Python wrote</dt><dd className="font-semibold whitespace-pre">{differing(e, a.padStart(len)).map((c, i) => <span key={i} className={c.off && c.ch !== ' ' ? 'bg-fail text-surface' : ''}>{c.ch}</span>)}</dd>
+        <dt className="font-sans text-base text-muted">{name} wrote</dt><dd className="font-semibold whitespace-pre">{differing(e, a.padStart(len)).map((c, i) => <span key={i} className={c.off && c.ch !== ' ' ? 'bg-fail text-surface' : ''}>{c.ch}</span>)}</dd>
       </dl>
     </div>
   )
@@ -217,7 +241,7 @@ export function groupDiffs(diffs: Diff[]) {
 }
 
 /** What new random inputs showed. A difference can be kept, so that it is tested from then on. */
-export function Fresh({ f }: { f: FreshResult }) {
+export function Fresh({ f, name = 'Python' }: { f: FreshResult; name?: string }) {
   const [kept, setKept] = useState<string | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const s = f.smallest
@@ -234,7 +258,7 @@ export function Fresh({ f }: { f: FreshResult }) {
     <div className="mt-4">
       <p className={`text-[17px] font-semibold ${bad ? 'text-fail' : 'text-pass'}`}>{bad ? `${bad} of ${f.tests_run} new inputs show a difference` : `All ${f.tests_run} new inputs match GnuCOBOL`}</p>
       {!bad && <p className="mt-1 text-sm text-muted">Random values rarely land on an exact limit or a rare date. The accepted tests are there for those.</p>}
-      {s && <Smallest s={s} />}
+      {s && <Smallest s={s} name={name} />}
       {s && <div className="mt-3">{kept ? <p className="text-[15px]"><span className="font-mono">{kept}</span> is on the Review screen, waiting for your decision.</p> :
         <Button variant="secondary" onClick={keep}>Keep this input as a test</Button>}</div>}
       <ErrorPanel error={err} />
@@ -243,7 +267,7 @@ export function Fresh({ f }: { f: FreshResult }) {
 }
 
 /** The few values that are enough to show the difference: one line per record, only the fields that hold something. */
-export function Smallest({ s }: { s: SmallestInput }) {
+export function Smallest({ s, name = 'Python' }: { s: SmallestInput; name?: string }) {
   return (
     <div className="mt-4 border-l-4 border-l-accent pl-4">
       <p className="text-[17px] font-semibold"><span className="font-mono tnum">{s.records}</span> of {s.records_before} records in {s.test_id} are enough to show it</p>
@@ -255,7 +279,7 @@ export function Smallest({ s }: { s: SmallestInput }) {
               Object.entries(row).map(([k, v]) => <span key={k}><span className="text-muted">{k}</span> <b className="break-all">{v}</b></span>)}</dd>
           </Fragment>)))}
       </dl>
-      <p className="mt-3 text-[15px]">On this input <span className="font-mono">{s.diff.field}</span> is <b className="font-mono">{s.diff.expected}</b> from COBOL and <b className="font-mono text-fail">{s.diff.actual ?? 'nothing'}</b> from Python.</p>
+      <p className="mt-3 text-[15px]">On this input <span className="font-mono">{s.diff.field}</span> is <b className="font-mono">{s.diff.expected}</b> from COBOL and <b className="font-mono text-fail">{s.diff.actual ?? 'nothing'}</b> from {name}.</p>
       {s.near && <p className="mt-2 text-[15px]">Change <span className="font-mono">{s.near.field}</span> from <b className="font-mono text-fail">{s.near.differs}</b> to <b className="font-mono text-pass">{s.near.matches}</b> and both programs agree.</p>}
       <p className="mt-1 text-sm text-muted">Fields not shown are blank or zero. GnuCOBOL ran {s.runs} times{s.finished ? '' : ' before the time limit, so a smaller one may exist'}.</p>
     </div>

@@ -190,7 +190,7 @@ def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None) -
             break
         except RetryableError as e:
             last = f"HTTP {e.code}: {e}"
-            if retries >= (1 if e.code in ONE_RETRY else MAX_RETRIES):
+            if retries >= (0 if "per day" in last else 1 if e.code in ONE_RETRY else MAX_RETRIES):  # a used-up day does not come back
                 _log(task, model, 0, 0, int((time.perf_counter() - t0) * 1000), False, retries, last, sha)
                 if path.exists():
                     emit("Gemini quota reached - using saved replies")

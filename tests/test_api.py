@@ -353,3 +353,25 @@ def test_bugs_in_the_cobol_and_the_smallest_input(client, monkeypatch):
     client.patch(f"/api/tests/{kept['id']}", json={"decision": "accept"})  # the difference can be kept as a test
     again = client.post("/api/modules/COBSWAIT/parity", json={"translation": "bug"}).json()
     assert kept["id"] in {d["test_id"] for d in again["diffs"]}
+
+
+def test_the_other_languages_are_listed_and_only_known_ones_run(client):
+    from runner import languages
+    listed = client.get("/api/modules/CBACT04C/languages").json()["languages"]
+    assert [i["name"] for i in listed] == ["Java", "TypeScript", "Go", "Rust", "C", "C++", "C#"]
+    assert client.get("/api/modules/CBTRN02C/languages").json() == {"languages": []}
+    r = client.post("/api/modules/CBACT04C/parity", json={"translation": "bug", "language": "perl"})
+    assert r.status_code == 400 and "python, java" in r.json()["message"]
+    t = client.post("/api/modules/CBACT04C/tests", json={"inputs": {"TCATBALF": [
+        {"TRANCAT-ACCT-ID": "1", "TRANCAT-TYPE-CD": "01", "TRANCAT-CD": "1", "TRAN-CAT-BAL": "1000.40"}]}, "target_arm": "", "rationale": "rounding"}).json()
+    client.patch(f"/api/tests/{t['id']}", json={"decision": "accept"})
+    assert client.post("/api/modules/CBACT04C/parity/suggest-fix", json={"translation": "bug", "language": "c"}).status_code == 400
+    if languages.missing_tool("c"):
+        return
+    assert client.post("/api/modules/CBACT04C/parity", json={"translation": "correct", "language": "c"}).json()["diffs"] == []
+    bug = client.post("/api/modules/CBACT04C/parity", json={"translation": "bug", "language": "c"}).json()
+    assert (bug["translation"], bug["language"]) == ("bug", "c")
+    assert ("12.50", "12.51") in [(d["expected"], d["actual"]) for d in bug["diffs"]]
+    small = client.post("/api/modules/CBACT04C/parity/smallest", json={"translation": "bug", "language": "c"}).json()
+    assert small["records"] < small["records_before"] and small["diff"]["field"] == "TRAN-AMT"
+    assert client.post("/api/modules/CBACT04C/parity/fresh", json={"translation": "correct", "language": "c"}).json()["diffs"] == []
