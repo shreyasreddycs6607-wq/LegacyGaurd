@@ -52,6 +52,9 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
 - **Other compiler settings.** Parity can rerun the accepted tests with GnuCOBOL set up differently and shows what changes:
   with signs read the PC way, -6.25 of interest becomes 6.25 (`runner/drift.py`).
 - **Test pack.** The accepted tests download as a zip with inputs, expected outputs and a script. It runs in CI without LegacyGuard.
+- **Mainframe kit for CBACT04C.** Its test pack also writes the z/OS jobs (JCL) and EBCDIC test data, sends them by FTP, and
+  compares what the mainframe wrote with what GnuCOBOL wrote (`runner/zos.py`). The JCL follows CardDemo's own. It has
+  not run on a mainframe yet: only the conversion and the comparison are tested.
 - **Research.** Which papers this rests on, what we measured, and where they disagree with us: [docs/research.md](docs/research.md).
 - **Dead code.** A branch the parser can prove unreachable is reported with the reason, and no test is asked for it.
   In CBACT04C that is line 220, so the last account's interest is never added to its balance.
