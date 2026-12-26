@@ -163,3 +163,15 @@ def test_provider_says_openai_only_for_the_generate_task(monkeypatch):
     monkeypatch.setattr(config, "OPENAI_BACKEND", True)
     assert gc.provider("generate") == "OpenAI"
     assert gc.provider("analyze") == gc.provider("suggest_fix") == gc.provider() == "Gemini"
+
+
+def test_a_used_up_daily_quota_is_not_retried(monkeypatch):
+    calls = []
+
+    def spent(*_):
+        calls.append(1)
+        raise gc.RetryableError(429, "Generate content requests per day limit exceeded")
+    gc._client = spent
+    with pytest.raises(gc.GeminiUnavailable):
+        gc.call_json("t", "a daily quota", {}, "m")
+    assert len(calls) == 1

@@ -1,4 +1,4 @@
-"""Run accepted tests through a Python translation and diff against GnuCOBOL outputs."""
+"""Run accepted tests through a translation and diff against GnuCOBOL outputs."""
 import importlib
 
 from runner.codec import decode, fmt
@@ -165,13 +165,19 @@ def crash(test_id: str, e: Exception) -> dict:
 
 
 def check(translation: str, cases: list[dict], mod: str = "CBACT04C", pymod=None) -> dict:
-    """Run cases through a Python translation and return parity results."""
+    """Run cases through a translation and return parity results."""
     # Support legacy callers that pass mod=None or omit it entirely
     if mod is None:
         mod = "CBACT04C"
 
     # pymod: an already-loaded translation module (suggest_fix passes a patched copy in memory)
-    module_path = TRANSLATIONS.get(mod, {}).get(translation)
+    # "java:bug": the same check on a translation in another language
+    lang, _, translation = translation.rpartition(":")
+    if lang:
+        from runner import languages
+        if mod == languages.MODULE and lang in languages.LANGS and translation in ("correct", "bug"):
+            pymod = languages.Program(lang, translation)
+    module_path = None if lang else TRANSLATIONS.get(mod, {}).get(translation)
     if module_path is None and pymod is None:
         return {
             "translation": translation,
@@ -184,9 +190,12 @@ def check(translation: str, cases: list[dict], mod: str = "CBACT04C", pymod=None
 
     pymod = pymod or importlib.import_module(module_path)
     diffs, passed = [], 0
-    for c in cases:
+    together = pymod.run_all([full_inputs(mod, c.get("files", {})) for c in cases]) if hasattr(pymod, "run_all") else None
+    for i, c in enumerate(cases):
         try:
-            actual = pymod.run(full_inputs(mod, c.get("files", {})))
+            actual = together[i] if together else pymod.run(full_inputs(mod, c.get("files", {})))
+            if isinstance(actual, Exception):
+                raise actual
         except Exception as e:  # the program did not crash here, so this is a difference like any other
             diffs.append(crash(c["test_id"], e))
             continue
@@ -206,4 +215,5 @@ def check(translation: str, cases: list[dict], mod: str = "CBACT04C", pymod=None
         "tests_passed": passed,
         "diffs": diffs,
         "note": NOTE,
+        **({"language": lang} if lang else {}),
     }

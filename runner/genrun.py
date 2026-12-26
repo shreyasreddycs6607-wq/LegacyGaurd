@@ -15,8 +15,8 @@ from pathlib import Path
 
 from runner import coverage, mainframe, region
 from runner.build import CompileError, cobc, one_at_a_time, put
-from runner.paths import BUILD, CPY, HARNESS, IO_FAULT, MISSING
-from runner.programs import BATCH, CALLEES, cpy_dirs, patched_source, sample_records, spec
+from runner.paths import BUILD, CPY, HARNESS, IO_FAULT, MISSING, as_guest, program_env
+from runner.programs import BATCH, CALLEES, UPLOADED, cpy_dirs, patched_source, sample_records, spec
 
 COB_FLAGS = ["-std=ibm", "-fsign=EBCDIC", "-fdefaultbyte=32", "-g", "-A", "--coverage -fno-lto -O0",
              "-Q", "--coverage -fno-lto", "-I", str(CPY)]
@@ -243,7 +243,7 @@ def _read_records(path: Path, reclen: int, line: bool, varying: bool = False) ->
     return [raw[i:i + reclen] for i in range(0, len(raw), reclen)]
 
 
-def run(mid: str, files: dict | None = None, timeout: float = 30, lib: Path | None = None) -> dict:
+def run(mid: str, files: dict | None = None, timeout: float = 30, lib: Path | None = None, guest: bool = False) -> dict:
     """One run. lib: a folder from compile_copy whose program runs in place of the one in build/ (no coverage then)."""
     from runner.run import _lock  # one COBOL run at a time, shared with CBACT04C's runner
     files = files or {}
@@ -252,7 +252,7 @@ def run(mid: str, files: dict | None = None, timeout: float = 30, lib: Path | No
         build(mid)
     with nullcontext() if lib else _lock, tempfile.TemporaryDirectory(prefix=f"lg-{mid.lower()}-") as tmp:
         work = Path(tmp)
-        env = dict(os.environ, COB_LIBRARY_PATH=f"{lib}:{BUILD}" if lib else str(BUILD), COB_CURRENT_DATE="2022/07/18 00:00:00",
+        env = dict(program_env(), COB_LIBRARY_PATH=f"{lib}:{BUILD}" if lib else str(BUILD), COB_CURRENT_DATE="2022/07/18 00:00:00",
                    GCOV_PREFIX=str(work), GCOV_PREFIX_STRIP="99")
         log, unload = [], []
         given_to = lambda k: files.get(k) if files.get(k) is not None else sample_records(mid, k)
@@ -310,7 +310,7 @@ def run(mid: str, files: dict | None = None, timeout: float = 30, lib: Path | No
                 r = subprocess.CompletedProcess(cmd, rc, sysout, err)
             else:
                 r = subprocess.run(cmd, cwd=work, env={**env, **fault_env(mid, files)}, input=stdin, capture_output=True,
-                                   text=True, timeout=timeout, encoding="latin-1")
+                                   text=True, timeout=timeout, encoding="latin-1", **(as_guest(work, lib) if guest or mid in UPLOADED else {}))
             rc, out, sysout = r.returncode, r.stdout + r.stderr, r.stdout
         except subprocess.TimeoutExpired as e:
             rc, out, sysout = -1, f"{(e.stdout or b'')!s}\nTimed out after {timeout} s", ""

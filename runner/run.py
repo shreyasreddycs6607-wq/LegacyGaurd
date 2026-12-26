@@ -1,5 +1,4 @@
 """Run CBACT04C on GnuCOBOL with given input records, in a fresh temp folder per call."""
-import os
 import subprocess
 import tempfile
 import threading
@@ -10,7 +9,7 @@ from pathlib import Path
 from runner import coverage
 from runner.build import build
 from runner.genrun import fault_env
-from runner.paths import BUILD, FILES, INPUT_KEYS, MISSING, sample_records
+from runner.paths import BUILD, FILES, INPUT_KEYS, MISSING, as_guest, program_env, sample_records
 
 PARM_DATE = "2022071800"
 LOAD_ENV = {"TCATBALF": "TCATIN", "XREFFILE": "XREFIN", "DISCGRP": "DISCIN", "ACCTFILE": "ACCTIN"}
@@ -18,7 +17,7 @@ _lock = threading.Lock()  # ponytail: one COBOL run at a time; per-run dirs woul
 
 
 def _env(work: Path, lib: Path | None = None) -> dict:
-    env = dict(os.environ)
+    env = program_env()
     env.update({
         "COB_LIBRARY_PATH": f"{lib}:{BUILD}" if lib else str(BUILD),
         "COB_CURRENT_DATE": "2022/07/18 00:00:00",
@@ -33,11 +32,12 @@ def _env(work: Path, lib: Path | None = None) -> dict:
     return env
 
 
-def run_test(files: dict[str, list[str]] | None = None, timeout: float = 30, module: str = "CBACT04C", lib: Path | None = None) -> dict:
-    """One run. lib: a folder whose changed copy of the program runs instead (genrun.compile_copy)."""
+def run_test(files: dict[str, list[str]] | None = None, timeout: float = 30, module: str = "CBACT04C", lib: Path | None = None,
+             guest: bool = False) -> dict:
+    """One run. lib: a folder whose changed copy of the program runs instead (genrun.compile_copy). guest: that copy came from a user."""
     if module != "CBACT04C":
         from runner import genrun
-        return genrun.run(module, files, timeout, lib)
+        return genrun.run(module, files, timeout, lib, guest)
     files = files or {}
     build()
     with nullcontext() if lib else _lock, tempfile.TemporaryDirectory(prefix="lg-run-") as tmp:
@@ -63,7 +63,7 @@ def run_test(files: dict[str, list[str]] | None = None, timeout: float = 30, mod
             elif recs == MISSING and key == "TRANSACT":
                 env["DD_TRANSACT"] = str(work / "no-such-folder" / "TRANSACT.dat")
         p = subprocess.run([str(BUILD / "RUNINT")], cwd=work, env={**env, **fault_env(module, files)},
-                           capture_output=True, encoding="latin-1", timeout=timeout)
+                           capture_output=True, encoding="latin-1", timeout=timeout, **(as_guest(work, lib) if guest else {}))
         duration_ms = int((time.perf_counter() - t0) * 1000)
         if files.get("ACCTFILE") != MISSING:  # with no ACCTFILE there is nothing to unload (UNLOADACCT would hang)
             subprocess.run([str(BUILD / "UNLOADACCT")], cwd=work, env=env,

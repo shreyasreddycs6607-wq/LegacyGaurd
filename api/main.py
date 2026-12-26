@@ -12,13 +12,15 @@ from pathlib import Path
 from fastapi import FastAPI, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from api import report_html, report_pdf
-from engine import config, db, gemini_client, loop
+from engine import config, db, gemini_client, loop, translate
 from engine.analyze import analyze, out_path
 from engine.generate import encode_inputs
-from runner import coverage, genrun, programs
+from engine.cobol_module import recognise
+from runner import anylang, coverage, genrun, languages, programs
 from runner.build import CompileError, build, cobc_version
 from runner.paths import CPY, ROOT, SOURCE
 from runner.mutate import NOTE as MUTATION_NOTE
@@ -27,6 +29,7 @@ from engine.suggest_fix import suggest_fix
 from engine import modules as registry
 
 app = FastAPI(title="LegacyGuard API")
+app.add_middleware(GZipMiddleware, minimum_size=10_000)  # records are mostly spaces
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 JOBS: dict[str, dict] = {}
@@ -335,11 +338,27 @@ def _not_compared(mid: str) -> int:
                     " AND json_extract(inputs, '$.IO_FAULT') IS NOT NULL", (mid,))[0]["n"]
 
 
-def _translation(body: dict) -> str:
-    tr = body.get("translation")
+def _translation(body: dict, mid: str = "") -> str:
+    """"correct" or "bug", or "java:bug" when the body names a language other than Python."""
+    tr, lang = body.get("translation"), body.get("language", "python")
     if tr not in ("correct", "bug"):
         raise ApiError(400, "invalid_input", 'translation must be "correct" or "bug".')
-    return tr
+    if lang == "python":
+        return tr
+    known = {i["id"]: i for i in languages.listing(mid)}
+    if lang not in known:
+        raise ApiError(400, "invalid_input", f"There is no translation in {str(lang)[:20]!r} to check here."
+                       + (f" Choose python, {', '.join(known)}." if known else " Choose python."))
+    if not known[lang]["ready"]:
+        raise ApiError(400, "invalid_input", f"The {known[lang]['name']} translation cannot run: {known[lang]['reason']}")
+    return f"{lang}:{tr}"
+
+
+@app.get("/api/modules/{mid}/languages")
+def module_languages(mid: str):
+    """The languages other than Python this program has been translated to."""
+    _module(mid)
+    return {"languages": languages.listing(mid)}
 
 
 @app.post("/api/modules/{mid}/parity")
@@ -347,7 +366,7 @@ def parity(mid: str, body: dict):
     _module(mid)
     if not translations_for(mid):
         raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
-    return {**check(_translation(body), _parity_cases(mid), mod=mid), "not_compared": _not_compared(mid)}
+    return {**check(_translation(body, mid), _parity_cases(mid), mod=mid), "not_compared": _not_compared(mid)}
 
 
 @app.post("/api/modules/{mid}/mutation")
@@ -454,14 +473,17 @@ def parity_suggest_fix(mid: str, body: dict):
     _module(mid)
     if not translations_for(mid):
         raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
-    return suggest_fix(_translation(body), _parity_cases(mid), mid)
+    tr = _translation(body, mid)
+    if ":" in tr:
+        raise ApiError(400, "invalid_input", "A suggested fix is available for the Python translation only.")
+    return suggest_fix(tr, _parity_cases(mid), mid)
 
 
 @app.post("/api/modules/{mid}/parity/smallest")
 def parity_smallest(mid: str, body: dict):
     """The smallest input on which this translation still differs, GnuCOBOL re-run on each smaller one."""
     _module(mid)
-    tr = _translation(body)
+    tr = _translation(body, mid)
     if not translations_for(mid):
         raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
     from runner.shrink import smallest
@@ -475,11 +497,81 @@ def parity_smallest(mid: str, body: dict):
 def parity_fresh(mid: str, body: dict):
     """The translation against the original on new random inputs that no accepted test holds."""
     _module(mid)
-    tr = _translation(body)
+    tr = _translation(body, mid)
     if not translations_for(mid):
         raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
     from engine.fresh import fresh
     return fresh(mid, tr, _parity_cases(mid))
+
+
+@app.get("/api/translate")
+def translate_options():
+    """What can be translated here: the languages, the built-in examples, and whether people may bring their own code."""
+    return {"languages": anylang.listing(), "examples": translate.examples(), "own_code": anylang.own_code(), "max_source": translate.MAX_SOURCE}
+
+
+def _bundled_source(body: dict) -> bool:
+    """Whether the program is one of CardDemo's, unchanged."""
+    return body.get("source_language") == "cobol" and isinstance(body.get("source"), str) and recognise("program.cbl", body["source"])["match"] == "same"
+
+
+@app.post("/api/translate/recognise")
+def translate_recognise(body: dict):
+    """Which program an uploaded file is, and how its conversion would be checked."""
+    name, text, books = str(body.get("name") or "")[:200], body.get("source"), body.get("copybooks") or {}
+    if not isinstance(text, str) or not text.strip() or "\0" in text or len(text) > MAX_UPLOAD_BYTES:
+        raise ApiError(400, "invalid_input", "Send one program as text, up to 1 MB.")
+    if not isinstance(books, dict) or len(books) > 50 or not all(isinstance(k, str) and isinstance(v, str) and len(v) <= MAX_UPLOAD_BYTES for k, v in books.items()):
+        raise ApiError(400, "invalid_input", "copybooks must map up to 50 file names to their text.")
+    return recognise(name, text, books)
+
+
+@app.post("/api/translate")
+def translate_start(body: dict):
+    """Translate a program and check it by running both. With target_source, only check that translation."""
+    example, target = body.get("example"), body.get("target_source")
+    if example is not None and example not in translate.EXAMPLES:
+        raise ApiError(400, "invalid_input", f"There is no example {str(example)[:20]!r}. Choose from: {', '.join(translate.EXAMPLES)}.")
+    if not anylang.own_code() and (target is not None or (example is None and not _bundled_source(body))):
+        raise ApiError(400, "invalid_input", "Running code that people bring is off on this server; the built-in examples work. "
+                                             "To use your own code, run LegacyGuard yourself with LG_OWN_CODE=1.")
+    source, lang = (translate.example_source(example), translate.EXAMPLES[example][1]) if example else (body.get("source"), body.get("source_language"))
+    module, own_source = None, None
+    if lang == "cobol" and not example and isinstance(source, str):
+        what = recognise("program.cbl", source)
+        if not what["check"]:
+            raise ApiError(400, "invalid_input", what["reason"])
+        if what["check"] == "records":
+            module, own_source = what["module"], None if what["match"] in ("same", None) else source
+    tests = body.get("tests")
+    if tests is not None and not isinstance(tests, list):
+        raise ApiError(400, "invalid_input", "tests must be a list.")
+    try:
+        return {"job_id": translate.start(lang, body.get("target_language"), source, target, tests, module, own_source)}
+    except translate.BadRequest as e:
+        raise ApiError(400, "invalid_input", str(e))
+
+
+def _translation_job(job_id: str) -> dict:
+    job = translate.JOBS.get(job_id)
+    if not job:
+        raise ApiError(404, "not_found", "That translation is not on this server any more. Start it again.")
+    return job
+
+
+@app.get("/api/translate/{job_id}")
+def translate_job(job_id: str):
+    job = _translation_job(job_id)
+    return {k: None if k == "result" and job["status"] == "running" else v for k, v in job.items() if not k.startswith("_")}
+
+
+@app.get("/api/translate/{job_id}/download")
+def translate_download(job_id: str):
+    job = _translation_job(job_id)
+    if job["status"] == "running" or not job["result"]:
+        raise ApiError(400, "invalid_input", "There is no translation to download yet.")
+    return Response(translate.pack(job), media_type="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="translation-{job["source_language"]}-to-{job["target_language"]}.zip"'})
 
 
 _PARITY_CACHE: dict[tuple, dict] = {}

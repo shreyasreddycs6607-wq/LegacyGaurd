@@ -48,7 +48,9 @@ export type TestCase = {
   edits?: number; review_seconds?: number | null; sensitive?: boolean; run: RunResult | null
 }
 export type Diff = { test_id: string; file: string; record: number | null; field: string; expected: string; actual: string }
-export type ParityReport = { translation: 'correct' | 'bug'; tests_run: number; tests_passed: number; diffs: Diff[]; note: string; not_compared?: number }
+/** A translation in a language other than Python. `bug` is the one line changed in its version with a planted bug. */
+export type Language = { id: string; name: string; file: string; ready: boolean; reason: string; source: string; bug: { line: number; original: string; changed: string } }
+export type ParityReport = { translation: 'correct' | 'bug'; language?: string; tests_run: number; tests_passed: number; diffs: Diff[]; note: string; not_compared?: number }
 /** The accepted tests on the original compiled with one setting changed at a time. */
 export type Drift = { tests: number; settings: { name: string; what: string; flag: string; tests: string[]; example: Diff | null; problem: string | null }[] }
 /** The translation on random new inputs that no accepted test holds. */
@@ -119,7 +121,30 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T
 }
 
+/** One program in any supported language: what it printed, the files it wrote and its exit code. */
+export type AnyRun = { stdout: string; files: Record<string, string>; exit_code: number | null; error: string }
+export type AnyTest = { why: string; stdin: string; files: Record<string, string>; expected: AnyRun; actual: AnyRun | null; difference: { where: string; line: number | null; field?: string; expected: string; actual: string } | null }
+export type AnyLanguage = { id: string; name: string; ext: string; ready: boolean; reason: string }
+export type TranslateOptions = { languages: AnyLanguage[]; examples: { id: string; name: string; language: string; about: string; source: string }[]; own_code: boolean; max_source: number }
+export type TranslateJob = {
+  job_id: string; status: 'running' | 'done' | 'failed'; source_language: string; target_language: string; source: string; own_translation: boolean; module: string | null
+  log: string[]; rounds: { round: number; compiled: boolean; passed: number; run: number; new_inputs: { run: number; passed: number } | null }[]
+  notes: string[]; error: string | null; seconds: number; note: string
+  result: { code: string; round: number; build_error: string | null; tests: AnyTest[]; passed: number; new_inputs: { run: number; passed: number } | null; match: boolean } | null
+}
+/** What an uploaded file is. check: how a conversion of it is tested, or null with the reason why it cannot be. */
+export type Recognised = {
+  language: string | null; module: string | null; match: 'same' | 'changed' | 'renamed' | null; changed_lines: number; program_id: string | null; kind: string | null
+  job: string | null; reads: string[]; writes: string[]; check: 'records' | 'console' | null; reason: string; contract: string | null
+}
+export type TranslateBody = { example?: string; source?: string; source_language?: string; target_language: string; target_source?: string; tests?: { why: string; stdin: string }[] }
+
 export const api = {
+  translateOptions: () => call<TranslateOptions>('GET', '/api/translate'),
+  translate: (body: TranslateBody) => call<{ job_id: string }>('POST', '/api/translate', body),
+  recognise: (name: string, source: string, copybooks: Record<string, string>) => call<Recognised>('POST', '/api/translate/recognise', { name, source, copybooks }),
+  translateJob: (id: string) => call<TranslateJob>('GET', `/api/translate/${id}`),
+  translateZipUrl: (id: string) => `${API_BASE}/api/translate/${id}/download`,
   health: () => call<Health>('GET', '/api/health'),
   setReplay: (on: boolean) => call<Health>('POST', '/api/settings', { replay_mode: on }),
   modules: () => call<{ modules: ModuleInfo[] }>('GET', '/api/modules').then((r) => r.modules),
@@ -141,7 +166,8 @@ export const api = {
   decide: (id: string, decision: 'accept' | 'reject') => call<TestCase>('PATCH', `/api/tests/${id}`, { decision }),
   edit: (id: string, inputs: TestCase['inputs']) => call<TestCase>('PATCH', `/api/tests/${id}`, { inputs }),
   addTest: (inputs: TestCase['inputs'], target_arm: string, rationale: string) => call<TestCase>('POST', `/api/modules/${moduleRef.id}/tests`, { inputs, target_arm, rationale }),
-  parity: (translation: 'correct' | 'bug') => call<ParityReport>('POST', `/api/modules/${moduleRef.id}/parity`, { translation }),
+  parity: (translation: 'correct' | 'bug', language = 'python') => call<ParityReport>('POST', `/api/modules/${moduleRef.id}/parity`, { translation, language }),
+  languages: () => call<{ languages: Language[] }>('GET', `/api/modules/${moduleRef.id}/languages`).then((r) => r.languages),
   translation: () => call<TranslationSource>('GET', `/api/modules/${moduleRef.id}/translation`),
   tryChange: (body: { mutant: number } | { line: number; text: string }) => call<TryResult>('POST', `/api/modules/${moduleRef.id}/parity/try`, body),
   portfolio: () => call<{ programs: PortfolioProgram[]; note: string }>('GET', '/api/portfolio'),
@@ -149,9 +175,9 @@ export const api = {
   /** Bugs planted in the COBOL itself: up to 40 more per call, until a test is accepted, rejected or run again. */
   cobolMutation: () => call<MutationScore>('POST', `/api/modules/${moduleRef.id}/cobol-mutation`),
   lostDigits: () => call<LostDigits>('POST', `/api/modules/${moduleRef.id}/lost-digits`),
-  smallest: (translation: 'correct' | 'bug') => call<SmallestInput>('POST', `/api/modules/${moduleRef.id}/parity/smallest`, { translation }),
+  smallest: (translation: 'correct' | 'bug', language = 'python') => call<SmallestInput>('POST', `/api/modules/${moduleRef.id}/parity/smallest`, { translation, language }),
   drift: () => call<Drift>('POST', `/api/modules/${moduleRef.id}/drift`),
-  fresh: (translation: 'correct' | 'bug') => call<FreshResult>('POST', `/api/modules/${moduleRef.id}/parity/fresh`, { translation }),
+  fresh: (translation: 'correct' | 'bug', language = 'python') => call<FreshResult>('POST', `/api/modules/${moduleRef.id}/parity/fresh`, { translation, language }),
   suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${moduleRef.id}/parity/suggest-fix`, { translation }),
   report: () => call<Report>('GET', `/api/modules/${moduleRef.id}/report`),
   reportPdfUrl: () => `${API_BASE}/api/modules/${moduleRef.id}/report?format=pdf`,
@@ -224,6 +250,7 @@ async function fixture<T>(method: string, path: string, body?: any): Promise<T> 
     cobol_lines: [467], original: 'Decimal(str(round(float(balance * rate) / 1200, 2)))',
     replacement: '((balance * rate) / 1200).quantize(Decimal("0.01"), rounding=ROUND_DOWN)',
     verified: true, before: { passed: 0, run: 1 }, after: { passed: 1, run: 1 }, fresh: { passed: 40, run: 40 } })
+  if (p.endsWith('/languages')) return out({ languages: [] })
   if (p.endsWith('/parity')) {
     if (!testsFor().some((t) => t.decision === 'accepted')) throw new ApiError('invalid_input', 'No accepted tests yet. Accept tests on the Review screen first.')
     return out(body.translation === 'bug' ? parityBugFx : parityOkFx)

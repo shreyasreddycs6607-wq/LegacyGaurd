@@ -10,6 +10,7 @@ import Review from './screens/Review'
 import Parity from './screens/Parity'
 import Report from './screens/Report'
 import Portfolio from './screens/Portfolio'
+import Translate from './screens/Translate'
 
 export default function App() {
   const [about, setAbout] = useState(false)
@@ -43,6 +44,10 @@ export default function App() {
             `md:mt-4 px-4 py-2.5 md:border-t border-page/25 text-[17px] font-display font-semibold whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
             All programs
           </NavLink>
+          <NavLink to="/translate" className={({ isActive }) =>
+            `px-4 py-2.5 text-[17px] font-display font-semibold whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
+            Convert code
+          </NavLink>
           <div className="flex-1" />
           <button onClick={() => setAbout(true)} className="text-left px-4 py-3 text-sm font-medium whitespace-nowrap opacity-80 hover:opacity-100">About and settings</button>
         </nav>
@@ -56,6 +61,7 @@ export default function App() {
             <Route path="/parity" element={<NeedsModule><Parity /></NeedsModule>} />
             <Route path="/report" element={<Report />} />
             <Route path="/portfolio" element={<Portfolio />} />
+            <Route path="/translate" element={<Translate />} />
           </Routes>
         </main>
       </div>
