@@ -58,6 +58,9 @@ def source_of(lang: str, which: str = "correct") -> str:
 def _env(home: str | Path) -> dict:
     """Only what a compiler or runtime needs: these programs never see the server's keys."""
     keep = {k: os.environ[k] for k in ("PATH", "JAVA_HOME", "DOTNET_ROOT", "LANG") if k in os.environ}
+    rustup = os.environ.get("RUSTUP_HOME") or os.path.expanduser("~/.rustup")  # rustup's rustc finds its toolchain there
+    if os.path.isdir(rustup):
+        keep["RUSTUP_HOME"] = rustup
     return {**keep, "HOME": str(home), "GOCACHE": f"{home}/go", "GOFLAGS": "-mod=mod", "CGO_ENABLED": "0", "DOTNET_CLI_HOME": str(home),
             "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1", "DOTNET_gcServer": "0"}
 
