@@ -58,6 +58,13 @@ def test_the_programs_do_not_see_the_servers_keys(monkeypatch, tmp_path):
     assert "secret" not in languages._env(tmp_path).values()
 
 
+def test_rust_installed_with_rustup_is_found_from_the_temporary_home(monkeypatch, tmp_path):
+    (tmp_path / ".rustup").mkdir()
+    monkeypatch.delenv("RUSTUP_HOME", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert languages._env("/x")["RUSTUP_HOME"] == str(tmp_path / ".rustup")
+
+
 def test_a_language_without_its_tool_is_listed_with_the_reason(monkeypatch, tmp_path):
     monkeypatch.setattr(languages, "BUILD", tmp_path)
     monkeypatch.setattr(languages.shutil, "which", lambda name: None)
