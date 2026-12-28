@@ -28,6 +28,7 @@ export default function App() {
     { to: '/parity', label: 'Parity check', done: !!par, proof: par ? `${par.translation === 'bug' ? 'Bug build' : 'Correct build'}: ${par.tests_passed}/${par.tests_run} match` : 'Not run' },
     { to: '/report', label: 'Report', done: s.reportReady || s.accepted > 0, proof: s.coverage?.tests ? `Covers ${s.coverage.tests} tests` : s.reportReady ? 'Evaluation loaded' : 'No tests yet' },
   ]
+  const modernize = <Step to="/modernize" label="Modernize" proof="Rules, code, tests, approval" square within />
   return (
     <div className="h-screen flex flex-col md:flex-row">
       <nav className="md:w-[264px] shrink-0 bg-side text-side-text flex flex-col min-h-0" aria-label="Steps">
@@ -36,13 +37,15 @@ export default function App() {
         </Link>
         <div className="flex md:block md:flex-1 md:min-h-0 overflow-auto [scrollbar-width:none] md:px-2.5 md:py-3">
           <p className="hidden md:block text-[11px] font-semibold tracking-[0.12em] pb-2">WORKFLOW</p>
+          {/* A narrow window shows only the start of this row, so Modernize comes first there */}
+          <div className="md:hidden">{modernize}</div>
           <ol className="flex md:block md:space-y-1">
             {steps.map((st) => <li key={st.to}><Step {...st} /></li>)}
           </ol>
           <div className="flex md:block md:space-y-1 md:mt-1.5 md:pt-1.5 md:border-t border-side-line">
             <Step to="/trace" label="Line by line" proof="Coverage in the source" square />
             <Step to="/portfolio" label="All programs" proof={s.modules.length ? `${s.modules.length} programs` : 'CardDemo and yours'} square />
-            <Step to="/modernize" label="Modernize" proof="Rules, code, tests, approval" square within />
+            <div className="hidden md:block">{modernize}</div>
             <Step to="/translate" label="Convert code" proof="Multi-language tool" square />
           </div>
         </div>
