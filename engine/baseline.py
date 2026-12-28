@@ -111,7 +111,7 @@ def run(on_event=None, module: str = "CBACT04C") -> dict:
     reply = call_json("baseline", prompt(module), schema, config.BASELINE_MODEL, on_event)
     hit, covered, executable = set(), set(), set()
     fields_total = wrong = 0
-    tests = []
+    tests, cases = [], []
     for i, t in enumerate(reply.get("tests", [])[:10], 1):
         try:
             files = encode_inputs(t.get("inputs") or {}, module)
@@ -120,6 +120,9 @@ def run(on_event=None, module: str = "CBACT04C") -> dict:
             tests.append({"n": i, "error": str(e)})
             continue
         result = run_test(files, module=module)
+        from engine.loop import raw_outputs
+        cases.append({"test_id": f"BASE{i:02d}", "files": files,
+                      "golden": {**raw_outputs(result, module), "rc": result["rc"]}})
         record_run(f"BASE{i:02d}", "baseline", result, mid=module)
         hit |= set(result["lines_hit"])
         covered |= set(result["arms_hit"])
@@ -137,4 +140,4 @@ def run(on_event=None, module: str = "CBACT04C") -> dict:
     s = coverage.summary(hit, covered, executable, coverage.module_arms(module)) if executable else {"line_pct": 0, "arm_pct": 0}
     return {"module": module, "line_pct": s["line_pct"], "arm_pct": s["arm_pct"], "fields_guessed": fields_total,
             "fields_wrong": wrong, "wrong_pct": round(100 * wrong / max(fields_total, 1), 1),
-            "tests": tests, "seconds": round(time.perf_counter() - t0, 1)}
+            "tests": tests, "cases": cases, "seconds": round(time.perf_counter() - t0, 1)}

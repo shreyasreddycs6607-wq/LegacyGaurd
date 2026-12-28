@@ -162,7 +162,7 @@ async def load_module(request: Request):
     try:
         build() if mid == "CBACT04C" else genrun.build(mid)
     except CompileError as e:
-        raise ApiError(500, "compile_error", str(e))
+        raise ApiError(400, "compile_error", str(e))
     return {"module_id": mid, "status": "ready"}
 
 
@@ -257,9 +257,14 @@ def _test_out(t: dict, run: list[dict] | None = None) -> dict:
 @app.get("/api/modules/{mid}/tests")
 def tests(mid: str):
     _module(mid)
-    rows = db.query("SELECT * FROM tests WHERE module=? ORDER BY id", (mid,))
     db.execute("UPDATE tests SET shown_at=? WHERE module=? AND shown_at IS NULL",
                (datetime.now(timezone.utc).isoformat(), mid))
+    return _module_tests(mid)
+
+
+def _module_tests(mid: str) -> list[dict]:
+    """Every test with its latest run. Reading them here does not start the review clock."""
+    rows = db.query("SELECT * FROM tests WHERE module=? ORDER BY id", (mid,))
     latest = {r["test_id"]: r for r in db.query(  # each test's latest run, in one query
         "SELECT r.* FROM runs r JOIN (SELECT test_id, MAX(run_id) AS m FROM runs GROUP BY test_id) x"
         " ON r.run_id = x.m JOIN tests t ON t.id = r.test_id WHERE t.module=?", (mid,))}
@@ -772,6 +777,79 @@ def report(mid: str, format: str = "json"):
 
 
 # Serve the built web app (Docker/Render). Mounted last so /api routes win.
+@app.post("/api/modules/{mid}/understand")
+def understand_module(mid: str):
+    from engine.understand import understand
+    _module(mid)
+    try:
+        return understand(mid)
+    except ValueError as e:
+        raise ApiError(400, "invalid_input", str(e)) from e
+
+
+@app.post("/api/modules/{mid}/translate")
+def translate_module(mid: str):
+    from engine.staged_translation import translate
+    _module(mid)
+    try:
+        return translate(mid, _parity_cases(mid))
+    except ValueError as e:
+        raise ApiError(400, "invalid_input", str(e)) from e
+    except CompileError as e:
+        raise ApiError(400, "compile_error", str(e)) from e
+    except subprocess.TimeoutExpired as e:
+        raise ApiError(400, "invalid_input", "The original program exceeded its execution timeout.") from e
+
+
+@app.post("/api/modules/{mid}/test")
+def test_module(mid: str, body: dict | None = None):
+    from engine.staged_translation import staged_code
+    from engine.understand import public_module
+    _module(mid)
+    body = body or {}
+    if set(body) - {"translation_id"}:
+        raise ApiError(400, "invalid_input", "Only translation_id is supported.")
+    try:
+        public_module(mid)
+        ident = body.get("translation_id")
+        if ident is not None and not isinstance(ident, str):
+            raise ValueError("translation_id must be a string.")
+        code = staged_code(mid, ident) if ident is not None else None
+    except ValueError as e:
+        raise ApiError(400, "invalid_input", str(e)) from e
+    if any(j["status"] in ("queued", "running") for j in JOBS.values()):
+        raise ApiError(409, "invalid_input", "A generation job is already running.")
+    job = loop.new_job(mid)
+    JOBS[job["job_id"]] = job
+    threading.Thread(target=loop.run, args=(job,), kwargs={"quiet": True, "translation_code": code}, daemon=True).start()
+    return {"job_id": job["job_id"]}
+
+
+@app.get("/api/modules/{mid}/baseline-eval")
+def baseline_eval(mid: str):
+    _module(mid)
+    results = _eval_results()
+    rows = [r for r in results.get("runs", []) if r.get("module") == mid]
+    labels = []
+    for t in _module_tests(mid):
+        provenance = t["provenance"]
+        author = "human" if provenance.get("source") == "engineer" else provenance.get("model") or "deterministic"
+        sensitive = t["sensitive"] or any(
+            value not in (None, "", 0) and any(part in field.upper() for part in ("ACCT", "ACCOUNT", "CARD"))
+            for rows in t.get("inputs", {}).values() if isinstance(rows, list)
+            for row in rows if isinstance(row, dict) for field, value in row.items())
+        labels.append({"id": t["id"], "author": author, "target_arm": t["target_arm"],
+                       "claim_vs_run": "Verified" if t["status"] == "verified" else "Unverified",
+                       "sensitive": sensitive})
+    staged = db.query("SELECT id,result FROM generated_translations WHERE module=? ORDER BY rowid DESC LIMIT 1", (mid,))
+    jobs = db.query("SELECT snapshot FROM jobs WHERE module=? AND snapshot IS NOT NULL ORDER BY rowid DESC LIMIT 1", (mid,))
+    return {"module": mid, "available": bool(rows), "generated_at": results.get("generated_at"),
+            "runs": rows, "tests": labels,
+            "translation": json.loads(staged[0]["result"]) if staged else None,
+            "translation_parity": json.loads(jobs[0]["snapshot"]).get("translation_parity") if jobs else None,
+            "note": "Stored evaluation results; GET does not run Gemini or GnuCOBOL. Evidence within the tested inputs."}
+
+
 _DIST = ROOT / "web" / "dist"
 if _DIST.is_dir():
     from fastapi.staticfiles import StaticFiles

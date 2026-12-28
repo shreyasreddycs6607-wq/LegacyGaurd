@@ -5,13 +5,16 @@ import shutil
 import pytest
 
 import eval as eval_mod
-from engine import analyze, baseline, db, gemini_client as gc, loop
+from engine import analyze, baseline, config, db, gemini_client as gc, loop
 from runner import coverage, parity, programs
+from runner import mutate, shrink
 from tests.fakes import fake_gemini
 
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "OPENAI_BACKEND", False)
+    monkeypatch.setattr(config, "LOCAL", False)
     monkeypatch.setattr(gc, "CACHE", tmp_path / "cache")
     monkeypatch.setattr(gc, "sleep", lambda s: None)
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.db")
@@ -85,6 +88,8 @@ def test_baseline_run_counts_wrong_fields(monkeypatch):
 
 
 def test_evaluate_multi_module_writes_reports_and_keeps_failures(tmp_path, monkeypatch):
+    monkeypatch.setattr(mutate, "score", lambda *a: {"caught": 0, "mutants": 0})
+    monkeypatch.setattr(shrink, "smallest", lambda *a, **k: None)
     monkeypatch.setattr(programs, "catalog", lambda: [
         {"id": "CBACT04C", "status": "ready", "reason": ""},
         {"id": "CBACT01C", "status": "ready", "reason": ""},
@@ -152,6 +157,8 @@ def test_evaluate_multi_module_writes_reports_and_keeps_failures(tmp_path, monke
 
 
 def test_evaluate_works_on_429_using_replay_cache(tmp_path, monkeypatch):
+    monkeypatch.setattr(mutate, "score", lambda *a: {"caught": 0, "mutants": 0})
+    monkeypatch.setattr(shrink, "smallest", lambda *a, **k: None)
     # First warm the cache cleanly, then force LG_SIMULATE_429=1 to prove cache fallback works end-to-end.
     monkeypatch.setattr(programs, "catalog", lambda: [{"id": "CBACT04C", "status": "ready", "reason": ""}])
     monkeypatch.setattr(eval_mod, "analyze", lambda mid: gc.call_json("analyze", "p-analyze", {}, "gemini-flash-latest"))

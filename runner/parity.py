@@ -1,5 +1,11 @@
 """Run accepted tests through a translation and diff against GnuCOBOL outputs."""
 import importlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 
 from runner.codec import decode, fmt
 from runner.copybook import layout
@@ -13,6 +19,26 @@ MASKED = {"TRAN-ORIG-TS", "TRAN-PROC-TS", "DALYTRAN-ORIG-TS", "DALYTRAN-PROC-TS"
           "EXPORT-TIME", "ERR-TIMESTAMP"}
 
 NOTE = "Evidence within the tested inputs. Inputs outside them were not checked."
+
+
+def check_code(mid: str, code: str, cases: list[dict], timeout: float = 30) -> dict:
+    """Evaluate staged code in a fresh process, with an allowlisted environment and bounded runtime."""
+    from runner.staged import validate
+    failed = {"tests_run": len(cases), "tests_passed": 0, "diffs": [], "note": NOTE}
+    try:
+        validate(code)
+        env = {k: v for k, v in os.environ.items() if k.upper() in {"SYSTEMROOT", "WINDIR", "TEMP", "TMP"}}
+        with tempfile.TemporaryDirectory(prefix="lg-candidate-") as work:
+            proc = subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("staged.py"))],
+                                  input=json.dumps({"module": mid, "code": code, "cases": cases}),
+                                  text=True, encoding="utf-8", capture_output=True, cwd=work, env=env,
+                                  timeout=min(timeout, 30))
+        result = json.loads(proc.stdout) if proc.returncode == 0 else {"problem": "Translation worker failed."}
+        return {**failed, **result}
+    except subprocess.TimeoutExpired:
+        return {**failed, "timed_out": True, "problem": "Translation exceeded its execution timeout."}
+    except (ValueError, SyntaxError, OSError) as e:
+        return {**failed, "problem": f"{type(e).__name__}: {e}"[:500]}
 
 # Translation modules per program: each one matches GnuCOBOL on the program's sample data (tests/test_programs.py).
 # 'correct' and 'bug' are the standard keys; additional bugs can be bug2, bug3...

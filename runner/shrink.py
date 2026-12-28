@@ -30,16 +30,17 @@ def fewer(items: list, holds) -> list:
     return items
 
 
-def smallest(mid: str, translation: str, cases: list[dict], budget: float = 45) -> dict | None:
+def smallest(mid: str, translation: str, cases: list[dict], budget: float = 45, evaluator=None) -> dict | None:
     """The first case that differs, made as small as the time allows. None when every case matches."""
     with tempfile.TemporaryDirectory(prefix="lg-small-") as tmp:
         lib = Path(tmp) / "same"
         genrun.compile_copy(mid, programs.patched_source(mid), lib)  # without coverage, so that each run is quicker
-        return _smallest(mid, translation, comparable(cases), budget, lib)
+        return _smallest(mid, translation, comparable(cases), budget, lib, evaluator)
 
 
-def _smallest(mid: str, translation: str, cases: list[dict], budget: float, lib: Path) -> dict | None:
-    first = check(translation, cases, mod=mid)["diffs"]
+def _smallest(mid: str, translation: str, cases: list[dict], budget: float, lib: Path, evaluator=None) -> dict | None:
+    evaluate = evaluator or (lambda rows: check(translation, rows, mod=mid))
+    first = evaluate(cases)["diffs"]
     if not first:
         return None
     case = next(c for c in cases if c["test_id"] == first[0]["test_id"])
@@ -59,7 +60,7 @@ def _smallest(mid: str, translation: str, cases: list[dict], budget: float, lib:
         except Exception:  # not an input the original can run on
             return None
         golden = {**r, "stdout": r.get("sysout", "")}
-        diffs = check(translation, [{"test_id": case["test_id"], "files": changed, "golden": golden}], mod=mid)["diffs"]
+        diffs = evaluate([{"test_id": case["test_id"], "files": changed, "golden": golden}])["diffs"]
         return diffs, (r["rc"], *(len(golden[k].splitlines() if k == "stdout" else golden[k]) for k in _output_keys_for(mid)))
 
     def holds(changed: dict) -> bool:

@@ -1,5 +1,63 @@
 # LegacyGuard contracts
 
+## Unified workflow additions (28 December 2026)
+
+These routes are additive. Existing analysis, generation, review and parity response shapes are unchanged.
+The new model workflows accept bundled open-source CardDemo modules only. Uploaded/client code is refused
+before a model call. All model requests use `engine/gemini_client.py`, including its existing retry, cache,
+replay and usage logging. No API keys are accepted by these routes.
+
+| Method | Path | Request and response |
+| --- | --- | --- |
+| POST | `/api/modules/{id}/understand` | No body. Returns `{module, summary, structure, claims, model, usage, created_at, source_sha256}`. `structure` is the parser map. Each claim retains `kind`, `target`, `explanation`, `start_line`, `end_line`, plus `status: verified/unverified` and `parser_range: {start_line, end_line}`. `usage` is the corresponding call's model, input/output tokens, cache flag, retries and timestamp, or null if unavailable. Stored in SQLite `understandings`. |
+| POST | `/api/modules/{id}/translate` | No body. Requires a batch module and accepted, comparable tests. Returns `{id, module, attempts, code, status, verified, traceability, accepted, fresh, smallest, model, source_sha256, note, history}`; `repair_error` is present if a later model call fails. Initial generation plus at most two repairs. Each candidate is saved under a new `data/staging/<id>/attempt-N.py`; human translations are never overwritten. `accepted` and `fresh` contain `tests_run`, `tests_passed`, `diffs`, and optional `problem`/`timed_out`. `fresh` may be null. |
+| POST | `/api/modules/{id}/test` | No body or `{translation_id: "<id returned by translate>"}`. Returns `{job_id}`. Runs the existing deterministic-first, branch-guided loop. An optional candidate is compared against the generated tests' original-program outputs after generation. Tests still require engineer review. A candidate must belong to this module and its source hash must still match. Poll the existing jobs endpoint. |
+| GET | `/api/modules/{id}/baseline-eval` | No body. Returns `{module, available, generated_at, runs, tests, translation, translation_parity, note}`. Reads the module's persisted evaluation rows, test labels, latest generated translation and latest job's candidate parity. It does not start an evaluation or a model call. `tests` contains `{id, author, target_arm, claim_vs_run, sensitive}`; `author` is `deterministic`, a model ID, or `human`. |
+
+Citation verification checks ranges, not the truth of an English explanation. Paragraph and arm claims
+must match parser ranges exactly; a business rule's range must lie within its named paragraph or arm.
+Absent, unknown or invalid citations are unverified. The current file parser does not expose declaration
+ranges, so file citations remain unverified and their parser range is null-valued.
+
+Translation results also contain `usage: {calls, tokens_in, tokens_out, retries, failed_calls,
+cached_calls, seconds, cost_usd}` for this generation/repair invocation. Costs are token-based estimates
+using the configured price table. The existing module-load route now returns HTTP 400 (rather than 500)
+for a GnuCOBOL compile error; its `{error, message}` response shape is unchanged.
+
+Generated Python uses `run(files)` and the existing parity record format. Imports are limited to selected
+Decimal, codec and Field helpers. It executes in a subprocess with a temporary working directory, an
+allowlisted environment and a maximum 30-second timeout. This restricted worker is not an OS sandbox for
+arbitrary uploaded code. Candidate code cannot import model clients, filesystem or process modules. Classes, `match` statements and
+frame, generator, traceback or code attributes are refused.
+
+A translation is verified only when its citations pass, all comparable accepted tests match, and a
+nonempty set of fresh inputs also matches. Up to 24 fresh candidates are proposed per successful accepted
+test pass; duplicates of accepted or previously exposed fresh inputs are excluded. Actual fresh counts
+are reported. Every fresh expected output comes from the original program. Repair feedback includes
+executable differences and a bounded shrink result where a difference exists. `verified` is evidence
+within the tested inputs. It is not proof about other inputs or a mainframe runtime.
+
+Evaluation rows now include the same field-level parity comparison for all three approaches, mutation
+counts, a bounded smallest failing input, and call retry/failure totals. The one-shot predictions are
+scored separately; they never become the suite's golden outputs. `wrong_expected` is the percentage of
+predicted fields that differed, not a whole-test failure percentage. The report's `generated_at` identifies
+when the saved evaluation ran; old result files are not silently recomputed or backfilled.
+
+Validation commands (Python 3.12, from the repository root):
+
+```sh
+python -m pip install -r requirements.txt
+python -m pytest tests/test_workflow.py tests/test_codec.py tests/test_codec_extended.py tests/test_branches.py tests/test_eval.py -q
+python -m pytest tests -q
+python eval.py --modules CBACT04C --runs 1
+python eval.py --modules CBACT04C --runs 1 --replay
+```
+
+The full suite and evaluation require GnuCOBOL and gcov, normally in WSL/Linux. Replay needs matching
+cached replies; a cache miss is reported, never replaced with invented results. Model quota errors use
+the existing structured error handling. Completed tests remain stored. Invalid modules use the existing
+400/404 checks; translation compile and original execution timeout errors produce structured 400 responses.
+
 Fixed on 8 Dec 2026. The API, the engine and the web app all use these names and shapes.
 Change them only on purpose, and update this file in the same commit.
 

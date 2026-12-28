@@ -10,6 +10,10 @@ _lock = threading.Lock()
 _ready: set[Path] = set()  # databases whose schema this process has already applied
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS understandings (
+  module TEXT, result TEXT, created_at TEXT DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS generated_translations (
+  id TEXT PRIMARY KEY, module TEXT, path TEXT, result TEXT, created_at TEXT DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS gemini_calls (
   id INTEGER PRIMARY KEY, ts TEXT DEFAULT (datetime('now')), task TEXT, model TEXT,
   tokens_in INTEGER, tokens_out INTEGER, latency_ms INTEGER, cache_hit INTEGER,

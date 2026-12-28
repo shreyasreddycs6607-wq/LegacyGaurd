@@ -45,6 +45,10 @@ def gemini_usage(since_id: int) -> dict:
         out["tokens_out"] += row["tout"]
         out["cost_usd"] += row["tin"] / 1e6 * pin + row["tout"] / 1e6 * pout
     out["cost_usd"] = round(out["cost_usd"], 5)
+    failures = db.query("SELECT COALESCE(SUM(retries),0) AS retries, "
+                        "COALESCE(SUM(error IS NOT NULL AND error != 'fallback_after_retries'),0) AS failed_calls "
+                        "FROM gemini_calls WHERE id > ?", (since_id,))[0]
+    out.update(failures)
     return out
 
 
@@ -72,7 +76,7 @@ def module_translations(module: str) -> tuple[str | None, list[str]]:
     return ("correct" if "correct" in tr else None), sorted(k for k in tr if k.startswith("bug"))
 
 
-def parity_for_job(job_id: str, module: str = "CBACT04C") -> dict:
+def parity_for_job(job_id: str, module: str = "CBACT04C", details: bool = False) -> dict:
     """Parity on every job test that ran on GnuCOBOL: the stand-in for "Accept all that ran" in Review.
     Expected outputs always come from GnuCOBOL, so a test that missed its named arm is still valid evidence."""
     cases = []
@@ -86,6 +90,11 @@ def parity_for_job(job_id: str, module: str = "CBACT04C") -> dict:
         files = encode_inputs(json.loads(t["inputs"]), module)
         cases.append({"test_id": t["id"], "files": files, "golden": {**raw, "rc": run_rows[0]["rc"]}})
 
+    return executable_details(cases, module) if details else parity_for_cases(cases, module)
+
+
+def parity_for_cases(cases: list[dict], module: str) -> dict:
+    """Identical field comparisons for sample, baseline and loop cases."""
     cases = parity.comparable(cases)
     correct_key, bug_keys = module_translations(module)
     correct_passed = None
@@ -110,7 +119,20 @@ def parity_for_job(job_id: str, module: str = "CBACT04C") -> dict:
         "bugs_total": len(bug_keys),
         "bug_caught": bugs_caught > 0,
         "bug_diffs": bug_diffs,
+        "match_pct": round(100 * correct_passed / len(cases), 2) if cases and correct_passed is not None else None,
     }
+
+
+def executable_details(cases: list[dict], module: str) -> dict:
+    from runner.mutate import score
+    from runner.shrink import smallest
+    cases = parity.comparable(cases)
+    result = parity_for_cases(cases, module)
+    _, bugs = module_translations(module)
+    small = next((smallest(module, b, cases, budget=10) for b in bugs
+                  if parity.check(b, cases, mod=module)["diffs"]), None) if cases else None
+    return {"parity": result, "mutation": score(module, cases) if cases and module_translations(module)[0] else None,
+            "smallest": small}
 
 
 def run_source(source: str, n: int, module: str = "CBACT04C") -> dict:
@@ -122,10 +144,13 @@ def run_source(source: str, n: int, module: str = "CBACT04C") -> dict:
             loop.record_run(None, "sample_data", r, mid=module)
             s = coverage.summary(set(r["lines_hit"]), set(r["arms_hit"]), set(r["executable"]), coverage.module_arms(module))
             row.update(line_pct=s["line_pct"], arm_pct=s["arm_pct"])
+            row.update(executable_details([{"test_id": "sample", "files": {},
+                                            "golden": {**loop.raw_outputs(r, module), "rc": r["rc"]}}], module))
         elif source == "baseline":
             b = baseline.run(module=module)
             row.update(line_pct=b["line_pct"], arm_pct=b["arm_pct"], wrong_expected=b["wrong_pct"],
                        fields_wrong=b["fields_wrong"], fields_guessed=b["fields_guessed"])
+            row.update(executable_details(b.get("cases", []), module))
         else:
             job = loop.new_job(module)
             job = loop.run(job, quiet=True)
@@ -134,7 +159,7 @@ def run_source(source: str, n: int, module: str = "CBACT04C") -> dict:
             if job["status"] != "done" or job["stop_reason"] in ("quota", "replay_miss", "error"):
                 row.update(ok=False, error=job.get("error") or job["stop_reason"])
             if job.get("job_id"):
-                row["parity"] = parity_for_job(job["job_id"], module=module)
+                row.update(parity_for_job(job["job_id"], module=module, details=True))
     except Exception as e:
         row.update(ok=False, error=f"{type(e).__name__}: {e}", line_pct=None, arm_pct=None)
         traceback.print_exc()

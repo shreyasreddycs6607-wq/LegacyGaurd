@@ -137,7 +137,7 @@ def new_job(module: str = "CBACT04C") -> dict:
             "log": [], "rounds": [], "model": config.generation_model()}
 
 
-def run(job: dict | None = None, quiet: bool = False) -> dict:
+def run(job: dict | None = None, quiet: bool = False, translation_code: str | None = None) -> dict:
     job = job or new_job()
     t_start = time.perf_counter()
     first_call = db.query("SELECT COALESCE(MAX(id),0) AS n FROM gemini_calls")[0]["n"]
@@ -373,6 +373,9 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                 idle = 0
         if config.MUTATION_ROUNDS and translations_for(mid) and comparable(cases):
             mutation_step(ask=stop not in ("quota", "replay_miss"))
+        if translation_code is not None:
+            from runner.parity import check_code
+            job["translation_parity"] = check_code(mid, translation_code, comparable(cases))
         final = "done"
     except Exception as e:  # keep the failure visible in the UI and the report
         final, stop, job["error"] = "failed", "error", f"{type(e).__name__}: {e}"
