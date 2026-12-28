@@ -255,6 +255,21 @@ allows programs, and new versions, that people bring. That runs their code on yo
 keys, limits on time, memory and output, and, where the API runs as root on Linux or WSL, a user of its own with no
 network and no view of the project. A container such as Render's cannot take the network away, so leave it off there.
 
+### Modernizing a program step by step
+
+The Modernize screen takes one COBOL program through 24 stages, from the source to an engineer's decision: rules and their
+review, conversion to Python that follows the approved rules, tests, both programs run side by side, diagnosis, corrected
+versions, new inputs, approval and seven Markdown documents. Every version, result and decision is kept, and a result is
+shown as out of date when something it was made from changed. It stops where an engineer has to decide.
+
+The withdrawal example (`samples/pipeline/`) needs no model: choose the version with a planted mistake on the Code tab, run
+the comparison, then use the reference. Nothing new has to be installed, and the database gets its new tables when the
+server starts. Generated programs only run when the server can shut them in (Linux namespaces or a separate user, as with
+Convert code). `LG_WEAK_ISOLATION=1` accepts time and memory limits alone; use it on your own computer only.
+Extracted rules, risk and search come from a separate knowledge service (`LG_KNOWLEDGE_MODULE`); without it those stages
+are skipped and say so. Details: [docs/person2-codebase-analysis.md](docs/person2-codebase-analysis.md) and
+[docs/pipeline-contracts.md](docs/pipeline-contracts.md).
+
 ### With a local model instead of Gemini
 
 Install [Ollama](https://ollama.com), run `ollama pull qwen2.5-coder:7b`, and set `LG_BACKEND=ollama` in `.env`.

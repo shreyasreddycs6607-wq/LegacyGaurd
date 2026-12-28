@@ -1,5 +1,7 @@
 # LegacyGuard contracts
 
+The routes of the modernization pipeline (`/api/projects/...`) are in [pipeline-contracts.md](pipeline-contracts.md). They are additions.
+
 ## Unified workflow additions (28 December 2026)
 
 These routes are additive. Existing analysis, generation, review and parity response shapes are unchanged.

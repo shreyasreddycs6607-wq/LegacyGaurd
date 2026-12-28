@@ -128,7 +128,7 @@ export class ApiError extends Error {
 }
 
 // ---------- transport ----------
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (USE_FIXTURES) return fixture<T>(method, path, body)
   const init: RequestInit = { method }
   if (body instanceof FormData) init.body = body

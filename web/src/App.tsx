@@ -14,6 +14,7 @@ import Report from './screens/Report'
 import Portfolio from './screens/Portfolio'
 import Translate from './screens/Translate'
 import Trace from './screens/Trace'
+import Modernize from './screens/Modernize'
 
 export default function App() {
   const [about, setAbout] = useState(false)
@@ -41,6 +42,7 @@ export default function App() {
           <div className="flex md:block md:space-y-1 md:mt-1.5 md:pt-1.5 md:border-t border-side-line">
             <Step to="/trace" label="Line by line" proof="Coverage in the source" square />
             <Step to="/portfolio" label="All programs" proof={s.modules.length ? `${s.modules.length} programs` : 'CardDemo and yours'} square />
+            <Step to="/modernize" label="Modernize" proof="Rules, code, tests, approval" square within />
             <Step to="/translate" label="Convert code" proof="Multi-language tool" square />
           </div>
         </div>
@@ -51,7 +53,7 @@ export default function App() {
       </nav>
       <div className="flex-1 min-w-0 min-h-0 flex flex-col">
         <StatusBar />
-        <main className="flex-1 min-w-0 overflow-auto">
+        <main className="relative flex-1 min-w-0 overflow-auto">
           {s.healthError && <div className="p-3"><ErrorPanel error={s.healthError} onRetry={s.refreshHealth} /></div>}
           <Routes>
             <Route path="/" element={<Home />} />
@@ -63,6 +65,9 @@ export default function App() {
             <Route path="/report" element={<Report />} />
             <Route path="/portfolio" element={<Portfolio />} />
             <Route path="/translate" element={<Translate />} />
+            <Route path="/modernize" element={<Modernize />} />
+            <Route path="/modernize/:id" element={<Modernize />} />
+            <Route path="/modernize/:id/:tab" element={<Modernize />} />
           </Routes>
         </main>
       </div>
@@ -72,9 +77,9 @@ export default function App() {
 }
 
 /** One line of the side menu. The marker is filled when the step is done, and crimson on the open screen. */
-function Step({ to, label, proof, done, square }: { to: string; label: string; proof: string; done?: boolean; square?: boolean }) {
+function Step({ to, label, proof, done, square, within }: { to: string; label: string; proof: string; done?: boolean; square?: boolean; within?: boolean }) {
   return (
-    <NavLink to={to} end className={({ isActive }) =>
+    <NavLink to={to} end={!within} className={({ isActive }) =>
       `flex items-start gap-3 px-3 py-2 whitespace-nowrap rounded-md border-l-[3px] ${isActive ? 'bg-side-on border-accent text-white' : 'border-transparent hover:bg-side-on'}`}>
       {({ isActive }) => <>
         <span className={`w-2.5 h-2.5 mt-1 shrink-0 border-[1.5px] ${square ? 'rounded-[2px]' : 'rounded-full'} ${isActive ? 'bg-accent border-accent' : `border-current ${done ? 'bg-current' : ''}`}`}
@@ -100,10 +105,10 @@ function StatusBar() {
   const now = job?.status === 'running' || job?.status === 'queued' || !coverage?.tests ? job : coverage
   const title = now === coverage && coverage ? `Reached by ${coverage.tests} tests${coverage.by_hand ? `, ${coverage.by_hand} written by hand` : ''}` : undefined
   const bad = health && (health.backend_problem ?? (ai === 'Gemini' && !health.gemini_key_loaded && 'API key missing'))
-  const all = at === '/portfolio'
+  const all = at === '/portfolio', own = at.startsWith('/modernize') // a project is not the module loaded on Home
   const lines = source ? source.replace(/\n$/, '').split('\n').length : LINES[currentId]
   const arms = analysis?.branches.reduce((n, b) => n + b.arms.length, 0)
-  const facts: { text: string; title?: string; good?: boolean }[] = all
+  const facts: { text: string; title?: string; good?: boolean }[] = own ? [] : all
     ? [{ text: `${modules.filter((m) => m.status === 'ready').length} run on GnuCOBOL` }]
     : [
         ...(lines ? [{ text: `${lines} lines` }] : []),
@@ -113,9 +118,9 @@ function StatusBar() {
       ]
   return (
     <header className="h-14 shrink-0 bg-surface border-b border-line px-4 lg:px-7 flex items-center gap-4 overflow-x-auto [scrollbar-width:none] whitespace-nowrap">
-      <span className="text-[11px] font-semibold tracking-[0.1em] text-muted">{all ? 'PORTFOLIO' : 'MODULE'}</span>
-      {all ? <Chip tone="accent">{modules.length} programs</Chip> : <Chip tone="accent" title={moduleLoaded ? 'Loaded and compiled' : 'Not loaded yet'}>{currentId}</Chip>}
-      {!all && !moduleLoaded && <span className="text-sm text-muted">not loaded</span>}
+      <span className="text-[11px] font-semibold tracking-[0.1em] text-muted">{own ? 'MODERNIZE' : all ? 'PORTFOLIO' : 'MODULE'}</span>
+      {own ? null : all ? <Chip tone="accent">{modules.length} programs</Chip> : <Chip tone="accent" title={moduleLoaded ? 'Loaded and compiled' : 'Not loaded yet'}>{currentId}</Chip>}
+      {!all && !own && !moduleLoaded && <span className="text-sm text-muted">not loaded</span>}
       {facts.map((f) => <span key={f.text} title={f.title} className={`pl-4 border-l border-line font-mono text-[13px] font-medium ${f.good ? 'text-pass' : ''}`}>{f.text}</span>)}
       <span className="flex-1" />
       {ai === 'Ollama' && <Chip tone="accent" title={health?.models?.generation}>Local model</Chip>}
@@ -124,7 +129,7 @@ function StatusBar() {
       {health?.simulate_429 && <Chip tone="warn">429 failure demo on</Chip>}
       {health?.replay_mode && <Chip tone="warn">Replay mode</Chip>}
       {healthError ? <Chip tone="fail">● Server not reachable</Chip> : health && <Chip tone="pass">● {at === '/report' && reportReady ? 'Evaluation loaded' : 'GnuCOBOL online'}</Chip>}
-      {all ? <a className={buttonClass('secondary')} href={api.portfolioPdfUrl()} download>Download as PDF</a> : at !== '/report' && <Link className={buttonClass('secondary')} to="/report">View report</Link>}
+      {all ? <a className={buttonClass('secondary')} href={api.portfolioPdfUrl()} download>Download as PDF</a> : !own && at !== '/report' && <Link className={buttonClass('secondary')} to="/report">View report</Link>}
     </header>
   )
 }

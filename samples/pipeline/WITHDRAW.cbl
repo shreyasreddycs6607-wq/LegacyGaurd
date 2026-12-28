@@ -1,0 +1,40 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. WITHDRAW.
+      * Reads an account balance and a withdrawal amount, one per
+      * line. Prints the status and the balance that is left.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  BALANCE-TEXT             PIC X(15).
+       01  AMOUNT-TEXT              PIC X(15).
+       01  ACCOUNT-BALANCE          PIC S9(7)V99.
+       01  WITHDRAWAL-AMOUNT        PIC S9(7)V99.
+       01  TRANSACTION-STATUS       PIC X(20).
+       01  SHOWN-BALANCE            PIC -(7)9.99.
+       PROCEDURE DIVISION.
+       0000-MAIN.
+           PERFORM 1000-READ-REQUEST
+           PERFORM 2000-CHECK-REQUEST
+           PERFORM 4000-SHOW-RESULT
+           STOP RUN.
+       1000-READ-REQUEST.
+           ACCEPT BALANCE-TEXT
+           ACCEPT AMOUNT-TEXT
+           COMPUTE ACCOUNT-BALANCE = FUNCTION NUMVAL(BALANCE-TEXT)
+           COMPUTE WITHDRAWAL-AMOUNT = FUNCTION NUMVAL(AMOUNT-TEXT).
+       2000-CHECK-REQUEST.
+           IF WITHDRAWAL-AMOUNT <= 0
+               MOVE "INVALID AMOUNT" TO TRANSACTION-STATUS
+           ELSE
+               PERFORM 3000-WITHDRAW
+           END-IF.
+       3000-WITHDRAW.
+           IF ACCOUNT-BALANCE >= WITHDRAWAL-AMOUNT
+               SUBTRACT WITHDRAWAL-AMOUNT FROM ACCOUNT-BALANCE
+               MOVE "APPROVED" TO TRANSACTION-STATUS
+           ELSE
+               MOVE "INSUFFICIENT FUNDS" TO TRANSACTION-STATUS
+           END-IF.
+       4000-SHOW-RESULT.
+           MOVE ACCOUNT-BALANCE TO SHOWN-BALANCE
+           DISPLAY "STATUS: " TRANSACTION-STATUS
+           DISPLAY "BALANCE: " SHOWN-BALANCE.

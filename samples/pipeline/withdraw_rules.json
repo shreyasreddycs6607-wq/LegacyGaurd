@@ -1,0 +1,84 @@
+{
+ "label": "Demonstration rules, written by hand for the bundled WITHDRAW program. Not extracted by AI.",
+ "rules": [
+  {
+   "rule_id": "BR-001",
+   "title": "Refuse an amount that is not above zero",
+   "description": "A withdrawal of zero or less is refused and the balance stays as it is.",
+   "condition": "WITHDRAWAL-AMOUNT <= 0",
+   "action": "Status \"INVALID AMOUNT\"",
+   "else_action": "Check the balance",
+   "inputs": [
+    "WITHDRAWAL-AMOUNT"
+   ],
+   "outputs": [
+    "TRANSACTION-STATUS"
+   ],
+   "source_refs": [
+    {
+     "file_name": "WITHDRAW.cbl",
+     "start_line": 25,
+     "end_line": 29
+    }
+   ],
+   "review_priority": "medium",
+   "business_domain": "Banking",
+   "business_process": "Withdrawal"
+  },
+  {
+   "rule_id": "BR-002",
+   "title": "A withdrawal needs enough balance",
+   "description": "A withdrawal goes through when the balance is at least the amount. Taking out exactly the whole balance is allowed.",
+   "condition": "ACCOUNT-BALANCE >= WITHDRAWAL-AMOUNT",
+   "action": "Take the amount off the balance; status \"APPROVED\"",
+   "else_action": "Status \"INSUFFICIENT FUNDS\"; the balance stays as it is",
+   "inputs": [
+    "ACCOUNT-BALANCE",
+    "WITHDRAWAL-AMOUNT"
+   ],
+   "outputs": [
+    "ACCOUNT-BALANCE",
+    "TRANSACTION-STATUS"
+   ],
+   "dependencies": [
+    "BR-001"
+   ],
+   "source_refs": [
+    {
+     "file_name": "WITHDRAW.cbl",
+     "start_line": 31,
+     "end_line": 36
+    }
+   ],
+   "review_priority": "high",
+   "business_domain": "Banking",
+   "business_process": "Withdrawal"
+  },
+  {
+   "rule_id": "BR-003",
+   "title": "Show the status and the balance that is left",
+   "description": "Every request ends with two lines: the status and the balance after the request.",
+   "condition": "",
+   "action": "Print STATUS and BALANCE",
+   "inputs": [
+    "TRANSACTION-STATUS",
+    "ACCOUNT-BALANCE"
+   ],
+   "outputs": [],
+   "dependencies": [
+    "BR-001",
+    "BR-002"
+   ],
+   "source_refs": [
+    {
+     "file_name": "WITHDRAW.cbl",
+     "start_line": 37,
+     "end_line": 40
+    }
+   ],
+   "review_priority": "low",
+   "business_domain": "Banking",
+   "business_process": "Withdrawal"
+  }
+ ]
+}

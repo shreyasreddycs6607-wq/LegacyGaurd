@@ -4,6 +4,8 @@ import sqlite3
 import threading
 from pathlib import Path
 
+from engine.pipeline.schema import SCHEMA as PIPELINE_SCHEMA
+
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = ROOT / "data" / "legacyguard.db"
 _lock = threading.Lock()
@@ -54,7 +56,7 @@ def conn() -> sqlite3.Connection:
     c = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
     c.row_factory = sqlite3.Row
     if DB_PATH not in _ready or not DB_PATH.exists():
-        c.executescript(SCHEMA)
+        c.executescript(SCHEMA + PIPELINE_SCHEMA)
         for m in MIGRATIONS:
             try:
                 c.execute(m)
