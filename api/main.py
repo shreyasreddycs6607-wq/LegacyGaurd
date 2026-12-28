@@ -16,6 +16,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from api import report_html, report_pdf
+from api.knowledge import router as knowledge_router
 from engine import chat, cobolbot, config, db, gemini_client, loop, translate
 from engine.analyze import analyze, out_path
 from engine.generate import encode_inputs
@@ -29,6 +30,7 @@ from engine.suggest_fix import suggest_fix, translation_source as translation_te
 from engine import modules as registry
 
 app = FastAPI(title="LegacyGuard API")
+app.include_router(knowledge_router)
 app.add_middleware(GZipMiddleware, minimum_size=10_000)  # records are mostly spaces
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])

@@ -12,6 +12,7 @@ import Report from './screens/Report'
 import Portfolio from './screens/Portfolio'
 import Translate from './screens/Translate'
 import Trace from './screens/Trace'
+import Knowledge from './knowledge/Knowledge'
 
 export default function App() {
   const [about, setAbout] = useState(false)
@@ -45,6 +46,10 @@ export default function App() {
             `md:mt-4 px-4 py-2.5 md:border-t border-page/25 text-[17px] font-display font-semibold whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
             Line by line
           </NavLink>
+          <NavLink to="/knowledge" className={({ isActive }) =>
+            `px-4 py-2.5 text-[17px] font-display font-semibold whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
+            Knowledge
+          </NavLink>
           <NavLink to="/portfolio" className={({ isActive }) =>
             `px-4 py-2.5 text-[17px] font-display font-semibold whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
             All programs
@@ -67,6 +72,7 @@ export default function App() {
             <Route path="/trace" element={<NeedsModule><Trace key={s.currentId} /></NeedsModule>} />
             <Route path="/report" element={<Report />} />
             <Route path="/portfolio" element={<Portfolio />} />
+            <Route path="/knowledge" element={<Knowledge key={s.currentId} />} />
             <Route path="/translate" element={<Translate />} />
           </Routes>
         </main>

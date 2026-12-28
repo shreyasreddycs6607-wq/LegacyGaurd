@@ -128,7 +128,7 @@ export class ApiError extends Error {
 }
 
 // ---------- transport ----------
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (USE_FIXTURES) return fixture<T>(method, path, body)
   const init: RequestInit = { method }
   if (body instanceof FormData) init.body = body
@@ -140,7 +140,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     throw new ApiError('network', `Cannot reach the LegacyGuard API at ${API_BASE}. Start it with "bash run_api.sh" in WSL.`)
   }
   const data = await res.json().catch(() => null)
-  if (!res.ok) throw new ApiError((data?.error ?? 'network') as ErrorCode, data?.message ?? `HTTP ${res.status}`)
+  if (!res.ok) throw new ApiError((data?.error ?? 'network') as ErrorCode, data?.message ?? data?.detail ?? `HTTP ${res.status}`)
   return data as T
 }
 
