@@ -15,6 +15,7 @@ import Portfolio from './screens/Portfolio'
 import Translate from './screens/Translate'
 import Trace from './screens/Trace'
 import Modernize from './screens/Modernize'
+import Privacy from './screens/Privacy'
 import Knowledge from './knowledge/Knowledge'
 
 export default function App() {
@@ -49,6 +50,7 @@ export default function App() {
             <Step to="/portfolio" label="All programs" proof={s.modules.length ? `${s.modules.length} programs` : 'CardDemo and yours'} square />
             <div className="hidden md:block">{modernize}</div>
             <Step to="/translate" label="Convert code" proof="Multi-language tool" square />
+            <Step to="/privacy" label="Privacy" proof="What leaves, who sees" square />
           </div>
         </div>
         <div className="md:border-t border-side-line px-4 py-2 md:py-3.5 space-y-2.5">
@@ -71,6 +73,7 @@ export default function App() {
             <Route path="/portfolio" element={<Portfolio />} />
             <Route path="/knowledge" element={<Knowledge key={s.currentId} />} />
             <Route path="/translate" element={<Translate />} />
+            <Route path="/privacy" element={<Privacy />} />
             <Route path="/modernize" element={<Modernize />} />
             <Route path="/modernize/:id" element={<Modernize />} />
             <Route path="/modernize/:id/:tab" element={<Modernize />} />
@@ -111,7 +114,7 @@ function StatusBar() {
   const now = job?.status === 'running' || job?.status === 'queued' || !coverage?.tests ? job : coverage
   const title = now === coverage && coverage ? `Reached by ${coverage.tests} tests${coverage.by_hand ? `, ${coverage.by_hand} written by hand` : ''}` : undefined
   const bad = health && (health.backend_problem ?? (ai === 'Gemini' && !health.gemini_key_loaded && 'API key missing'))
-  const all = at === '/portfolio', own = at.startsWith('/modernize') // a project is not the module loaded on Home
+  const all = at === '/portfolio', own = at.startsWith('/modernize') || at === '/privacy' // a project is not the module loaded on Home
   const lines = source ? source.replace(/\n$/, '').split('\n').length : LINES[currentId]
   const arms = analysis?.branches.reduce((n, b) => n + b.arms.length, 0)
   const facts: { text: string; title?: string; good?: boolean }[] = own ? [] : all
@@ -124,7 +127,7 @@ function StatusBar() {
       ]
   return (
     <header className="h-14 shrink-0 bg-surface border-b border-line px-4 lg:px-7 flex items-center gap-4 overflow-x-auto [scrollbar-width:none] whitespace-nowrap">
-      <span className="text-[11px] font-semibold tracking-[0.1em] text-muted">{own ? 'MODERNIZE' : all ? 'PORTFOLIO' : 'MODULE'}</span>
+      <span className="text-[11px] font-semibold tracking-[0.1em] text-muted">{at === '/privacy' ? 'PRIVACY' : own ? 'MODERNIZE' : all ? 'PORTFOLIO' : 'MODULE'}</span>
       {own ? null : all ? <Chip tone="accent">{modules.length} programs</Chip> : <Chip tone="accent" title={moduleLoaded ? 'Loaded and compiled' : 'Not loaded yet'}>{currentId}</Chip>}
       {!all && !own && !moduleLoaded && <span className="text-sm text-muted">not loaded</span>}
       {facts.map((f) => <span key={f.text} title={f.title} className={`pl-4 border-l border-line font-mono text-[13px] font-medium ${f.good ? 'text-pass' : ''}`}>{f.text}</span>)}

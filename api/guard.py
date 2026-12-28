@@ -63,7 +63,8 @@ class Guard:
             if message["type"] == "http.response.start":
                 started = True
                 have = {k.lower() for k, _ in message["headers"]}
-                message["headers"] = [*message["headers"], *((k.encode(), v.encode()) for k, v in HEADERS.items() if k.encode() not in have)]
+                message["headers"] = [*message["headers"], *((k.encode(), v.encode()) for k, v in HEADERS.items()
+                                                                  if k.encode() not in have and not (path == "/docs" and k.startswith("content-s")))]  # its page loads from a CDN
                 if path.startswith("/api/") and b"cache-control" not in have:
                     message["headers"].append((b"cache-control", b"no-store"))
             await send(message)

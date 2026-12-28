@@ -282,6 +282,21 @@ Policies tab compares the limits in the code with those in the policies. A diffe
 never changes the program. The answers for scoring are in `datasets/evaluation_only/`, which the app does not read;
 `python eval_rules.py` measures the rule extraction and writes [eval/business_rules.md](eval/business_rules.md).
 
+### Private workspaces and privacy
+
+**Privacy** in the menu shows what a model may read, lets you try the masking and lists the requests that held private code.
+Every request to a model passes one check first: secrets and personal data are replaced, and a private project stays here.
+Start the server with `LG_ACCOUNTS=1` for workspaces with sign-in, six roles, ZIP upload, storage limits, retention and deletion.
+
+- On a server that strangers can reach (Render, or `LG_HOSTED=1`), programs that people upload are read but not run,
+  because there is no isolated worker for them. The bundled programs run as before.
+- The free Render disk is lost at every deploy. Set `LG_DATA_DIR` to a mounted disk to keep projects.
+- Masking finds known patterns and can miss a secret. For code that must not leave, use `LG_PRIVACY_MODE=private` with a local model.
+
+Threats, roles, limits and what is not built: [docs/security-architecture.md](docs/security-architecture.md) and
+[docs/security-storage-intelligence-analysis.md](docs/security-storage-intelligence-analysis.md).
+[eval/ml.md](eval/ml.md) has the measurements of ranking, search and detection. A trained test ranking lost to the simple order and is not used.
+
 ### With a local model instead of Gemini
 
 Install [Ollama](https://ollama.com), run `ollama pull qwen2.5-coder:7b`, and set `LG_BACKEND=ollama` in `.env`.

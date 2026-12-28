@@ -11,7 +11,7 @@ export type Metrics = {
 export type Runtimes = { cobol: Tool; python: Tool; isolation: { safe: boolean; text: string }; note: string }
 type Tool = { ready: boolean; version: string | null; reason: string }
 export type ProjectRow = { project_id: string; name: string; kind: string; example: string | null; created_at: string; source_revision: string; status: string | null; current_stage: string | null; metrics: Metrics | null }
-export type ProjectList = { projects: ProjectRow[]; runtimes: Runtimes; own_code: boolean; programs: string[]; knowledge: { connected: boolean; reason: string } }
+export type ProjectList = { projects: ProjectRow[]; runtimes: Runtimes; own_code: boolean; accounts?: boolean; signed_in?: string | null; programs: string[]; knowledge: { connected: boolean; reason: string } }
 export type Decision = { decision: 'approved' | 'rejected' | 'changes_requested'; actor: string; comment: string; created_at: string; valid: boolean; changed: string[]; version: number }
 export type Project = {
   project_id: string; name: string; kind: 'console' | 'records' | 'unsupported'; module: string | null; example: string | null; source_revision: string; busy: boolean

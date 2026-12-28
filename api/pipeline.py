@@ -115,15 +115,19 @@ def _view(p: dict) -> dict:
 
 @router.get("")
 def list_projects():
-    out, hidden = [], accounts.hidden_projects(policy.SCOPE.get().get("user"))
+    user = policy.SCOPE.get().get("user")
+    out, hidden = [], accounts.hidden_projects(user)
     for r in store.projects():
         if r["project_id"] in hidden:
             continue
-        p = store.project(r["project_id"])
+        try:
+            p = store.project(r["project_id"])
+        except Problem:  # deleted a moment ago
+            continue
         run, e = (flow.runs(p["project_id"]) or [None])[0], validate.latest_parity(p)
         out.append({**{k: p[k] for k in ("project_id", "name", "kind", "example", "created_at", "source_revision")}, "status": run and run["status"], "current_stage": run and run["current_stage"],
                     "metrics": e and not e["stale"] and e["metrics"] or None})
-    return {"projects": out, "runtimes": execute.runtimes(), "own_code": anylang.own_code(), "programs": [m for m in BATCH if not programs.classify_needs(programs.source_path(m).read_text(encoding="latin-1"))], "knowledge": {"connected": knowledge.connected(), "reason": "" if knowledge.connected() else knowledge.WHY_NOT}}
+    return {"projects": out, "runtimes": execute.runtimes(), "own_code": anylang.own_code(), "accounts": accounts.on(), "signed_in": user and user["login"], "programs": [m for m in BATCH if not programs.classify_needs(programs.source_path(m).read_text(encoding="latin-1"))], "knowledge": {"connected": knowledge.connected(), "reason": "" if knowledge.connected() else knowledge.WHY_NOT}}
 
 
 @router.post("")

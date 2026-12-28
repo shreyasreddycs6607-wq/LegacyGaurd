@@ -532,6 +532,7 @@ def test_ready_and_headers_say_what_is_missing_and_no_secret(monkeypatch):
     body = r.json()
     assert not body["worker"]["configured"] and not body["durable_storage"]["ok"] and "super-secret" not in r.text and str(db.DB_PATH) not in r.text
     assert r.headers["x-content-type-options"] == "nosniff" and "frame-ancestors 'none'" in r.headers["content-security-policy"] and r.headers["cache-control"] == "no-store"
+    assert "content-security-policy" not in TestClient(app).get("/docs").headers
 
 
 def test_noise_does_not_break_the_reader_of_archives():

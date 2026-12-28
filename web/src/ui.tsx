@@ -66,11 +66,18 @@ const ERROR_TITLE: Record<ErrorCode, string> = {
   replay_miss: 'Replay mode has no saved reply for this request',
   not_found: 'Not found',
   network: 'The LegacyGuard API is not reachable',
+  unauthorized: 'You are not signed in',
+  forbidden: 'Your role does not allow this',
+  too_large: 'The upload is too large',
+  too_many_requests: 'Too many requests',
+  quota: 'The workspace is full',
+  worker_required: 'This server does not run uploaded programs',
+  accounts_off: 'Private workspaces are off',
 }
 const ERROR_HINT: Partial<Record<ErrorCode, string>> = {
   gemini_unavailable: 'The message below says why. Try again later; everything that does not need the model still works.',
   replay_miss: 'The server is set to saved replies only (LG_REPLAY=1). Turn that off to call the model live.',
-  not_found: 'Load a program on Home first.',
+  not_found: 'It may have been removed, or the program is not loaded yet.',
   compile_error: 'The compiler message below names the file and line.',
 }
 

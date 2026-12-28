@@ -70,3 +70,20 @@ Errors are `{error, message}` as everywhere else. `actor` is the name of the per
 | `GET /{id}/audit?event_type=&actor=&artifact_type=` | | events, newest first |
 
 In `metrics` a percentage is `null` when there is nothing to divide by. A test that crashed, timed out or could not run never counts as a match.
+
+### Added for private workspaces
+
+Everything above keeps its shape. With `LG_ACCOUNTS=1` a project of a workspace answers 404 to everybody else, 403 when the
+role does not allow a request, and `actor` is the signed-in user whatever the body says. `GET /` also returns `accounts` and `signed_in`.
+
+| Method and path | Body | Returns |
+| --- | --- | --- |
+| `POST /api/projects/upload` | form: `files` (COBOL, copybooks or ZIP), `public=yes` | `projects`, `refused`, `not_used` |
+| `GET /api/projects/{id}/privacy`, `POST` | `{classification, confirm}` | how sensitive, what was found, whether a model may read it and why |
+| `DELETE /api/projects/{id}?confirm=NAME` | | `state` is `deleted` or `deleting` |
+| `GET /api/privacy`, `POST /api/privacy/check` | `{text}` | the rules and requests; what would be masked |
+| `POST /api/workspace`, `GET`, `PATCH` | `{name, login, password}`; `{policy, retention_days}` | the workspace, its storage, members and history |
+| `POST /api/workspace/members`, `PATCH /api/workspace/members/{id}` | `{login, password, role}`; `{role, active}` | members |
+| `POST /api/workspace/cleanup` | | what was removed |
+| `POST /api/session`, `DELETE` | `{login, password}` | sets or removes the session cookie |
+| `GET /api/ready` | | what works on this server |
