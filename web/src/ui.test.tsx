@@ -3,10 +3,13 @@ import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, type ModuleInfo, type Trace, type Recognised, type TranslateJob, type TranslateOptions } from './api'
+import { ApiError, type ModuleInfo, type PortfolioProgram, type Report, type Trace, type Recognised, type TranslateJob, type TranslateOptions } from './api'
 import { BotAnswer, STARTERS, needsProgram } from './CobolBot'
 import Answer, { pieces } from './Answer'
 import { sortModules } from './screens/Home'
+import { cluster, links } from './screens/Portfolio'
+import { Bars, Figures } from './screens/Report'
+import Logo from './Logo'
 import { firstValueDiff, traceUrl } from './screens/Parity'
 import { nearest, parseSpan, span, testsAt } from './screens/Trace'
 import FactsPanel, { rowsAt } from './FactsPanel'
@@ -14,9 +17,9 @@ import { FACTS, INCIDENTS, UPDATES } from './facts'
 import { headlines, loadNews, mix } from './news'
 import Mascot from './Mascot'
 import ProgramCard, { Convert } from './ProgramCard'
-import { describe as describeUpload, nextStep, notHere, planFor, readFiles, toFiles, type Upload } from './recognised'
+import { LINES, describe as describeUpload, nextStep, notHere, planFor, readFiles, toFiles, type Upload } from './recognised'
 import { splitInputs, startWith, verdict } from './screens/Translate'
-import { Button, Chip, ErrorPanel, Meter } from './ui'
+import { Button, Chip, ErrorPanel, Meter, buttonClass } from './ui'
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el)
 const css = readFileSync(join(__dirname, 'index.css'), 'utf8')
@@ -469,4 +472,39 @@ describe('An answer from CobolBot', () => {
 it('text on a status background is readable (4.5 to 1), as on the Parity result', () => {
   const colour = (name: string) => css.match(new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6})`))![1]
   for (const s of ['pass', 'fail', 'warn']) for (const text of [s, 'ink']) expect(contrast(colour(text), colour(`${s}-bg`))).toBeGreaterThan(4.5)
+})
+
+describe('the redesigned screens', () => {
+  it('the line counts are those of the source files', () => {
+    const dir = join(__dirname, '../../samples')
+    const files = readdirSync(dir).filter((f) => f.endsWith('.cbl'))
+    expect(Object.fromEntries(files.map((f) => [f.slice(0, -4), readFileSync(join(dir, f), 'latin1').replace(/\r?\n$/, '').split(/\r?\n/).length]))).toEqual(LINES)
+  })
+
+  it('a link can look like a button, and the logo is decoration', () => {
+    expect(html(<Button variant="secondary">x</Button>)).toContain(buttonClass('secondary'))
+    expect(html(<Logo />)).toContain('aria-hidden="true"')
+  })
+
+  const p = (id: string, calls: string[], transfers: string[] = []) => ({ id, calls, transfers }) as unknown as PortfolioProgram
+  it('the graph shows real links only: the most linked programs, or the selected one and its neighbours', () => {
+    const rows = [p('A', ['CEE3ABD', 'B', 'B']), p('B', []), p('C', ['MQGET', 'MQPUT'], ['A']), p('D', ['CEE3ABD'])]
+    const e = links(rows)
+    expect(e).toEqual([{ from: 'A', to: 'B', kind: 'call' }, { from: 'C', to: 'MQ series', kind: 'call' }, { from: 'C', to: 'A', kind: 'transfer' }])
+    expect(cluster(e, null).nodes).toEqual(['A', 'B', 'C', 'MQ series'])
+    expect(cluster(e, 'B')).toEqual({ nodes: ['A', 'B'], more: 0 })
+    expect(cluster(e, 'D').nodes).toEqual(['D'])
+    expect(cluster(links([p('X', Array.from({ length: 12 }, (_, i) => `N${i}`))]), 'X')).toMatchObject({ more: 5 })
+  })
+
+  it('the report figures come from the measured rows', () => {
+    const row = (source: string, arm_pct: number | null, wrong_expected: number | null = null) => ({ source, line_pct: 99.7, arm_pct, wrong_expected, gemini_calls: 0, tokens_in: 0, tokens_out: 0, seconds: 1, cost_usd: 0 })
+    const rep = { rows: [row('sample_data', 53.3), row('baseline', 60.9, 88.1), row('legacyguard', 98.9)], runs: [{ source: 'legacyguard', ok: true, error: null, parity: { tests: 9, correct_passed: 9, bug_caught: true } }], assumptions: [], mutation: { module: 'CBACT04C', mutants: 41, of: 60, caught: 30, survivors: [], tests: 9, note: '' } } as unknown as Report
+    const out = html(<Figures rep={rep} />)
+    for (const t of ['98.9%', '+45.6 pts', '53.3%', 'vs 88.1% wrong', '30/41', 'demo bug caught']) expect(out).toContain(t)
+    expect(html(<Figures rep={{ ...rep, mutation: null }} />)).toContain('Caught')
+    const bars = html(<Bars rows={[...rep.rows.slice(0, 2), { ...rep.rows[2], arm_pct: null }]} />)
+    expect(bars.indexOf('LegacyGuard loop')).toBeLessThan(bars.indexOf('Shipped sample data'))
+    expect(bars).toContain('no branches')
+  })
 })

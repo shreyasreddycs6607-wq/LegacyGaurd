@@ -7,10 +7,10 @@ export default function Split({ children, focus, hit, executable }: { children: 
   const { source } = useStore()
   return (
     <div className="flex flex-col lg:flex-row lg:h-full min-h-0">
-      <div className="h-80 lg:h-auto lg:w-[46%] shrink-0 border-b lg:border-b-0 lg:border-r border-rule bg-surface">
+      <div className="h-80 lg:h-auto lg:w-[42%] shrink-0 border-b lg:border-b-0 lg:border-r border-rule bg-surface">
         <CodeView source={source ?? ''} focus={focus} hit={hit} executable={executable} />
       </div>
-      <div className="flex-1 min-w-0 overflow-auto p-4 lg:p-6 space-y-5">{children}</div>
+      <div className="flex-1 min-w-0 split overflow-auto p-4 lg:p-5 space-y-5">{children}</div>
     </div>
   )
 }

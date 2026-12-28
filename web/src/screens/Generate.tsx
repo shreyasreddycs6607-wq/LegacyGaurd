@@ -73,7 +73,7 @@ export default function Generate() {
             {lastRetry && <div className="mx-3 mb-3 border border-warn-border bg-warn-bg px-3 py-2 text-sm"><b className="text-warn">The model returned HTTP 429.</b> <span className="font-mono">{lastRetry.slice(9)}</span></div>}
             {job?.log.some((l) => l.includes('using saved replies')) && <div className="mx-3 mb-3 border border-warn-border bg-warn-bg px-3 py-2 text-sm font-semibold text-warn">Gemini quota reached - using saved replies</div>}
             {job?.stop_reason && (
-              <div className={`mx-3 mb-3 border px-3 py-2 text-sm ${job.stop_reason === 'quota' || job.stop_reason === 'error' || job.stop_reason === 'replay_miss' ? 'border-fail-border bg-fail-bg' : 'border-line bg-page'}`}>
+              <div className={`mx-3 mb-3 border px-3 py-2 text-sm ${job.stop_reason === 'quota' || job.stop_reason === 'error' || job.stop_reason === 'replay_miss' ? 'border-fail-border bg-fail-bg' : 'border-line bg-elevated'}`}>
                 <b>Stopped:</b> {STOP[job.stop_reason] ?? job.stop_reason}
                 {job.error && <div className="font-mono text-[13px] mt-1">{job.error}</div>}
                 {job.stop_reason === 'quota' && <div className="mt-1">Tests from earlier rounds are kept. Try again later to continue.</div>}
@@ -97,7 +97,7 @@ export default function Generate() {
           )}
 
           <Panel title="Log">
-            <div ref={feed} className="font-mono text-[13px] h-80 overflow-auto bg-page">
+            <div ref={feed} className="font-mono text-[13px] h-80 overflow-auto bg-elevated">
               {(job?.log ?? []).map((l, i) => (
                 <div key={i} className="flex hover:bg-surface"><span className="w-10 shrink-0 text-right pr-3 text-muted select-none">{i + 1}</span><span className={`whitespace-pre-wrap ${lineTone(l)}`}>{l}</span></div>
               ))}

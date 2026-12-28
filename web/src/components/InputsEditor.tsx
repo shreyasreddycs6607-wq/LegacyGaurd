@@ -24,16 +24,16 @@ export default function InputsEditor({ title, initial, arms, withMeta, onSave, o
       {withMeta && (
         <div className="grid grid-cols-[180px_1fr] gap-3">
           <label className="text-sm"><span className="block text-muted mb-1">Target arm (optional)</span>
-            <select value={arm} onChange={(e) => setArm(e.target.value)} className="w-full h-8 border border-rule rounded-[4px] bg-surface px-2 font-mono text-[13px]">
+            <select value={arm} onChange={(e) => setArm(e.target.value)} className="w-full h-8 border border-rule rounded-md bg-surface px-2 font-mono text-[13px]">
               <option value="">none</option>{arms?.map((a) => <option key={a}>{a}</option>)}
             </select></label>
           <label className="text-sm"><span className="block text-muted mb-1">What this test checks</span>
-            <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Negative balance gives negative interest" className="w-full h-8 border border-rule rounded-[4px] px-2" /></label>
+            <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Negative balance gives negative interest" className="w-full h-8 border border-rule rounded-md px-2" /></label>
         </div>
       )}
       <label className="block text-sm"><span className="block text-muted mb-1">Input records by file, keyed by the file names on the Analysis screen. A file left out uses the sample data.</span>
         <textarea value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} rows={14}
-          className="w-full font-mono text-[13px] border border-rule rounded-[4px] p-2 bg-page" /></label>
+          className="w-full font-mono text-[13px] border border-rule rounded-md p-2 bg-elevated" /></label>
       <ErrorPanel error={err} />
       <div className="flex gap-2">
         <Button onClick={save} disabled={busy}>{busy ? 'Running on GnuCOBOL…' : withMeta ? 'Add and run on GnuCOBOL' : 'Save and re-run on GnuCOBOL'}</Button>

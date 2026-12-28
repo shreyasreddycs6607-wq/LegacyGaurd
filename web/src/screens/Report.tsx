@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, moduleRef, type Report as ReportT, type ReportRow } from '../api'
 import { useStore } from '../store'
-import { Chip, Empty, ErrorPanel, Panel, SCOPE_LINE, SkeletonRows } from '../ui'
+import { Chip, Empty, ErrorPanel, Panel, SCOPE_LINE, SkeletonRows, buttonClass } from '../ui'
 import { BUGS, LostResult, MutationResult } from './Parity'
 
 const LABEL: Record<string, string> = { sample_data: 'Shipped sample data', baseline: 'One-shot Gemini baseline', legacyguard: 'LegacyGuard loop' }
@@ -19,22 +19,27 @@ export default function Report() {
   const now = s.coverage?.tests ? s.coverage : null
   const ready = rep && rep.available !== false && rep.rows.length > 0
   return (
-    <div className="px-10 py-8 space-y-5 max-w-6xl">
-      <div className="flex items-center gap-4 flex-wrap">
-        <h1 className="text-3xl font-bold flex-1">Evaluation & Run Report</h1>
-        {s.accepted > 0 && <a className="text-sm font-semibold text-accent underline" href={api.testPackUrl()} download title="A zip with the accepted tests. It runs on a build server without this app.">Download the test pack</a>}
-        <Link className="text-sm font-semibold text-accent underline" to="/trace">See coverage line by line</Link>
-        <a className="text-sm font-semibold text-accent underline" href={api.reportPdfUrl()} download>Download {moduleRef.id} as PDF</a>
-      </div>
-      <p className="text-sm text-muted">{SCOPE_LINE}</p>
+    <div className="px-4 lg:px-7 py-7 space-y-6 max-w-[1240px]">
+      <header className="flex items-end gap-x-6 gap-y-3 flex-wrap">
+        <div className="flex-1 basis-[28rem]">
+          <h1 className="text-[2.4rem] leading-tight">Evaluation & Run Report</h1>
+          <p className="text-base text-muted mt-1">{ready ? `Same module (${moduleRef.id}), three ways to get tests, all measured on GnuCOBOL.` : `The tests of ${moduleRef.id}, measured on GnuCOBOL.`}</p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <Link className={buttonClass('secondary')} to="/trace">See coverage line by line</Link>
+          {s.accepted > 0 && <a className={buttonClass('secondary')} href={api.testPackUrl()} download title="A zip with the accepted tests. It runs on a build server without this app.">Download tests</a>}
+          {ready && <a className={buttonClass('secondary')} href={api.reportHtmlUrl()} target="_blank" rel="noreferrer">Export HTML</a>}
+          <a className={buttonClass()} href={api.reportPdfUrl()} download title={`Download the report of ${moduleRef.id}`}>Download PDF</a>
+        </div>
+      </header>
       <ErrorPanel error={err} onRetry={load} />
-      {ready && <Verdict rep={rep} />}
-      <Panel title={<>{ready ? 'Same module, three ways to get tests' : `Tests of ${moduleRef.id}`} {rep?.generated_at && <span className="font-mono text-xs text-muted ml-2">{rep.generated_at}, {rep.runs_per_source} run(s) per source</span>}</>}
-        actions={ready ? <a className="text-sm text-accent underline" href={api.reportHtmlUrl()} target="_blank" rel="noreferrer">Export HTML</a> : undefined}>
+      {rep && ready && <Figures rep={rep} />}
+      {rep && ready && <Panel title="Coverage by source" actions={<span className="font-mono text-[13px] text-muted">{moduleRef.id} · branch arms</span>}><Bars rows={rep.rows} /></Panel>}
+      <Panel title={<>{ready ? 'The three compared' : `Tests of ${moduleRef.id}`} {rep?.generated_at && <span className="font-mono text-xs font-normal text-muted ml-2">{rep.generated_at}, {rep.runs_per_source} run(s) per source</span>}</>}>
         {!rep ? <SkeletonRows rows={3} cols={8} /> : !ready && !now ? (
           <Empty>No tests of {moduleRef.id} yet. <Link className="text-accent underline" to="/generate">Generate tests</Link> or <Link className="text-accent underline" to="/review">write one</Link>, and its figures appear here.</Empty>
         ) : (
-          <table className="data">
+          <div className="overflow-x-auto"><table className="data">
             <thead><tr><th>Source</th><th>Line %</th><th>Arm %</th><th>Wrong expected outputs</th><th>Gemini calls</th><th>Tokens in / out</th><th>Seconds</th><th>Est. cost (USD)</th><th>Failed runs</th></tr></thead>
             <tbody>{now && (
               <tr>
@@ -52,14 +57,14 @@ export default function Report() {
                 <td className={`font-mono ${r.failed_runs ? 'text-fail' : ''}`}>{r.failed_runs ?? 0}</td>
               </tr>
             ))}</tbody>
-          </table>
+          </table></div>
         )}
       </Panel>
+      <p className="border-l-[3px] border-accent bg-elevated rounded-md px-4 py-2.5 text-sm text-muted">{SCOPE_LINE}</p>
 
       {rep?.mutation && <Panel title="Mutation score of the correct translation"><MutationResult m={rep.mutation} /></Panel>}
       {rep?.cobol_mutation && <Panel title="Bugs planted in the COBOL"><MutationResult m={rep.cobol_mutation} /></Panel>}
       {rep?.lost_digits && <Panel title="Results too big for their field"><LostResult m={rep.lost_digits} /></Panel>}
-      {ready && <Panel title="Coverage by source"><div className="p-3"><RaceChart rows={rep.rows} /></div></Panel>}
 
       {ready && (
         <Panel title="Every run, failures included">
@@ -123,50 +128,59 @@ export default function Report() {
   )
 }
 
-/** The evaluation in one sentence, from the numbers below it. */
-function Verdict({ rep }: { rep: ReportT }) {
+/** The evaluation in three figures, each from the rows and runs below it. */
+export function Figures({ rep }: { rep: ReportT }) {
   const row = (src: string) => rep.rows.find((r) => r.source === src)
   const lg = row('legacyguard'), base = row('baseline'), sample = row('sample_data')
-  const par = rep.runs.find((r) => r.source === 'legacyguard' && r.parity)?.parity
   if (!lg) return null
-  const bug = BUGS[moduleRef.id]?.[0] ?? 'bug'
+  const par = rep.runs.find((r) => r.source === 'legacyguard' && r.parity)?.parity
+  const m = rep.mutation, bug = BUGS[moduleRef.id]?.[0] ?? 'bug'
+  const gain = lg.arm_pct != null && sample?.arm_pct != null ? lg.arm_pct - sample.arm_pct : null
   return (
-    <p className="text-lg leading-relaxed max-w-4xl border-l-4 border-accent pl-4">
-      LegacyGuard took branch-arm coverage{sample ? <> from <b className="font-mono">{fmt(sample.arm_pct, '%')}</b> (shipped data)</> : ''} to{' '}
-      <b className="font-mono">{fmt(lg.arm_pct, '%')}</b>, with every expected output produced by GnuCOBOL
-      {par && <>, and its tests {par.bug_caught ? <b className="text-pass">caught the planted {bug}</b> : <b className="text-fail">missed the planted {bug}</b>}</>}.
-      {base?.wrong_expected != null && <> The one-shot baseline reached <b className="font-mono">{fmt(base.arm_pct, '%')}</b>, but <b className="text-fail">{base.wrong_expected}% of the outputs it guessed were wrong</b>, so its tests cannot be used as they are.</>}
-    </p>
+    <div className="grid gap-4 md:grid-cols-3">
+      {lg.arm_pct != null
+        ? <Figure name="Branch arm coverage" bar="bg-accent" value={`${lg.arm_pct}%`} side={gain != null && gain > 0 ? `+${gain.toFixed(1)} pts` : ''} tone="text-pass">{sample?.arm_pct != null ? `Up from ${sample.arm_pct}% with the shipped sample data` : 'Reached by the generated tests'}</Figure>
+        : <Figure name="Line coverage" bar="bg-accent" value={fmt(lg.line_pct, '%')} side="" tone="text-pass">This program has no branches</Figure>}
+      <Figure name="Expected outputs guessed by AI" bar="bg-pass" value="None" good side={base?.wrong_expected != null ? `vs ${base.wrong_expected}% wrong` : ''} tone="text-fail">{base?.wrong_expected != null ? 'GnuCOBOL decides each one. The one-shot baseline guessed them' : 'GnuCOBOL decides each one'}</Figure>
+      {m
+        ? <Figure name="Planted bugs caught" bar="bg-warn-border" value={`${m.caught}/${m.mutants}`} side={par ? (par.bug_caught ? 'demo bug caught' : 'demo bug missed') : ''} tone={par?.bug_caught ? 'text-pass' : 'text-fail'}>Small changes made to the correct translation, one at a time</Figure>
+        : <Figure name="Planted bug" bar="bg-warn-border" value={par ? (par.bug_caught ? 'Caught' : 'Missed') : '-'} side="" tone="text-pass">{par ? `The ${bug} in the translation, over ${par.tests} tests` : 'Not measured for this program'}</Figure>}
+    </div>
   )
 }
 
-/** Horizontal bars, plain SVG: line % (solid) and arm % (outline) per source. */
-function RaceChart({ rows }: { rows: ReportRow[] }) {
-  const W = 760, labelW = 210, barW = W - labelW - 110, rowH = 54
-  const ticks = [0, 25, 50, 75, 100]
+function Figure({ name, bar, value, side, tone, good, children }: { name: string; bar: string; value: string; side: string; tone: string; good?: boolean; children: React.ReactNode }) {
   return (
-    <svg width="100%" viewBox={`0 0 ${W} ${rows.length * rowH + 30}`} role="img" aria-label="Coverage by source">
-      {ticks.map((t) => (
-        <g key={t}>
-          <line x1={labelW + (barW * t) / 100} x2={labelW + (barW * t) / 100} y1={0} y2={rows.length * rowH} stroke="var(--color-rule)" />
-          <text x={labelW + (barW * t) / 100} y={rows.length * rowH + 16} fontSize="12" textAnchor="middle" fill="var(--color-muted)" fontFamily="ui-monospace, monospace">{t}%</text>
-        </g>
-      ))}
-      {rows.map((r, i) => {
-        const y = i * rowH + 8
-        const lw = (barW * (r.line_pct ?? 0)) / 100, aw = (barW * (r.arm_pct ?? 0)) / 100
+    <section className="border border-rule rounded-lg overflow-hidden bg-surface">
+      <div className={`h-1 ${bar}`} />
+      <div className="px-5 pt-4 pb-4">
+        <h2 className="text-[11px] font-semibold tracking-[0.08em] uppercase text-muted">{name}</h2>
+        <p className="mt-2 flex items-baseline gap-2.5 flex-wrap font-mono"><span className={`text-[2.2rem] leading-10 font-bold ${good ? 'text-pass' : ''}`}>{value}</span>{side && <span className={`text-[13px] font-semibold ${tone}`}>{side}</span>}</p>
+        <p className="mt-1.5 text-[13px] text-muted">{children}</p>
+      </div>
+    </section>
+  )
+}
+
+const BAR = { legacyguard: 'bg-accent', baseline: 'bg-fail', sample_data: 'bg-map-other' }
+
+/** One bar per source, best first: how many branch arms its inputs reach. Lines when the program has no branches. */
+export function Bars({ rows }: { rows: ReportRow[] }) {
+  const pct = (r: ReportRow) => r.arm_pct ?? r.line_pct ?? 0
+  return (
+    <div className="px-5 py-4 space-y-4">
+      {[...rows].reverse().map((r) => {
+        const main = r.source === 'legacyguard'
         return (
-          <g key={r.source}>
-            <text x={0} y={y + 18} fontSize="14" fill="var(--color-ink)" fontWeight={r.source === 'legacyguard' ? 700 : 400}>{LABEL[r.source]}</text>
-            {r.source === 'baseline' && r.wrong_expected != null && <text x={0} y={y + 35} fontSize="12" fill="var(--color-fail)">{r.wrong_expected}% of its outputs wrong</text>}
-            {r.source === 'legacyguard' && <text x={0} y={y + 35} fontSize="12" fill="var(--color-pass)">outputs from GnuCOBOL</text>}
-            <rect x={labelW} y={y} width={lw} height={16} fill="var(--color-map-hit)" />
-            <text x={labelW + lw + 6} y={y + 13} fontSize="12" fill="var(--color-ink)" fontFamily="ui-monospace, monospace">lines {fmt(r.line_pct, '%')}</text>
-            <rect x={labelW} y={y + 20} width={aw} height={16} fill="none" stroke="var(--color-map-hit)" strokeWidth={1.5} />
-            <text x={labelW + aw + 6} y={y + 33} fontSize="12" fill="var(--color-ink)" fontFamily="ui-monospace, monospace">arms {fmt(r.arm_pct, '%')}</text>
-          </g>
+          <div key={r.source}>
+            <p className="flex justify-between gap-4 text-sm mb-1.5">
+              <span className={main ? 'font-semibold' : 'text-muted'}>{LABEL[r.source]}{r.source === 'baseline' && r.wrong_expected != null && ` (${r.wrong_expected}% of its guessed outputs wrong)`}</span>
+              <span className="font-mono text-[13px]"><span className="text-muted mr-4">lines {fmt(r.line_pct, '%')}</span><b className={r.source === 'baseline' ? 'text-fail' : ''}>{r.arm_pct == null ? 'no branches' : `${r.arm_pct}%`}</b></span>
+            </p>
+            <div className="h-5 bg-elevated border border-line"><div className={`h-full ${BAR[r.source]}`} style={{ width: `${Math.min(100, pct(r))}%` }} /></div>
+          </div>
         )
       })}
-    </svg>
+    </div>
   )
 }

@@ -48,7 +48,7 @@ export default function CobolBot({ load }: { load: ((to: string) => void) | null
   const chips = last?.role === 'cobolbot' ? last.reply.chips : STARTERS
   const pill = 'px-3 py-1.5 rounded-full border border-accent text-accent text-sm font-medium text-left hover:bg-tint disabled:opacity-40'
   return (
-    <section ref={panel} aria-label="CobolBot" className="h-full flex flex-col border border-rule bg-surface scroll-my-4">
+    <section ref={panel} aria-label="CobolBot" className="h-full flex flex-col border border-rule rounded-lg bg-surface scroll-my-4">
       <header className="flex items-center gap-3 px-4 py-2 border-b border-line">
         <Mascot mood={busy ? 'reading' : err ? 'worried' : 'idle'} className="w-12 h-12 shrink-0" />
         <div className="flex-1 min-w-0">
@@ -61,7 +61,7 @@ export default function CobolBot({ load }: { load: ((to: string) => void) | null
       <div ref={log} aria-live="polite" className="relative px-4 py-4 space-y-4 overflow-y-auto max-h-96 flex-1">
         <Said><p className="text-[15px] leading-6">Hi, I'm CobolBot. I can show you what LegacyGuard does and which screen to open next.</p></Said>
         {talk.map((t, i) => t.role === 'user'
-          ? <p key={i} ref={i >= talk.length - 2 ? asked : undefined} className="ml-auto w-fit max-w-[80%] px-3 py-2 rounded-[4px] bg-tint text-[15px] break-words">{t.text}</p>
+          ? <p key={i} ref={i >= talk.length - 2 ? asked : undefined} className="ml-auto w-fit max-w-[80%] px-3 py-2 rounded-md bg-tint text-[15px] break-words">{t.text}</p>
           : <Said key={i}><BotAnswer reply={t.reply} loaded={s.moduleLoaded} program={s.currentId} load={load} /></Said>)}
         {busy && <Said thinking><p role="status" className="text-[15px] leading-6 text-muted">Looking that up…</p></Said>}
         {err && (
@@ -79,8 +79,8 @@ export default function CobolBot({ load }: { load: ((to: string) => void) | null
         </div>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(text) }}>
           <input ref={box} value={text} maxLength={MAX_QUESTION} onChange={(e) => setText(e.target.value)} aria-label="Your question about LegacyGuard" placeholder="Ask about LegacyGuard"
-            className="flex-1 min-w-0 h-10 px-3 border border-rule rounded-[3px] bg-surface text-[15px]" />
-          <button type="submit" disabled={busy || !text.trim()} className="h-10 px-5 rounded-[3px] bg-accent text-surface font-semibold hover:bg-ink disabled:opacity-40">Send</button>
+            className="flex-1 min-w-0 h-10 px-3 border border-rule rounded-md bg-surface text-[15px]" />
+          <button type="submit" disabled={busy || !text.trim()} className="h-10 px-5 rounded-md bg-accent text-surface font-semibold hover:bg-ink disabled:opacity-40">Send</button>
         </form>
         <p className="text-xs text-muted">Typed questions go to {s.ai === 'Ollama' ? 'the local model' : 'Gemini'}. Do not paste code. Results are evidence within the tested inputs.</p>
       </div>
@@ -94,7 +94,7 @@ function Said({ children, thinking = false }: { children: React.ReactNode; think
 
 /** One answer with the screens it names. A screen that needs a program loads the chosen one on the way. */
 export function BotAnswer({ reply, loaded, program, load }: { reply: BotReply; loaded: boolean; program: string; load: ((to: string) => void) | null }) {
-  const pill = 'inline-block px-3 py-1 rounded-[3px] bg-ink text-page text-sm font-medium hover:bg-accent disabled:opacity-40'
+  const pill = 'inline-block px-3 py-1 rounded-md bg-ink text-page text-sm font-medium hover:bg-accent disabled:opacity-40'
   return (
     <>
       {reply.problem && <p className="mb-2 border-l-4 border-l-warn bg-warn-bg px-3 py-2 text-sm break-words"><b className="text-warn">Answered from saved facts.</b> {reply.problem}</p>}

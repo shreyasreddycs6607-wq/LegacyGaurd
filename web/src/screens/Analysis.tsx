@@ -33,7 +33,7 @@ export default function AnalysisScreen() {
       </div>
       <ErrorPanel error={err} onRetry={() => run(true)} />
       {a?.gemini_error && (
-        <div className="border border-warn-border border-l-4 border-l-warn rounded-[4px] bg-warn-bg px-4 py-3 text-sm">
+        <div className="border border-warn-border border-l-4 border-l-warn rounded-md bg-warn-bg px-4 py-3 text-sm">
           <b className="text-warn">Parser structure loaded.</b> Plain-English rules unavailable — showing parser lines only. ({a.gemini_error})
         </div>
       )}
@@ -65,7 +65,7 @@ export default function AnalysisScreen() {
         {!a ? <SkeletonRows rows={10} cols={4} /> : (
           <table className="data"><thead><tr><th>Arm</th><th>Kind</th><th>Lines</th><th>Condition / rule</th><th></th></tr></thead>
             <tbody>{a.branches.flatMap((b) => [
-              <tr key={b.id} onClick={() => go(b.line, b.line)} className="cursor-pointer hover:bg-tint bg-page">
+              <tr key={b.id} onClick={() => go(b.line, b.line)} className="cursor-pointer hover:bg-tint bg-elevated">
                 <td className="font-mono font-semibold">{b.id}</td><td>{b.kind}</td><td className="font-mono">L{b.line}</td><td className="font-mono">{b.condition}</td><td></td>
               </tr>,
               ...b.arms.map((x) => (

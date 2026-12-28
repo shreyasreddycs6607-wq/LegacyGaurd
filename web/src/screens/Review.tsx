@@ -66,7 +66,7 @@ export default function Review() {
           <table className="data">
             <thead><tr><th>Test</th><th>Target arm</th><th>Rationale</th><th className="w-28">Claim vs run</th><th className="w-44">Decision</th></tr></thead>
             <tbody>{tests.map((x) => (
-              <tr key={x.id} onClick={() => setSel(x.id)} className={`cursor-pointer ${x.id === sel ? 'bg-tint' : 'hover:bg-page'}`}>
+              <tr key={x.id} onClick={() => setSel(x.id)} className={`cursor-pointer ${x.id === sel ? 'bg-tint' : 'hover:bg-elevated'}`}>
                 <td className="font-mono">{x.id}</td>
                 <td className="font-mono">{x.target_arm || <span className="text-muted">none</span>}</td>
                 <td>{x.rationale}{x.provenance.source === 'engineer' && <> <Chip tone="neutral">engineer</Chip></>}{x.provenance.source === 'fault-injection' && <> <Chip tone="neutral" title="Written by LegacyGuard, not Gemini: one input file is missing so its OPEN fails">fault injection</Chip></>}{x.provenance.source === 'layout' && <> <Chip tone="neutral" title="Written by LegacyGuard, not Gemini: boundary values for each field's PIC">layout</Chip></>}{!!x.edits && <> <Chip tone="neutral">edited</Chip></>}</td>
@@ -99,7 +99,7 @@ export default function Review() {
             </div>
             <Why t={t} arm={arm} who={who} paragraphs={s.analysis?.paragraphs ?? []} />
             {t.run && <Keep only={onlyHere(t, tests ?? [])} planted={planted[t.id] ?? []} />}
-            <dl className="grid grid-cols-5 border border-line rounded-[4px] text-[13px]">
+            <dl className="grid grid-cols-5 border border-line rounded-md text-[13px]">
               {[['Model', t.provenance.model], ['Round', t.round], ['Run', t.run?.run_id], ['Job', t.provenance.job_id], ['Created', t.provenance.created_at]].map(([k, v], i) => (
                 <div key={k as string} className={`px-3 py-1.5 ${i ? 'border-l border-line' : ''}`}><dt className="text-xs text-muted">{k}</dt><dd className="font-mono truncate">{v ?? '-'}</dd></div>
               ))}
@@ -117,7 +117,7 @@ export default function Review() {
                   ? <Records key={f} title={rows.length > cap ? `${f} (first ${cap} of ${rows.length})` : f} rows={rows.slice(0, cap)} />
                   : <div key={f} className="text-sm font-mono">{f}: no records written</div>
                 })}
-                {t.run.stdout && <details className="text-sm"><summary className="cursor-pointer text-muted">Program output</summary><pre className="font-mono text-[13px] whitespace-pre-wrap bg-page border border-line p-2 max-h-48 overflow-auto">{t.run.stdout}</pre></details>}
+                {t.run.stdout && <details className="text-sm"><summary className="cursor-pointer text-muted">Program output</summary><pre className="font-mono text-[13px] whitespace-pre-wrap bg-elevated border border-line p-2 max-h-48 overflow-auto">{t.run.stdout}</pre></details>}
               </>
             )}
           </div>
@@ -148,7 +148,7 @@ function Records({ title, rows }: { title: string; rows: Record_[] | string }) {
 /** What the suite would lose without this test. */
 export function Keep({ only, planted }: { only: ReturnType<typeof onlyHere>; planted: Planted[] }) {
   return (
-    <div className="border border-line rounded-[4px] px-3 py-2 text-sm">
+    <div className="border border-line rounded-md px-3 py-2 text-sm">
       <div className="text-xs text-muted mb-0.5">What only this test does</div>
       {!only.arms.length && !only.lines.length && !planted.length
         ? <span className="text-muted">Other tests reach every line and branch arm it reaches. It can still notice mistakes they miss, because its values differ.</span>
@@ -172,7 +172,7 @@ function Why({ t, arm, who, paragraphs }: { t: TestCase; arm?: ArmInfo; who: str
   const tone = { target: 'pass', reached: 'neutral', contradicted: 'fail' } as const
   const say = { target: 'in the targeted branch', reached: 'not the target, but the run reached it', contradicted: 'the parser contradicts this: not in the targeted branch, and the run never reached it' }
   return (
-    <div className="border border-line rounded-[4px] divide-y divide-line text-sm">
+    <div className="border border-line rounded-md divide-y divide-line text-sm">
       <div className="px-3 py-2">
         <div className="text-xs text-muted mb-0.5">Targeted branch (from the parser)</div>
         {arm ? <>

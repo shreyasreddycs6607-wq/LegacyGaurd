@@ -10,7 +10,7 @@ export function pieces(text: string): { kind: 'text' | 'bold' | 'code'; text: st
 /** The text of one CobolBot answer, line by line. */
 export default function Answer({ text }: { text: string }) {
   const line = (l: string) => pieces(l).map((p, i): ReactNode =>
-    p.kind === 'bold' ? <b key={i}>{p.text}</b> : p.kind === 'code' ? <code key={i} className="font-mono text-[13px] bg-page px-1 break-words">{p.text}</code> : p.text)
+    p.kind === 'bold' ? <b key={i}>{p.text}</b> : p.kind === 'code' ? <code key={i} className="font-mono text-[13px] bg-elevated px-1 break-words">{p.text}</code> : p.text)
   return (
     <div className="text-[15px] leading-6 space-y-1">
       {text.split('\n').filter((l) => l.trim()).map((l, i) => /^\s*[-*] /.test(l)

@@ -25,6 +25,15 @@ export const DOES: Record<string, string> = {
   CODATE01: 'Answers date requests (MQ)',
 }
 
+/** Lines in each CardDemo source file, comments included. */
+export const LINES: Record<string, number> = {
+  CBACT01C: 430, CBACT02C: 178, CBACT03C: 178, CBACT04C: 652, CBCUS01C: 178, CBEXPORT: 582, CBIMPORT: 487, CBPAUP0C: 386, CBSTM03A: 924,
+  CBSTM03B: 230, CBTRN01C: 494, CBTRN02C: 731, CBTRN03C: 649, COACCT01: 620, COACTUPC: 4236, COACTVWC: 941, COADM01C: 288, COBIL00C: 572,
+  COBSWAIT: 41, COBTUPDT: 237, COCRDLIC: 1459, COCRDSLC: 887, COCRDUPC: 1560, CODATE01: 524, COMEN01C: 308, COPAUA0C: 1026, COPAUS0C: 1032,
+  COPAUS1C: 604, COPAUS2C: 244, CORPT00C: 649, COSGN00C: 260, COTRN00C: 699, COTRN01C: 330, COTRN02C: 783, COTRTLIC: 2098, COTRTUPC: 1702,
+  COUSR00C: 695, COUSR01C: 299, COUSR02C: 414, COUSR03C: 359, CSUTLDTC: 157, DBUNLDGS: 366, PAUDBLOD: 369, PAUDBUNL: 317,
+}
+
 const a = (what: string | null) => `${/^[aeiou]/i.test(what ?? '') ? 'an' : 'a'} ${what}`
 
 /** What the upload is, in plain words. */
@@ -90,7 +99,7 @@ export const toFiles = (p: Program) => [new File([p.source], /\.(cbl|cob)$/i.tes
 export function Lang({ label, value, onChange, languages, disabled, choose }: { label: string; value: string; onChange: (v: string) => void; languages: AnyLanguage[]; disabled: boolean; choose?: boolean }) {
   return (
     <label className="block"><span className="font-semibold block mb-1.5">{label}</span>
-      <select className="h-9 px-2 rounded-[4px] border border-rule bg-surface text-sm min-w-48 max-w-full" value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
+      <select className="h-9 px-2 rounded-md border border-rule bg-surface text-sm min-w-48 max-w-full" value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
         {choose && <option value="" disabled>Choose a language</option>}
         {languages.map((l) => <option key={l.id} value={l.id} disabled={!l.ready}>{l.name}{l.ready ? '' : `: ${l.reason || 'not on this server'}`}</option>)}
       </select>

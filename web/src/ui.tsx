@@ -1,21 +1,23 @@
 import type { ReactNode } from 'react'
 import { ApiError, type ErrorCode, type TestCase } from './api'
 
-export function Button({ children, onClick, disabled, variant = 'primary', title }: {
-  children: ReactNode; onClick?: () => void; disabled?: boolean; variant?: 'primary' | 'secondary' | 'danger' | 'pass'; title?: string
-}) {
+type Variant = 'primary' | 'secondary' | 'danger' | 'pass'
+
+/** The look of a button, for a link that acts like one. */
+export function buttonClass(variant: Variant = 'primary') {
   const v = {
-    primary: 'bg-accent text-surface border-accent hover:bg-ink hover:border-ink',
-    secondary: 'bg-surface text-ink border-rule hover:bg-page',
+    primary: 'bg-accent text-surface border-accent hover:bg-accent-dark hover:border-accent-dark',
+    secondary: 'bg-surface text-ink border-rule hover:bg-elevated',
     danger: 'bg-fail-bg text-fail border-fail-border hover:bg-fail/20',
     pass: 'bg-pass-bg text-pass border-pass-border hover:bg-pass/20',
   }[variant]
-  return (
-    <button title={title} disabled={disabled} onClick={onClick}
-      className={`h-9 px-4 rounded-[4px] border text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${v}`}>
-      {children}
-    </button>
-  )
+  return `h-9 px-4 rounded-md border text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${v}`
+}
+
+export function Button({ children, onClick, disabled, variant = 'primary', title }: {
+  children: ReactNode; onClick?: () => void; disabled?: boolean; variant?: Variant; title?: string
+}) {
+  return <button title={title} disabled={disabled} onClick={onClick} className={buttonClass(variant)}>{children}</button>
 }
 
 /** Colour means status: pass (green), fail (red), warn (amber), neutral. */
@@ -25,20 +27,20 @@ export function Chip({ tone, children, title }: { tone: 'pass' | 'fail' | 'warn'
     fail: 'border-fail-border text-fail bg-fail-bg',
     warn: 'border-warn-border text-warn bg-warn-bg',
     neutral: 'border-line text-muted bg-surface',
-    accent: 'border-accent text-accent bg-tint',
+    accent: 'border-tint-border text-accent bg-tint',
   }[tone]
-  return <span title={title} className={`inline-block px-1.5 py-px border rounded-[3px] text-xs font-medium whitespace-nowrap ${t}`}>{children}</span>
+  return <span title={title} className={`inline-block px-2 py-0.5 border rounded text-xs font-medium whitespace-nowrap ${t}`}>{children}</span>
 }
 
 export function Panel({ title, actions, children, className = '' }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`bg-surface border border-rule rounded-[3px] overflow-hidden ${className}`}>
+    <section className={`bg-surface border border-rule rounded-lg overflow-hidden ${className}`}>
       {(title || actions) && (
         <header className="flex items-center gap-3 px-4 py-2.5 border-b border-line">
-          <h2 className="text-lg font-bold flex-1">{title}</h2>{actions}
+          <h2 className="text-lg font-semibold flex-1">{title}</h2>{actions}
         </header>
       )}
-      <div>{children}</div>
+      <div className="overflow-x-auto">{children}</div>
     </section>
   )
 }
@@ -77,7 +79,7 @@ export function ErrorPanel({ error, onRetry }: { error: unknown; onRetry?: () =>
   const code: ErrorCode = error instanceof ApiError ? error.code : 'network'
   const msg = error instanceof Error ? error.message : String(error)
   return (
-    <div className="border border-fail-border border-l-4 border-l-fail rounded-[4px] bg-fail-bg px-4 py-3 text-sm" role="alert">
+    <div className="border border-fail-border border-l-4 border-l-fail rounded-md bg-fail-bg px-4 py-3 text-sm" role="alert">
       <div className="flex items-start gap-3">
         <div className="flex-1">
           <div className="font-semibold text-fail">{ERROR_TITLE[code]} <span className="font-mono text-xs">[{code}]</span></div>

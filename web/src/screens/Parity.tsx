@@ -72,8 +72,8 @@ export default function Parity() {
   }
 
   return (
-    <div className="px-10 py-8 space-y-5 max-w-6xl">
-      <h1 className="text-3xl font-bold">Parity check: {name} translation vs. GnuCOBOL</h1>
+    <div className="px-4 lg:px-7 py-7 space-y-5 max-w-[1240px]">
+      <h1 className="text-[2.4rem] leading-tight">Parity check: {name} translation vs. GnuCOBOL</h1>
       <p className="text-muted max-w-3xl">The same accepted tests ran on GnuCOBOL (the old COBOL). Now they run on the new {name} code. Any difference is listed below.</p>
       {!bug ? <Panel><Empty>No Python translation of {mid} has been checked against GnuCOBOL yet. Parity runs for {Object.keys(BUGS).join(', ')}. The tests of {mid} can still be checked below, on the COBOL itself.</Empty></Panel> : <>
       <Panel title="Choose the new code to test">
@@ -81,15 +81,15 @@ export default function Parity() {
           <div className="p-3 pb-0 flex items-center gap-2 flex-wrap" role="group" aria-label="Language of the translation">
             {[{ id: 'python', name: 'Python', ready: true, reason: '' }, ...langs].map((l) => (
               <button key={l.id} disabled={busy || !l.ready} aria-pressed={lang === l.id} title={l.reason || undefined} onClick={() => { setLang(l.id); run(tr, l.id) }}
-                className={`px-3 py-1.5 text-sm border border-rule rounded-[4px] disabled:opacity-60 ${lang === l.id ? 'bg-accent text-page' : 'bg-surface hover:bg-page'}`}>{l.name}</button>
+                className={`px-3 py-1.5 text-sm border border-rule rounded-md disabled:opacity-60 ${lang === l.id ? 'bg-accent text-page' : 'bg-surface hover:bg-elevated'}`}>{l.name}</button>
             ))}
           </div>
         )}
         <div className="p-3 flex items-center gap-4 flex-wrap">
-          <div className="flex border border-rule rounded-[4px] overflow-hidden">
+          <div className="flex border border-rule rounded-md overflow-hidden">
             {(['correct', 'bug'] as const).map((k) => (
               <button key={k} onClick={() => { setTr(k); run(k) }}
-                className={`px-3 py-1.5 text-sm ${tr === k ? 'bg-accent text-page' : 'bg-surface hover:bg-page'}`}>
+                className={`px-3 py-1.5 text-sm ${tr === k ? 'bg-accent text-page' : 'bg-surface hover:bg-elevated'}`}>
                 {k === 'correct' ? 'Correct translation' : `Translation with planted ${bug[0]}`}
               </button>
             ))}
@@ -433,24 +433,24 @@ function TryABug({ disabled }: { disabled: boolean }) {
         <ErrorPanel error={err} />
         {tr && <>
           <div className="flex items-center gap-3 flex-wrap">
-            {tr.code_edit && <div className="flex border border-rule rounded-[4px] overflow-hidden text-sm">
+            {tr.code_edit && <div className="flex border border-rule rounded-md overflow-hidden text-sm">
               {(['mutant', 'edit'] as const).map((k) => <button key={k} onClick={() => { setMode(k); setRes(null); if (k === 'edit') { setLine(at); setText(lines[at - 1] ?? '') } }}
-                className={`px-3 py-1.5 ${mode === k ? 'bg-accent text-page' : 'bg-surface hover:bg-page'}`}>{k === 'mutant' ? 'Pick a mutant' : 'Edit a line'}</button>)}
+                className={`px-3 py-1.5 ${mode === k ? 'bg-accent text-page' : 'bg-surface hover:bg-elevated'}`}>{k === 'mutant' ? 'Pick a mutant' : 'Edit a line'}</button>)}
             </div>}
             {mode === 'mutant' ? (
               <select value={pick} onChange={(e) => { setPick(+e.target.value); setRes(null) }} aria-label="Mutant"
-                className="h-9 px-2 border border-rule rounded-[4px] bg-surface font-mono text-sm max-w-xl">
+                className="h-9 px-2 border border-rule rounded-md bg-surface font-mono text-sm max-w-xl">
                 {tr.mutants.map((m) => <option key={m.id} value={m.id}>L{m.line}: {m.change}</option>)}
               </select>
             ) : (
               <label className="text-sm flex items-center gap-2">Line
                 <input type="number" min={1} max={lines.length} value={line} onChange={(e) => { setLine(+e.target.value); setText(lines[+e.target.value - 1] ?? ''); setRes(null) }}
-                  className="h-9 w-20 px-2 border border-rule rounded-[4px] bg-surface font-mono" /></label>
+                  className="h-9 w-20 px-2 border border-rule rounded-md bg-surface font-mono" /></label>
             )}
             <Button onClick={run} disabled={busy || disabled}>{busy ? 'Running accepted tests…' : 'Run accepted tests'}</Button>
             {disabled && <span className="text-sm text-muted">Accept tests on Review first.</span>}
           </div>
-          <pre className="font-mono text-[13px] bg-page border border-line overflow-x-auto py-1">
+          <pre className="font-mono text-[13px] bg-elevated border border-line overflow-x-auto py-1">
             {lines.slice(Math.max(0, at - 4), at + 3).map((l, i) => {
               const n = Math.max(0, at - 4) + i + 1
               return n === at && mode === 'edit'

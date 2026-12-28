@@ -1,17 +1,19 @@
 import { useState } from 'react'
 import type { AnyLanguage, ModuleInfo, Recognised, TranslateOptions } from './api'
 import PunchCard from './PunchCard'
-import { DOES, Lang, ReadsWrites, describe, nextStep, notHere, planFor, type Upload } from './recognised'
+import { DOES, LINES, Lang, ReadsWrites, describe, nextStep, notHere, planFor, type Upload } from './recognised'
 import { Button, Chip } from './ui'
 
 const MATCHED = 'Matched by its code: every line is the same as the CardDemo original. Comments and line numbers are not compared.'
 const LINK = 'text-sm font-semibold text-accent underline disabled:opacity-40'
 
 /** The program the person works with, uploaded or picked by hand, and the question what to do with it. */
-export default function ProgramCard({ upload, id, info, loaded, busy, opt, hand, onTest, onConvert, onAskConvert, onOriginal, onUndo, onAnother }: {
+export default function ProgramCard({ upload, id, info, loaded, busy, opt, hand, load, onTest, onConvert, onAskConvert, onOriginal, onUndo, onAnother }: {
   upload: Upload | null; id: string; info?: ModuleInfo; loaded: boolean; busy: '' | 'reading' | 'loading'; opt: TranslateOptions | null
   /** What the server says about a program picked by hand; asked for only when conversion is. */
   hand: { what: Recognised; length: number } | null
+  /** The button that loads a program picked by hand. */
+  load?: React.ReactNode
   onTest: () => void; onConvert: (to: string) => void; onAskConvert: () => void; onOriginal: () => void; onUndo: () => void; onAnother: () => void
 }) {
   const what = upload?.what ?? null
@@ -30,15 +32,19 @@ export default function ProgramCard({ upload, id, info, loaded, busy, opt, hand,
   const step = what && plan === 'stuck' ? nextStep(what.reason) : ''
   const punched = !what || what.language === 'cobol' ? `       PROGRAM-ID.    ${what?.program_id ?? id}.` : upload!.source.split('\n').find((l) => l.trim()) ?? ''
 
+  const size = upload ? upload.source.replace(/\n$/, '').split('\n').length : LINES[id]
+  const kind = what ? (what.language === 'cobol' ? what.kind : lang) || 'Not known' : /^(CO|CS)/.test(id) && info?.reason.includes('CICS') ? 'Online program, COBOL' : info?.status === 'subroutine' ? 'Subroutine, COBOL' : 'COBOL'
+
   return (
-    <section aria-label="Your program" className="border border-rule bg-surface">
-      <header className="flex items-center gap-4 px-4 py-2 border-b border-line">
+    <section aria-label="Your program" className="border border-rule rounded-lg bg-surface">
+      <header className="flex items-center gap-4 px-5 py-2.5 border-b border-line">
         <h2 className="text-xl font-semibold flex-1 min-w-0 truncate">{upload ? upload.name : id}</h2>
         {upload && isLoaded && <button className={LINK} disabled={!!busy} onClick={onUndo}>Undo</button>}
         {upload && <button className={LINK} disabled={!!busy} onClick={onAnother}>Choose another</button>}
       </header>
-      <div className="px-4 py-4 space-y-3">
-        <div data-answer className="space-y-3 scroll-my-4">
+      <div data-answer className="scroll-my-4 p-5 grid gap-x-7 gap-y-4 lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
+        <div className="space-y-4 min-w-0">
+        <PunchCard text={punched} />
         <div aria-live="polite" className="text-[15px] leading-6 space-y-1.5">
           {!what ? (
             <p><Chip tone={isLoaded ? 'pass' : 'neutral'}>{isLoaded ? 'Loaded' : 'Not loaded yet'}</Chip> <b>{id}</b>{DOES[id] ? `. ${DOES[id]}.` : info ? '. Your upload.' : ''}</p>
@@ -64,6 +70,9 @@ export default function ProgramCard({ upload, id, info, loaded, busy, opt, hand,
           {info?.status === 'ready' && info.reason && (!what || mine) && <p className="text-sm text-muted">{info.reason}</p>}
         </div>
 
+        </div>
+        <div className="space-y-3.5 min-w-0">
+        {!what && load}
         {plan === 'ask' ? (
           <Ask>
             <Button onClick={onOriginal} disabled={!!busy}>{busy === 'loading' ? 'Loading and compiling…' : 'Use the original CardDemo version'}</Button>
@@ -71,20 +80,25 @@ export default function ProgramCard({ upload, id, info, loaded, busy, opt, hand,
           </Ask>
         ) : (canTest || (!cannotConvert && (what || info))) && (
           <Ask>
-            {canTest && <Button onClick={onTest} disabled={!!busy}>{busy === 'loading' && !what ? 'Loading and compiling…' : 'Test this program'}</Button>}
+            {canTest && <Button variant={!what && load && !isLoaded ? 'secondary' : 'primary'} onClick={onTest} disabled={!!busy}>{busy === 'loading' && !what ? 'Loading and compiling…' : 'Test this program'}</Button>}
             {!cannotConvert && <Button variant="secondary" onClick={() => { if (!open && !what) onAskConvert(); setOpen(!open) }} disabled={!!busy}>Convert it to another language</Button>}
           </Ask>
         )}
         {cannotConvert && plan !== 'stuck' && <p className="text-sm text-muted">{about!.reason}</p>}
         {open && !cannotConvert && <Convert languages={opt?.languages} ready={!!about} refused={refused} disabled={!!busy} onConvert={onConvert} />}
+        <dl className="border-t border-line pt-3 text-sm space-y-2">
+          <Detail name="Type">{kind}</Detail>
+          {size && <Detail name="Size"><span className="font-mono">{size} lines</span></Detail>}
+        </dl>
         </div>
-        <PunchCard text={punched} />
       </div>
     </section>
   )
 }
 
-const Ask = ({ children }: { children: React.ReactNode }) => <div><h3 className="text-lg font-semibold mb-2">What do you want to do?</h3><div className="flex flex-wrap gap-3">{children}</div></div>
+const Detail = ({ name, children }: { name: string; children: React.ReactNode }) => <div className="flex justify-between gap-4"><dt className="text-muted">{name}</dt><dd className="font-semibold text-right first-letter:uppercase">{children}</dd></div>
+
+const Ask = ({ children }: { children: React.ReactNode }) => <div><h3 className="text-base font-semibold mb-2">What do you want to do?</h3><div className="grid gap-2.5">{children}</div></div>
 
 function Cannot({ info }: { info: ModuleInfo }) {
   return (

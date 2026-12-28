@@ -4,7 +4,7 @@ import { useStore } from '../store'
 import { Lang, ReadsWrites, describe, notHere, readFiles, type Handover } from '../recognised'
 import { Button, Chip, Empty, ErrorPanel, Panel } from '../ui'
 
-const FIELD = 'h-9 px-2 rounded-[4px] border border-rule bg-surface text-sm'
+const FIELD = 'h-9 px-2 rounded-md border border-rule bg-surface text-sm'
 const CODE = 'w-full font-mono text-[13px] leading-5 bg-surface p-3 resize-y'
 const LAST = 'lg-translate-job'
 
@@ -112,12 +112,12 @@ export default function Translate() {
 
   return (
     <div className="px-4 lg:px-10 py-8 space-y-5 max-w-[1500px]">
-      <h1 className="text-3xl font-bold">Convert old code to a new language</h1>
+      <h1 className="text-[2.4rem] leading-tight">Convert old code to a new language</h1>
       <p className="text-muted max-w-3xl">Upload the old program. LegacyGuard recognises it, and the original, run here, decides what the right output is. The new code is compared with it on every test.</p>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
         <Panel title="Old code" actions={
-          <label className={`h-9 px-4 rounded-[4px] border border-accent bg-accent text-surface text-sm font-semibold inline-flex items-center whitespace-nowrap focus-within:outline-2 ${running ? 'opacity-40' : 'cursor-pointer hover:bg-ink'}`}>Upload a file
+          <label className={`h-9 px-4 rounded-md border border-accent bg-accent text-surface text-sm font-semibold inline-flex items-center whitespace-nowrap focus-within:outline-2 ${running ? 'opacity-40' : 'cursor-pointer hover:bg-ink'}`}>Upload a file
             <input type="file" multiple className="sr-only" disabled={running} onChange={(e) => { openOld(Array.from(e.target.files ?? [])); e.target.value = '' }} />
           </label>}>
           <div className="flex items-center gap-4 flex-wrap px-4 py-3 border-b border-line">
@@ -200,7 +200,7 @@ function Progress({ job }: { job: TranslateJob }) {
   return (
     <>
       <ol className="px-4 py-3 text-sm space-y-1" aria-live="polite">{job.log.map((l, i) => <li key={i} className={busy && i === job.log.length - 1 ? 'font-semibold' : 'text-muted'}>{l}</li>)}{!busy && <li className="text-muted">Finished in {job.seconds} s.</li>}</ol>
-      {job.error && <div className="px-4 pb-4"><pre className="whitespace-pre-wrap text-sm text-fail bg-fail-bg border border-fail-border rounded-[4px] p-3" role="alert">{job.error}</pre></div>}
+      {job.error && <div className="px-4 pb-4"><pre className="whitespace-pre-wrap text-sm text-fail bg-fail-bg border border-fail-border rounded-md p-3" role="alert">{job.error}</pre></div>}
     </>
   )
 }

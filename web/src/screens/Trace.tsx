@@ -70,17 +70,17 @@ export default function Trace() {
   return (
     <div className="flex flex-col xl:h-full min-h-0">
       <header className="px-5 py-3 flex items-center gap-x-4 gap-y-2 flex-wrap border-b border-rule bg-surface">
-        <h1 className="text-xl font-bold">Line by line</h1>
+        <h1 className="text-2xl">Line by line</h1>
         <select aria-label="Paragraph" value={para?.name && at ? `${para.start}` : ''} onChange={(e) => { const p = t.paragraphs.find((x) => `${x.start}` === e.target.value); if (p) pick([p.start, p.end]) }}
-          className="h-9 px-2 border border-rule rounded-[4px] bg-surface font-mono text-sm max-w-xs">
+          className="h-9 px-2 border border-rule rounded-md bg-surface font-mono text-sm max-w-xs">
           <option value="" disabled>Go to a paragraph</option>
           {t.paragraphs.map((p) => <option key={p.start} value={p.start}>{`${p.start}-${p.end}  ${p.name}`}</option>)}
         </select>
         {tr && (
-          <div className="flex border border-rule rounded-[4px] overflow-hidden" role="group" aria-label="Translation">
+          <div className="flex border border-rule rounded-md overflow-hidden" role="group" aria-label="Translation">
             {([false, true] as const).map((b) => (
               <button key={String(b)} aria-pressed={bug === b} onClick={() => go({ t: b ? 'bug' : null, test: null, file: null, field: null })}
-                className={`px-3 h-9 text-sm ${bug === b ? 'bg-accent text-page' : 'bg-surface hover:bg-page'}`}>{b ? 'With planted bug' : 'Correct translation'}</button>
+                className={`px-3 h-9 text-sm ${bug === b ? 'bg-accent text-page' : 'bg-surface hover:bg-elevated'}`}>{b ? 'With planted bug' : 'Correct translation'}</button>
             ))}
           </div>
         )}

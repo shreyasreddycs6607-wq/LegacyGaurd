@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { NavLink, Route, Routes } from 'react-router'
+import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
 import { USE_FIXTURES, api } from './api'
+import Logo from './Logo'
+import { LINES } from './recognised'
 import { useStore } from './store'
-import { Button, Chip, ErrorPanel, wholePct } from './ui'
+import { Button, Chip, ErrorPanel, buttonClass, wholePct } from './ui'
 import Home from './screens/Home'
 import AnalysisScreen from './screens/Analysis'
 import Generate from './screens/Generate'
@@ -19,43 +21,36 @@ export default function App() {
   const a = s.analysis, job = s.job, par = s.parity
   const steps: { to: string; label: string; done: boolean; proof: string }[] = [
     { to: '/', label: 'Load module', done: s.moduleLoaded, proof: s.moduleLoaded ? `${s.currentId} compiled` : 'Not loaded' },
-    { to: '/analysis', label: 'Analysis', done: !!a, proof: a ? `${a.paragraphs.length} paragraphs, ${a.branches.length} branches` : 'Parser and AI model' },
+    { to: '/analysis', label: 'Analysis', done: !!a, proof: a ? `${a.paragraphs.length} para · ${a.branches.length} branches` : 'Parser and AI model' },
     { to: '/generate', label: 'Generate tests', done: job?.status === 'done', proof: job ? job.arm_pct == null ? 'No branches in this program' : `${wholePct(job.arm_pct)} of arms covered` : 'Not started' },
     { to: '/review', label: 'Review', done: s.accepted > 0, proof: s.accepted ? `${s.accepted} tests accepted` : 'No tests accepted' },
     { to: '/parity', label: 'Parity check', done: !!par, proof: par ? `${par.translation === 'bug' ? 'Bug build' : 'Correct build'}: ${par.tests_passed}/${par.tests_run} match` : 'Not run' },
     { to: '/report', label: 'Report', done: s.reportReady || s.accepted > 0, proof: s.coverage?.tests ? `Covers ${s.coverage.tests} tests` : s.reportReady ? 'Evaluation loaded' : 'No tests yet' },
   ]
   return (
-    <div className="h-screen flex flex-col">
-      <StatusBar />
-      <div className="flex flex-col md:flex-row flex-1 min-h-0">
-        <nav className="md:w-52 shrink-0 bg-ink text-page flex md:flex-col md:py-4 overflow-x-auto" aria-label="Steps">
-          <ol className="flex md:block">
-            {steps.map((st) => (
-              <li key={st.to}>
-                <NavLink to={st.to} end className={({ isActive }) =>
-                  `flex items-start gap-3 px-4 py-2.5 whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
-                  <span className={`w-3 h-3 mt-1.5 rounded-full shrink-0 border-2 border-current ${st.done ? 'bg-current' : 'opacity-50'}`} role="img" aria-label={st.done ? 'done' : 'not done'} />
-                  <span className="min-w-0"><span className="block text-[17px] font-display font-semibold leading-6">{st.label}</span><span className="hidden md:block text-xs opacity-75 truncate max-w-36" title={st.proof}>{st.proof}</span></span>
-                </NavLink>
-              </li>
-            ))}
+    <div className="h-screen flex flex-col md:flex-row">
+      <nav className="md:w-[264px] shrink-0 bg-side text-side-text flex flex-col min-h-0" aria-label="Steps">
+        <Link to="/" className="h-14 shrink-0 px-6 flex items-center gap-4 md:border-b border-side-line whitespace-nowrap">
+          <Logo className="w-7 h-6" /><span className="font-brand text-[17px] tracking-wide text-[#f8f0ea]">LEGACY GUARD</span>
+        </Link>
+        <div className="flex md:block md:flex-1 md:min-h-0 overflow-auto [scrollbar-width:none] md:px-2.5 md:py-3">
+          <p className="hidden md:block text-[11px] font-semibold tracking-[0.12em] pb-2">WORKFLOW</p>
+          <ol className="flex md:block md:space-y-1">
+            {steps.map((st) => <li key={st.to}><Step {...st} /></li>)}
           </ol>
-          <NavLink to="/trace" className={({ isActive }) =>
-            `md:mt-4 px-4 py-2.5 md:border-t border-page/25 text-[17px] font-display font-semibold whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
-            Line by line
-          </NavLink>
-          <NavLink to="/portfolio" className={({ isActive }) =>
-            `px-4 py-2.5 text-[17px] font-display font-semibold whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
-            All programs
-          </NavLink>
-          <NavLink to="/translate" className={({ isActive }) =>
-            `px-4 py-2.5 text-[17px] font-display font-semibold whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
-            Convert code
-          </NavLink>
-          <div className="flex-1" />
-          <button onClick={() => setAbout(true)} className="text-left px-4 py-3 text-sm font-medium whitespace-nowrap opacity-80 hover:opacity-100">About and settings</button>
-        </nav>
+          <div className="flex md:block md:space-y-1 md:mt-1.5 md:pt-1.5 md:border-t border-side-line">
+            <Step to="/trace" label="Line by line" proof="Coverage in the source" square />
+            <Step to="/portfolio" label="All programs" proof={s.modules.length ? `${s.modules.length} programs` : 'CardDemo and yours'} square />
+            <Step to="/translate" label="Convert code" proof="Multi-language tool" square />
+          </div>
+        </div>
+        <div className="md:border-t border-side-line px-4 py-2 md:py-3.5 space-y-2.5">
+          <p className="hidden md:flex justify-between text-xs"><span>Engine</span><span className="font-mono text-[#f8f0ea]">{s.health ? `GnuCOBOL ${s.health.cobc_version.replace(/^cobc \(GnuCOBOL\) /, '').replace(/\.0$/, '')}` : '-'}</span></p>
+          <button onClick={() => setAbout(true)} className="w-full h-8 px-3 rounded-md border border-side-line text-left text-sm font-medium text-[#f8f0ea] whitespace-nowrap hover:bg-side-on">About and settings</button>
+        </div>
+      </nav>
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+        <StatusBar />
         <main className="flex-1 min-w-0 overflow-auto">
           {s.healthError && <div className="p-3"><ErrorPanel error={s.healthError} onRetry={s.refreshHealth} /></div>}
           <Routes>
@@ -76,6 +71,20 @@ export default function App() {
   )
 }
 
+/** One line of the side menu. The marker is filled when the step is done, and crimson on the open screen. */
+function Step({ to, label, proof, done, square }: { to: string; label: string; proof: string; done?: boolean; square?: boolean }) {
+  return (
+    <NavLink to={to} end className={({ isActive }) =>
+      `flex items-start gap-3 px-3 py-2 whitespace-nowrap rounded-md border-l-[3px] ${isActive ? 'bg-side-on border-accent text-white' : 'border-transparent hover:bg-side-on'}`}>
+      {({ isActive }) => <>
+        <span className={`w-2.5 h-2.5 mt-1 shrink-0 border-[1.5px] ${square ? 'rounded-[2px]' : 'rounded-full'} ${isActive ? 'bg-accent border-accent' : `border-current ${done ? 'bg-current' : ''}`}`}
+          {...(done == null ? { 'aria-hidden': true } : { role: 'img', 'aria-label': done ? 'done' : 'not done' })} />
+        <span className="min-w-0"><span className={`block text-[15px] leading-5 ${isActive ? 'font-semibold' : 'font-medium'}`}>{label}</span><span className="hidden md:block text-xs leading-4 mt-0.5 text-side-text truncate max-w-48" title={proof}>{proof}</span></span>
+      </>}
+    </NavLink>
+  )
+}
+
 function NeedsModule({ children }: { children: ReactNode }) {
   const s = useStore()
   if (!s.moduleLoaded) return <div className="p-10 text-muted">No module loaded. <NavLink to="/" className="text-accent underline">Load the sample to begin.</NavLink></div>
@@ -83,34 +92,39 @@ function NeedsModule({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
+/** The strip on top: which program, how big it is, and how much of it the tests reach. */
 function StatusBar() {
-  const { health, ai, job, coverage, moduleLoaded, currentId } = useStore()
+  const { health, healthError, ai, job, coverage, moduleLoaded, currentId, modules, source, analysis, reportReady } = useStore()
+  const at = useLocation().pathname
   // While a job runs, its own live figures; otherwise every test there is, those written by hand included.
   const now = job?.status === 'running' || job?.status === 'queued' || !coverage?.tests ? job : coverage
   const title = now === coverage && coverage ? `Reached by ${coverage.tests} tests${coverage.by_hand ? `, ${coverage.by_hand} written by hand` : ''}` : undefined
-  const Cov = ({ k, pct }: { k: string; pct?: number }) => (
-    <div title={title} className="flex items-baseline gap-2 px-5 border-l border-line whitespace-nowrap self-center">
-      <span className={`font-display text-3xl font-bold tnum leading-none ${pct != null ? 'text-pass' : 'text-rule'}`}>{pct != null ? wholePct(pct) : '-'}</span>
-      <span className="text-muted text-sm font-medium">{k}</span>
-    </div>
-  )
   const bad = health && (health.backend_problem ?? (ai === 'Gemini' && !health.gemini_key_loaded && 'API key missing'))
+  const all = at === '/portfolio'
+  const lines = source ? source.replace(/\n$/, '').split('\n').length : LINES[currentId]
+  const arms = analysis?.branches.reduce((n, b) => n + b.arms.length, 0)
+  const facts: { text: string; title?: string; good?: boolean }[] = all
+    ? [{ text: `${modules.filter((m) => m.status === 'ready').length} run on GnuCOBOL` }]
+    : [
+        ...(lines ? [{ text: `${lines} lines` }] : []),
+        ...(arms ? [{ text: `${arms} branch arms` }] : []),
+        ...(now?.line_pct != null ? [{ text: `${wholePct(now.line_pct)} of lines covered`, title, good: true }] : []),
+        ...(now?.arm_pct != null ? [{ text: `${wholePct(now.arm_pct)} of arms covered`, title, good: true }] : []),
+      ]
   return (
-    <header className="h-14 shrink-0 bg-surface border-b border-rule flex items-stretch overflow-x-auto [scrollbar-width:none]">
-      <div className="md:w-52 shrink-0 px-4 bg-ink text-page flex items-center whitespace-nowrap">
-        <span className="font-display font-bold tracking-tight text-[21px]">Legacy Guard</span>
-      </div>
-      <div className="px-5 flex items-center font-mono text-sm font-semibold whitespace-nowrap">{moduleLoaded ? currentId : 'No module'}</div>
-      <Cov k="lines" pct={now?.line_pct ?? undefined} />
-      <Cov k="branch arms" pct={now?.arm_pct ?? undefined} />
-      <div className="flex-1" />
-      <div className="px-4 flex items-center gap-2">
-        {ai === 'Ollama' && <Chip tone="accent" title={health?.models?.generation}>Local model</Chip>}
-        {bad && <Chip tone="fail" title={bad}>{ai === 'Ollama' ? 'Local model not ready' : 'API key missing'}</Chip>}
-        {USE_FIXTURES && <Chip tone="accent">Fixture data, not live</Chip>}
-        {health?.simulate_429 && <Chip tone="warn">429 failure demo on</Chip>}
-        {health?.replay_mode && <Chip tone="warn">Replay mode</Chip>}
-      </div>
+    <header className="h-14 shrink-0 bg-surface border-b border-line px-4 lg:px-7 flex items-center gap-4 overflow-x-auto [scrollbar-width:none] whitespace-nowrap">
+      <span className="text-[11px] font-semibold tracking-[0.1em] text-muted">{all ? 'PORTFOLIO' : 'MODULE'}</span>
+      {all ? <Chip tone="accent">{modules.length} programs</Chip> : <Chip tone="accent" title={moduleLoaded ? 'Loaded and compiled' : 'Not loaded yet'}>{currentId}</Chip>}
+      {!all && !moduleLoaded && <span className="text-sm text-muted">not loaded</span>}
+      {facts.map((f) => <span key={f.text} title={f.title} className={`pl-4 border-l border-line font-mono text-[13px] font-medium ${f.good ? 'text-pass' : ''}`}>{f.text}</span>)}
+      <span className="flex-1" />
+      {ai === 'Ollama' && <Chip tone="accent" title={health?.models?.generation}>Local model</Chip>}
+      {bad && <Chip tone="fail" title={bad}>{ai === 'Ollama' ? 'Local model not ready' : 'API key missing'}</Chip>}
+      {USE_FIXTURES && <Chip tone="accent">Fixture data, not live</Chip>}
+      {health?.simulate_429 && <Chip tone="warn">429 failure demo on</Chip>}
+      {health?.replay_mode && <Chip tone="warn">Replay mode</Chip>}
+      {healthError ? <Chip tone="fail">● Server not reachable</Chip> : health && <Chip tone="pass">● {at === '/report' && reportReady ? 'Evaluation loaded' : 'GnuCOBOL online'}</Chip>}
+      {all ? <a className={buttonClass('secondary')} href={api.portfolioPdfUrl()} download>Download as PDF</a> : at !== '/report' && <Link className={buttonClass('secondary')} to="/report">View report</Link>}
     </header>
   )
 }

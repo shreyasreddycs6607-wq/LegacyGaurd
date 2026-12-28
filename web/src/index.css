@@ -1,45 +1,58 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
-  --font-display: "IBM Plex Sans Condensed", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-brand: "Russo One", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --color-page: #e4ebe3;
-  --color-surface: #fcfdfa;
-  --color-elevated: #eef4ec;
-  --color-line: #d0dbd0;
-  --color-rule: #8ea395;
-  --color-ink: #14251d;
-  --color-muted: #485c52;
-  --color-accent: #3a37a6;
-  --color-tint: #e6e6f7;
-  --color-pass: #17653a;
-  --color-pass-bg: #ddf0e1;
-  --color-pass-border: #8cc29d;
-  --color-fail: #ae201a;
-  --color-fail-bg: #fbe5e1;
-  --color-fail-border: #dd968e;
-  --color-warn: #7a5000;
-  --color-warn-bg: #faedca;
-  --color-card: #f0dfae;
-  --color-card-edge: #c5ab68;
-  --color-card-print: #7d6526;
-  --color-map-hit: #2c9455;
-  --color-map-miss: #d8574b;
-  --color-map-other: #bccabf;
-  --color-warn-border: #d0a955;
+  --color-side: #000000;
+  --color-side-on: #1a1918;
+  --color-side-line: #33283a;
+  --color-side-text: #b8abc0;
+  --color-page: #ffffff;
+  --color-surface: #ffffff;
+  --color-elevated: #eee9e3;
+  --color-line: #ddd5ce;
+  --color-rule: #b8ada5;
+  --color-ink: #1f1722;
+  --color-muted: #5f5566;
+  --color-accent: #b31d4a;
+  --color-accent-dark: #8a1238;
+  --color-tint: #f8e3ea;
+  --color-tint-border: #e3a5b8;
+  --color-pass: #1c6b4f;
+  --color-pass-bg: #e1f2ea;
+  --color-pass-border: #86c4ac;
+  --color-fail: #c03a1f;
+  --color-fail-bg: #fbe8e1;
+  --color-fail-border: #e3a392;
+  --color-warn: #80580c;
+  --color-warn-bg: #f9edcb;
+  --color-card: #efdfbd;
+  --color-card-edge: #c99a3a;
+  --color-card-print: #7a5a1c;
+  --color-map-hit: #2a8a63;
+  --color-map-miss: #dc5a3a;
+  --color-map-other: #cec5bc;
+  --color-warn-border: #dcb45c;
 }
 
 html { font-size: 15px; }
 body { background: var(--color-page); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.005em; color: var(--color-ink); text-wrap: balance; }
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; color: var(--color-ink); text-wrap: balance; }
+h1 { font-style: italic; font-weight: 500; letter-spacing: -0.025em; }
 .tnum { font-variant-numeric: tabular-nums; }
 
 table.data { font-size: 13px; border-collapse: collapse; width: 100%; }
-table.data th { text-align: left; font-weight: 600; color: var(--color-muted); background: var(--color-surface); border-bottom: 1px solid var(--color-rule); padding: 8px 12px; white-space: nowrap; }
-table.data td { border-bottom: 1px solid var(--color-line); padding: 7px 12px; vertical-align: top; }
+table.data th { text-align: left; font-weight: 600; color: var(--color-muted); background: var(--color-elevated); border-bottom: 1px solid var(--color-line); padding: 9px 14px; white-space: nowrap; }
+table.data td { border-bottom: 1px solid var(--color-line); padding: 9px 14px; vertical-align: top; }
 table.data tbody tr:last-child td { border-bottom: 0; }
+/* Beside the source there is less room */
+.split table.data th, .split table.data td { padding-inline: 9px; }
+.split table.data th { white-space: normal; }
+.split table.data td { min-width: 3.5rem; }
+table.data th.num, table.data td.num { text-align: right; }
 table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }
 
 @keyframes pulse-bg { 0%, 100% { opacity: 1 } 50% { opacity: .45 } }
@@ -49,9 +62,6 @@ table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }
 /* A card is punched one column at a time, only when the selected program changes */
 @keyframes punch { from { opacity: 0 } to { opacity: 1 } }
 .punch { animation: punch 1ms linear backwards; }
-
-/* Fan-fold listing paper: two rows pale green, two rows white */
-.greenbar > li:nth-child(4n+1), .greenbar > li:nth-child(4n+2) { background: #e9f2e7; }
 
 /* A new item in the facts panel fades in */
 @keyframes fact-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
@@ -76,12 +86,12 @@ table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }
 @media (prefers-reduced-motion: reduce) { .bot * { animation: none !important; } }
 
 /* Monaco decorations */
-.lg-hit { background: rgba(44, 148, 85, 0.17); }
-.lg-miss { background: rgba(216, 87, 75, 0.17); }
+.lg-hit { background: rgba(42, 138, 99, 0.17); }
+.lg-miss { background: rgba(220, 90, 58, 0.17); }
 .lg-part { background: rgba(201, 138, 18, 0.24); }
 .lg-part-glyph { background: #c98a12; width: 4px !important; margin-left: 3px; }
 .lg-wrong { text-decoration: underline wavy var(--color-fail); text-underline-offset: 3px; }
-.lg-focus { background: rgba(58, 55, 166, 0.22); }
-.lg-hit-glyph { background: #2c9455; width: 4px !important; margin-left: 3px; }
-.lg-miss-glyph { background: #d8574b; width: 4px !important; margin-left: 3px; }
+.lg-focus { background: rgba(31, 23, 34, 0.16); }
+.lg-hit-glyph { background: var(--color-map-hit); width: 4px !important; margin-left: 3px; }
+.lg-miss-glyph { background: var(--color-map-miss); width: 4px !important; margin-left: 3px; }
 @media (prefers-reduced-motion: reduce) { .punch { animation: none; } }

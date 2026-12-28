@@ -34,12 +34,12 @@ export default function FactsPanel() {
     { name: 'Fact', items: FACTS },
   ]
   const now = rowsAt(step, rows.map((r) => r.items.length))
-  const control = 'h-8 px-3 border border-rule rounded-[3px] text-sm font-semibold hover:bg-tint'
+  const control = 'h-8 px-3 border border-rule rounded-md text-sm font-semibold hover:bg-tint'
   return (
-    <section aria-label="Small change, big cost" className="border border-rule bg-surface"
+    <section aria-label="Small change, big cost" className="border border-rule rounded-lg bg-surface"
       onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={(e) => setHeld(e.target.matches(':focus-visible'))} onBlur={() => setHeld(false)}>
       <header className="px-4 pt-3 pb-2.5 border-b border-line">
-        <h2 className="text-2xl font-semibold">Small change, big cost</h2>
+        <h2 className="text-xl font-semibold">Small change, big cost</h2>
         <p className="text-sm text-muted mt-1">Software that failed, news about COBOL, and why small differences matter. Not all of these were one-line changes.</p>
       </header>
       {/* A row holds all its items and shows one, so it is as tall as the longest and nothing jumps. */}

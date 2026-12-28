@@ -12,27 +12,27 @@ export function hollerith(ch: string): number[] {
 
 const ROWS = [12, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 const X = (col: number) => 22 + col * 9.6
-const Y = (row: number) => 44 + row * 23
+const Y = (row: number) => 50 + row * 13
+const SCALE = '01······10········20········30········40········50········60········70········80'
 
 /** An 80-column card punched with one line of COBOL. A new line punches a new card, column by column. */
 export default function PunchCard({ text }: { text: string }) {
   const line = text.slice(0, 80)
   return (
-    <svg viewBox="0 0 812 330" className="w-full h-auto block" role="img" aria-label={`Punched card reading: ${line.trim()}`}>
-      <path d="M26 1 H804 a7 7 0 0 1 7 7 V322 a7 7 0 0 1 -7 7 H8 a7 7 0 0 1 -7 -7 V34 Z" fill="var(--color-card)" stroke="var(--color-card-edge)" strokeWidth="1.5" />
-      {ROWS.slice(2).map((r, i) => (
-        <text key={r} x={X(0)} y={Y(i + 2) + 12} fontSize="8.5" fontFamily="var(--font-mono)" fill="var(--color-card-print)" opacity="0.6"
-          textLength={X(79) - X(0) + 5} lengthAdjust="spacing">{String(r).repeat(80)}</text>
-      ))}
+    <svg viewBox="0 0 816 238" className="w-full h-auto block" role="img" aria-label={`Punched card reading: ${line.trim()}`}>
+      <path d="M26 5H815V237H5V26z" fill="var(--color-card-edge)" opacity=".35" />
+      <path d="M22 1H811V233H1V22z" fill="var(--color-card)" stroke="var(--color-card-edge)" strokeWidth="2" />
+      <text x={X(0)} y={24} fontSize="16" fontFamily="var(--font-mono)" fontWeight="700" letterSpacing=".6" fill="var(--color-card-print)">{line.trim().replace(/\s+/g, ' ').slice(0, 58)}</text>
+      <text x={X(79) + 6} y={23} fontSize="12" textAnchor="end" fontFamily="var(--font-mono)" fontWeight="600" fill="var(--color-card-print)">80-COL CARD</text>
+      <path d="M18 34H794" stroke="var(--color-card-edge)" />
       <g key={line}>
         {[...line].map((ch, col) => (
           <g key={col} className="punch" style={{ animationDelay: `${col * 9}ms` }}>
-            <text x={X(col) + 2.7} y={25} fontSize="10.5" textAnchor="middle" fontFamily="var(--font-mono)" fontWeight="600" fill="var(--color-ink)">{ch}</text>
-            {hollerith(ch).map((r) => <rect key={r} x={X(col)} y={Y(ROWS.indexOf(r))} width={5.6} height={15} rx={0.8} fill="var(--color-ink)" />)}
+            {hollerith(ch).map((r) => <rect key={r} x={X(col)} y={Y(ROWS.indexOf(r))} width={6} height={10} rx={0.8} fill="var(--color-surface)" stroke="var(--color-card-edge)" />)}
           </g>
         ))}
       </g>
-      {[1, 7, 8, 12, 72, 80].map((c) => <text key={c} x={X(c - 1) + 2.7} y={323} fontSize="8" textAnchor="middle" fontFamily="var(--font-mono)" fill="var(--color-card-print)">{c}</text>)}
+      <text x={X(0)} y={224} fontSize="12" fontFamily="var(--font-mono)" fill="var(--color-card-print)" textLength={X(79) - X(0) + 6} lengthAdjust="spacing">{SCALE}</text>
     </svg>
   )
 }
