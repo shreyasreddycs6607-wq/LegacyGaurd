@@ -24,6 +24,7 @@ ACCEPT_NOTE = ("ACCEPT into a numeric field reads only as many characters as the
                "leading zeros and the minus sign right before the first digit, as f'{value:11.2f}' gives; a negative zero has no sign. MOVE keeps the low-order digits that fit.")
 
 
+NOTES = ["engineer_correction", "verified_fix", "documentation", "terminology", "lesson"]  # approved rules are in the prompt already
 WHOLE = "\n\nWrite the whole program, every paragraph and every branch, however long it gets. Never shorten it, and never leave a comment in place of code."
 LEFT_OUT = re.compile(r"#.*\b(simplified|for brevity|placeholder|todo|omitted|not implemented|rest of the|would go here)\b", re.I)
 
@@ -57,7 +58,7 @@ def _rules_part(context: dict, found: list) -> str:
     out = []
     if context["approved_rules"]:
         out.append("Business rules that an engineer approved. The COBOL above stays the authority; these say what its lines mean:\n" + "\n".join(
-            f"- {r['rule_id']} (COBOL {', '.join('L%d-L%d' % (s['start_line'], s['end_line']) for s in r['source_refs'])}): {r['title']}. When {r['condition'] or 'always'}: {r['action']}."
+            f"- {r['rule_id']} (COBOL {', '.join('L%d-L%d' % (s['start_line'], s['end_line']) for s in r['source_refs'])}): {r['title']}. When {r['condition'] or 'always'}: {r['action'] or r['description']}."
             + (f" Otherwise: {r['else_action']}." if r["else_action"] else "") for r in context["approved_rules"]))
     if context["engineer_corrections"]:
         out.append("Corrections engineers made before:\n" + "\n".join(f"- {str(c)[:500]}" for c in context["engineer_corrections"][-5:]))
@@ -68,7 +69,7 @@ def _rules_part(context: dict, found: list) -> str:
 
 def _more(project: dict, context: dict, query: str) -> tuple[str, list[str], list[str]]:
     """(what the prompt gets beyond the source, references, warnings)"""
-    found = knowledge.search(project["project_id"], project["source_revision"], query, approved_only=True)
+    found = knowledge.search(project["project_id"], project["source_revision"], query, approved_only=True, document_types=NOTES)
     more = ACCEPT_NOTE
     if project["kind"] == "records":
         never = code_checks.dead_notes(module_arms(project["module"])) if not project["own"] else []

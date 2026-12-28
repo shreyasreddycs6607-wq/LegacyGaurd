@@ -35,7 +35,7 @@ def withdraw(balance, amount):
     return balance, "INSUFFICIENT FUNDS"
 
 
-# TRACE: COBOL L38-L41 (4000-SHOW-RESULT)
+# TRACE: COBOL L38-L40 (4000-SHOW-RESULT)
 def show_result(balance, status):
     print(f"STATUS: {status:<20}")
     print(f"BALANCE: {balance:>11.2f}")

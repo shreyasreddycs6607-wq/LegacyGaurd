@@ -28,7 +28,7 @@ export type Rule = {
   rule_id: string; version: number; title: string; description: string; condition: string; action: string; else_action: string; inputs: string[]; outputs: string[]
   source_refs: { file_name: string; start_line: number; end_line: number }[]; evidence_status: string; review_status: ReviewStatus; reviewer_id: string | null; reviewed_at: string | null
 }
-export type Rules = { rules: Rule[]; origin: string; warnings: string[]; editable: boolean }
+export type Rules = { rules: Rule[]; origin: string; warnings: string[]; editable: boolean; knowledge_project: string | null }
 export type Conversion = {
   version: number; origin: 'generated' | 'regenerated' | 'engineer' | 'reference' | 'planted_bug'; state: 'accepted' | 'proposed' | 'rejected'; label: string; notes: string[]; warnings: string[]; instructions: string
   parent_version: number | null; source_revision: string; created_at: string; generated_files: { file_name: string; content: string }[]; rule_mappings: { rule_id: string; start_line: number; end_line: number }[]

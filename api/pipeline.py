@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from engine.cobol_module import recognise
-from engine.pipeline import anomaly, convert, diagnose, documents, execute, flow, knowledge, program, rules as rulebook, store, testgen, validate
+from engine.pipeline import anomaly, convert, diagnose, documents, execute, flow, knowledge, link, program, rules as rulebook, store, testgen, validate
 from engine.pipeline.store import Problem
 from runner import anylang, programs
 from runner.paths import SAMPLES
@@ -146,9 +146,14 @@ def pipeline_cancel(pid: str):
 
 # --- rules --------------------------------------------------------------------------------------------------------
 
+def _knowledge_project(p: dict) -> str | None:
+    """Where the Knowledge screen shows these rules, when they are kept there."""
+    return link.project_id(p) if knowledge.service() is link.SERVICE else None
+
+
 @router.get("/{pid}/rules")
 def list_rules(pid: str):
-    return {**rulebook.listing(store.project(pid)), "editable": not knowledge.connected()}
+    return {**rulebook.listing(store.project(pid)), "editable": knowledge.takes_reviews(), "knowledge_project": _knowledge_project(store.project(pid))}
 
 
 @router.post("/{pid}/rules")
@@ -205,6 +210,7 @@ def conversion_decision(pid: str, version: int, body: dict):
     e = validate.latest_parity(p)
     if body["accept"] and e and not e["stale"]:
         validate.record_fix(p, c, e)
+    validate.tell(p)
     return c
 
 

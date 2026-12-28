@@ -266,8 +266,8 @@ The withdrawal example (`samples/pipeline/`) needs no model: choose the version 
 the comparison, then use the reference. Nothing new has to be installed, and the database gets its new tables when the
 server starts. Generated programs only run when the server can shut them in (Linux namespaces or a separate user, as with
 Convert code). `LG_WEAK_ISOLATION=1` accepts time and memory limits alone; use it on your own computer only.
-Extracted rules, risk and search come from a separate knowledge service (`LG_KNOWLEDGE_MODULE`); without it those stages
-are skipped and say so. Details: [docs/person2-codebase-analysis.md](docs/person2-codebase-analysis.md) and
+Rules, risk and search come from the Knowledge workspace. A rule has one record: reviewing it on either screen counts on
+both, and test results and accepted fixes go back to Knowledge. Details: [docs/person2-codebase-analysis.md](docs/person2-codebase-analysis.md) and
 [docs/pipeline-contracts.md](docs/pipeline-contracts.md).
 
 ### With a local model instead of Gemini

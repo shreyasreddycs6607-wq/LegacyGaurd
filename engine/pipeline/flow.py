@@ -83,7 +83,10 @@ def _indexing(p, run, log):
 
 def _risk(p, run, log):
     got, off = _service("assess", p)
-    return off or f"Domain {json.dumps(got.get('domain'))[:200]}, risk {json.dumps(got.get('risk_assessment'))[:300]}"
+    if off:
+        return off
+    r, top = got.get("risk_assessment") or {}, sorted(((got.get("risk_assessment") or {}).get("factors") or {}).items(), key=lambda f: -f[1])[:3]
+    return f"Domain: {(got.get('domain') or {}).get('label', 'not known')}. Risk: {r.get('level', 'not known')}" + (f", {r['score']} of 100 points by {r.get('method', 'their method')}" if "score" in r else "") + (f", most from {', '.join(k.replace('_', ' ') for k, _ in top)}." if top else ".")
 
 
 def _rules(p, run, log):
@@ -98,7 +101,7 @@ def _rules(p, run, log):
         rulebook.add_fixture(p, run)
         have = rulebook.listing(p)
     if not have["rules"]:
-        return Stage("skipped", " ".join(have["warnings"]) + " Engineers can write rules by hand under Rules.", True)
+        return Stage("skipped", " ".join([*have["warnings"], "No rules were found."][:1]) + " Engineers can write rules by hand under Rules.", True)
     return f"{len(have['rules'])} rules, {have['origin']}." + (" They came with the example; they were not extracted by AI." if have["origin"] == "demonstration rules" else "")
 
 
@@ -106,7 +109,7 @@ def _model(p, run, log):
     got, off = _service("business_model", p)
     if off:
         off.detail += " The documents show a diagram drawn by the parser instead."
-    return off or "The business model is ready."
+    return off or got.get("summary") or "The business model is ready."
 
 
 def _review(p, run, log):
@@ -226,7 +229,7 @@ def _documents(p, run, log):
 def _knowledge(p, run, log):
     s = validate.share_fixes(p, run)
     if s["waiting"]:
-        return Stage("skipped", f"{s['waiting']} verified fixes are kept here until the knowledge service is connected.", True)
+        return Stage("skipped", f"{s['waiting']} verified fixes are kept here. {s['reason']}", True)
     return f"{s['shared']} verified fixes shared." if s["shared"] else Stage("skipped", "There are no verified fixes to share.", True)
 
 

@@ -1,4 +1,5 @@
 // The tabs where something is made: the pipeline, the rules, the code and the tests.
+import { Link } from 'react-router'
 import { useState } from 'react'
 import { Button, Chip, Empty, ErrorPanel, Panel, SkeletonRows } from '../../ui'
 import { get, post, type Conversion, type Pipeline, type Project, type Rule, type Rules, type Test, type Tests } from './client'
@@ -47,13 +48,13 @@ export function PipelineTab({ p, who, run, changed, open }: TabProps & { run: Pi
 const lines = (r: Rule) => r.source_refs.map((s) => `${s.file_name} ${s.start_line}-${s.end_line}`).join(', ')
 const list = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean)
 
-function RuleForm({ rule, busy, onSave, onClose }: { rule: Rule | null; busy: boolean; onSave: (body: object) => void; onClose: () => void }) {
+function RuleForm({ rule, extracted, busy, onSave, onClose }: { rule: Rule | null; extracted: boolean; busy: boolean; onSave: (body: object) => void; onClose: () => void }) {
   const ref = rule?.source_refs[0]
   const [f, setF] = useState({ title: rule?.title ?? '', condition: rule?.condition ?? '', action: rule?.action ?? '', else_action: rule?.else_action ?? '', description: rule?.description ?? '', inputs: rule?.inputs.join(', ') ?? '', outputs: rule?.outputs.join(', ') ?? '', from: `${ref?.start_line ?? ''}`, to: `${ref?.end_line ?? ''}` })
   const field = (k: keyof typeof f, label: string, wide = false) => <label className={`text-sm ${wide ? 'md:col-span-2' : ''}`}><span className="block text-muted mb-1">{label}</span><input className={`${FIELD} w-full`} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>
   return (
     <form className="p-4 grid md:grid-cols-2 gap-3" onSubmit={(e) => { e.preventDefault(); onSave({ ...(rule && { rule_id: rule.rule_id }), title: f.title, condition: f.condition, action: f.action, else_action: f.else_action, description: f.description, inputs: list(f.inputs), outputs: list(f.outputs), source_refs: [{ ...(ref && { file_name: ref.file_name }), start_line: +f.from, end_line: +f.to }] }) }}>
-      {field('title', 'Rule in one line', true)}{field('condition', 'When')}{field('action', 'Then')}{field('else_action', 'Otherwise')}{field('description', 'More about it')}{field('inputs', 'Reads (fields, divided by commas)')}{field('outputs', 'Changes (fields, divided by commas)')}{field('from', 'First COBOL line')}{field('to', 'Last COBOL line')}
+      {field('title', 'Rule in one line', true)}{field('condition', 'When')}{field('action', 'Then')}{field('else_action', 'Otherwise')}{field('description', 'More about it')}{!extracted && <>{field('inputs', 'Reads (fields, divided by commas)')}{field('outputs', 'Changes (fields, divided by commas)')}</>}{!(extracted && rule) && <>{field('from', 'First COBOL line')}{field('to', 'Last COBOL line')}</>}
       <div className="md:col-span-2 flex gap-2"><button className="h-9 px-4 rounded-md bg-accent text-surface text-sm font-semibold disabled:opacity-40" disabled={busy || !f.title.trim() || !+f.from || !+f.to}>Save as pending</button><Button variant="secondary" onClick={onClose}>Close</Button></div>
     </form>
   )
@@ -69,14 +70,14 @@ export function RulesTab({ p, who, tick, changed }: TabProps) {
     <div className="space-y-4">
       <ErrorPanel error={actErr ?? err} />
       {data.warnings.map((w) => <p key={w} className="text-sm text-warn border border-warn-border bg-warn-bg rounded-md px-4 py-2.5">{w}</p>)}
-      <Panel title={<>Business rules <Chip tone="neutral">{data.origin}</Chip></>} actions={data.editable && <Button variant="secondary" onClick={() => setEdit('new')}>Write a rule</Button>}>
-        {edit === 'new' && <div className="border-b border-line"><RuleForm rule={null} busy={!!busy} onClose={() => setEdit(null)} onSave={(b) => act('new', () => post(p.project_id, '/rules', { ...b, actor: who })).then((ok) => ok && setEdit(null))} /></div>}
-        {!data.rules.length && <Empty>No rules yet. The conversion then uses the COBOL source only.</Empty>}
+      <Panel title={<>Business rules <Chip tone="neutral">{data.origin}</Chip></>} actions={<>{data.knowledge_project && <Link className="text-sm text-accent underline" to="/knowledge" onClick={() => localStorage.setItem('lg.knowledge', data.knowledge_project!)}>Open {data.knowledge_project} in Knowledge</Link>}{data.editable && <Button variant="secondary" onClick={() => setEdit('new')}>Write a rule</Button>}</>}>
+        {edit === 'new' && <div className="border-b border-line"><RuleForm rule={null} extracted={!!data.knowledge_project} busy={!!busy} onClose={() => setEdit(null)} onSave={(b) => act('new', () => post(p.project_id, '/rules', { ...b, actor: who })).then((ok) => ok && setEdit(null))} /></div>}
+        {!data.rules.length && <Empty>No rules yet. Start the pipeline to find them. Without rules the conversion uses the COBOL source only.</Empty>}
         <ul>{data.rules.map((r) => (
           <li key={r.rule_id} className="border-b last:border-0 border-line">
             <div className="px-4 py-3 space-y-2 text-sm">
               <div className="flex flex-wrap items-center gap-3"><span className="font-mono text-muted">{r.rule_id} v{r.version}</span><b className="text-base">{r.title}</b><Status of={r.review_status} text={r.review_status === 'pending' ? 'Not reviewed' : undefined} />{r.reviewer_id && <span className="text-muted">{r.reviewer_id}{r.reviewed_at && `, ${day(r.reviewed_at)}`}</span>}</div>
-              <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-0.5"><dt className="text-muted">When</dt><dd className="font-mono text-[13px]">{r.condition || 'always'}</dd><dt className="text-muted">Then</dt><dd>{r.action}</dd>{r.else_action && <><dt className="text-muted">Otherwise</dt><dd>{r.else_action}</dd></>}<dt className="text-muted">COBOL</dt><dd className="font-mono text-[13px]">{lines(r)}</dd></dl>
+              <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-0.5"><dt className="text-muted">When</dt><dd className="font-mono text-[13px]">{r.condition || 'always'}</dd><dt className="text-muted">Then</dt><dd className="whitespace-pre-line">{r.action || r.description}</dd>{r.else_action && <><dt className="text-muted">Otherwise</dt><dd className="whitespace-pre-line">{r.else_action}</dd></>}<dt className="text-muted">COBOL</dt><dd className="font-mono text-[13px]">{lines(r)}</dd></dl>
               {data.editable && <div className="flex flex-wrap gap-2 pt-1">
                 {r.review_status !== 'approved' && <Button variant="pass" disabled={!!busy || !who} title={who ? '' : 'Enter your name at the top first'} onClick={() => review(r, 'approved')}>Approve</Button>}
                 {r.review_status !== 'rejected' && <Button variant="danger" disabled={!!busy || !who} onClick={() => review(r, 'rejected')}>Reject</Button>}
@@ -84,7 +85,7 @@ export function RulesTab({ p, who, tick, changed }: TabProps) {
                 <Button variant="secondary" onClick={() => setEdit(edit === r ? null : r)}>Edit</Button>
               </div>}
             </div>
-            {edit !== 'new' && edit?.rule_id === r.rule_id && <div className="border-t border-line bg-elevated/40"><RuleForm rule={r} busy={!!busy} onClose={() => setEdit(null)} onSave={(b) => act('save', () => post(p.project_id, '/rules', { ...b, actor: who })).then((ok) => ok && setEdit(null))} /></div>}
+            {edit !== 'new' && edit?.rule_id === r.rule_id && <div className="border-t border-line bg-elevated/40"><RuleForm rule={r} extracted={!!data.knowledge_project} busy={!!busy} onClose={() => setEdit(null)} onSave={(b) => act('save', () => post(p.project_id, '/rules', { ...b, actor: who })).then((ok) => ok && setEdit(null))} /></div>}
           </li>))}</ul>
       </Panel>
       <Panel title={`COBOL source, ${p.files[0].file_name}`}><Code text={p.files[0].content} label="COBOL source" tone="bg-tint" mark={(n) => data.rules.some((r) => r.review_status !== 'rejected' && r.source_refs.some((s) => s.file_name === p.files[0].file_name && s.start_line <= n && n <= s.end_line))} /></Panel>

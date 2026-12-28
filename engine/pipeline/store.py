@@ -58,9 +58,9 @@ def latest(pid: str, kind: str, artifact_id: str | None = None) -> dict | None:
 # --- audit --------------------------------------------------------------------------------------------------------
 
 def emit(pid: str, event_type: str, artifact_type: str, artifact_id: str, version: int | None = None, actor: str = "system",
-         run: str | None = None, **metadata) -> dict:
+         run: str | None = None, event_id: str | None = None, **metadata) -> dict:
     """Add one event. Both development tracks use this. Events cannot be changed or removed; the database refuses it."""
-    e = AuditEvent(event_id=uuid.uuid4().hex, project_id=pid, pipeline_run_id=run, event_type=event_type, actor_id=actor, artifact_type=artifact_type,
+    e = AuditEvent(event_id=event_id or uuid.uuid4().hex, project_id=pid, pipeline_run_id=run, event_type=event_type, actor_id=actor, artifact_type=artifact_type,
                    artifact_id=artifact_id, artifact_version=version, timestamp=now(), metadata=metadata)
     db.execute("INSERT INTO pl_events (event_id, project_id, pipeline_run_id, event_type, actor_id, artifact_type, artifact_id, artifact_version,"
                " timestamp, metadata) VALUES (?,?,?,?,?,?,?,?,?,?)",

@@ -91,6 +91,7 @@ def parity(project: dict, version: int | None = None, policy=None, actor: str = 
     store.emit(pid, "PARITY_PASSED" if m["all_match"] else "PARITY_FAILED", "parity", "parity", p["version"], actor, run, conversion=conversion["version"], suite=suite["version"],
                passed=m["passed"], comparable=m["comparable"], total=m["total"], policy=policy["name"])
     record_fix(project, conversion, p, run)
+    tell(project)
     return {**p, "stale": []}
 
 
@@ -161,6 +162,28 @@ def record_fix(project: dict, conversion: dict, p: dict, run: str | None = None)
     return fix
 
 
+def tell(project: dict) -> bool:
+    """Tell the knowledge service which code, tests and fixes count now. False when there is nothing to tell or nobody to hear it."""
+    pid, now, c = project["project_id"], basis(project), convert.current(project["project_id"])
+    p = latest_parity(project, now)
+    if not knowledge.connected() or not c or not p or p["stale"]:
+        return False
+    code, main = c["generated_files"][0], project["files"][0]["file_name"]
+    fixes = [f for f in store.versions(pid, "fix") if f["verified"] and f["approved_by"] and f["source_revision"] == project["source_revision"]]
+    at = lambda f: [e["line"] for e in f["supporting_source"]] or [1]
+    try:
+        knowledge.ask("results", project, {
+            "conversion_id": c["conversion_id"], "conversion_version": c["version"], "test_suite_version": p["basis"]["suite"],
+            "rule_mappings": convert.mappings(project, code["content"], rulebook.listing(project)["rules"], code["file_name"])[0],
+            "tests": [{k: t[k] for k in ("test_id", "conversion_id", "conversion_version", "test_suite_version", "business_rule_ids", "comparison_status", "differences")} for t in p["tests"]],
+            "artifacts": [{"id": f"{pid}:{f['artifact_id']}", "version": f["version"], "document_type": "verified_fix", "content": f"{f['category']}. {f['failure']['suspected_cause']} Correction: {f['correction']}",
+                           "file_id": main, "start_line": min(at(f)), "end_line": max(at(f)), "verified": True} for f in fixes],
+            "conversion_failures": int(any(e["runtime"] == "python" for e in p["errors"])), "parity_failures": p["metrics"]["failed"]})
+    except knowledge.Unavailable:
+        return False  # its stages say what is wrong with the service
+    return True
+
+
 def share_fixes(project: dict, run: str | None = None) -> dict:
     """Hand verified fixes to Person 1's repository. {shared, waiting, reason}"""
     pid, waiting, reason = project["project_id"], 0, ""
@@ -225,6 +248,8 @@ def readiness(project: dict) -> dict:
     except knowledge.Unavailable as e:
         risk = None
         open_.append(f"No risk assessment. {e}")
+    if risk and (risk.get("risk_assessment") or {}).get("level") == "high":
+        open_.append("The knowledge service rates this program as high risk.")
     last = decision(project, now)
     return {"basis": now, "conversion_version": now["conversion"], "metrics": p and p["metrics"], "rules": {"approved": count("approved"), "pending": count("pending", "needs_clarification"), "rejected": count("rejected"), "origin": listed["origin"]},
             "risk": risk, "blocking": blocking, "open": open_, "decision": last, "limits": [NOTE, "GnuCOBOL is not the IBM mainframe. Compare with the mainframe's own output before going live.",

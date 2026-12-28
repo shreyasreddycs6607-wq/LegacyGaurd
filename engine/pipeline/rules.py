@@ -2,7 +2,7 @@
 
 Person 1's service owns extraction and review. While it is not connected, a project can hold rules that an engineer
 writes here, and the demonstration program brings three rules of its own, labelled as such. Once it is connected, its
-rules are the only ones used and the review here is off.
+rules are the only ones used, and a review given here is written there.
 """
 import json
 
@@ -63,14 +63,33 @@ def key(rules: list[dict]) -> str:
     return store.short_hash(sorted((r["rule_id"], r["version"]) for r in rules if r["review_status"] == "approved"))
 
 
-def _own_review() -> None:
-    if knowledge.connected():
+def _theirs():
+    """The service when it keeps the rules and takes reviews; None when they are kept here."""
+    if not knowledge.takes_reviews():
         raise Problem("The knowledge service keeps the rules now. Review them on its screen.", 409)
+    return knowledge.service()
+
+
+def _one(project: dict, rid: str | None) -> dict:
+    rules = listing(project)["rules"]
+    return next((r for r in rules if r["rule_id"] == rid), None) if rid else rules[-1]
 
 
 def add(project: dict, body: dict, actor: str, origin: str = "engineer", run: str | None = None) -> dict:
     """Write a rule, or a new version of one. Either way it starts as pending."""
-    _own_review()
+    if s := _theirs():
+        if body.get("rule_id"):
+            s.edit(project, body["rule_id"], body, actor)
+        else:
+            try:
+                ref = body["source_refs"][0]
+                s.add(project, {k: str(body.get(k) or "").strip() for k in ("title", "condition", "action", "else_action", "description")},
+                      {"file_name": ref.get("file_name") or project["files"][0]["file_name"], "start_line": int(ref["start_line"]), "end_line": int(ref["end_line"])}, actor)
+            except (KeyError, IndexError, TypeError, ValueError) as e:
+                if isinstance(e, Problem):
+                    raise
+                raise Problem("A rule needs the source lines it comes from.") from None
+        return _one(project, body.get("rule_id"))
     pid = project["project_id"]
     have = {v["rule"]["rule_id"]: v["rule"] for v in store.versions(pid, "rule")}
     rid = body.get("rule_id") or f"BR-{max((int(i[3:]) for i in have if i[3:].isdigit()), default=0) + 1:03d}"
@@ -99,10 +118,13 @@ def add_fixture(project: dict, run: str | None = None) -> int:
 
 
 def review(project: dict, rid: str, status: str, actor: str, comment: str = "") -> dict:
-    _own_review()
+    theirs = _theirs()
     if status not in DECISIONS:
         raise Problem(f"A review ends in one of: {', '.join(DECISIONS)}.")
     actor = person(actor)
+    if theirs:
+        theirs.review(project, rid, status, actor, comment[:1000])
+        return _one(project, rid)
     now = next((r for r in listing(project)["rules"] if r["rule_id"] == rid), None)
     if not now:
         raise Problem(f"There is no rule {rid[:40]}.", 404, "not_found")

@@ -1,8 +1,7 @@
 """The door to Person 1's services: analysis, risk, retrieval, business rules and the knowledge repository.
 
 Nothing of theirs is rebuilt here. Their module offers an object with (some of) the methods of KnowledgeService, and
-this file finds it: `engine/knowledge/service.py` with a name SERVICE, or the module named in LG_KNOWLEDGE_MODULE, or
-connect() in a test. Until then every question ends in Unavailable, and the pipeline says so on the stage.
+this file finds it: SERVICE in link.py, or in the module named in LG_KNOWLEDGE_MODULE, or connect() in a test. Until then every question ends in Unavailable, and the pipeline says so on the stage.
 """
 import importlib
 import os
@@ -24,10 +23,12 @@ class KnowledgeService(Protocol):
     def assess(self, project: dict) -> dict: ...                             # {domain: {}, risk_assessment: {}}
     def extract_rules(self, project: dict) -> list[dict]: ...                # [BusinessRule], stores them
     def rules(self, project_id: str, source_revision: str) -> list[dict]: ...  # [BusinessRule] as reviewed now
-    def business_model(self, project: dict) -> dict: ...                     # {mermaid: str, ...}
+    def business_model(self, project: dict) -> dict: ...                     # {mermaid: str} or {summary: str}
     def approved_context(self, project: dict) -> dict: ...                   # ApprovedContext
     def search(self, query: dict) -> dict: ...                               # RetrievalQuery -> RetrievalResult
     def ingest(self, project_id: str, item: dict) -> dict: ...               # a verified fix
+    def results(self, project: dict, snapshot: dict) -> None: ...            # mappings, tests and fixes that count now
+    # Optional: review, edit and add. With them an engineer can also decide on their rules in Modernize.
 
 
 _service: object | None = None
@@ -42,7 +43,7 @@ def connect(service: object | None) -> None:
 def service() -> object | None:
     global _service, _looked
     if not _looked:
-        name = os.getenv("LG_KNOWLEDGE_MODULE", "engine.knowledge.service")
+        name = os.getenv("LG_KNOWLEDGE_MODULE", "engine.pipeline.link")
         try:
             _service = getattr(importlib.import_module(name), "SERVICE", None)
         except ModuleNotFoundError as e:
@@ -54,6 +55,11 @@ def service() -> object | None:
 
 def connected() -> bool:
     return service() is not None
+
+
+def takes_reviews() -> bool:
+    """Whether an engineer can decide on rules here: always on our own, on theirs when the service offers it."""
+    return not connected() or hasattr(service(), "review")
 
 
 def ask(method: str, *args):

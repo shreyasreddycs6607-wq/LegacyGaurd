@@ -19,7 +19,7 @@ Stage status: pending, running, completed, failed, blocked, requires_review, ski
 
 ## What Person 1's service offers
 
-`engine/knowledge/service.py` with `SERVICE`, or the module named in `LG_KNOWLEDGE_MODULE`. A missing method makes its stage `skipped`. A failing one is shown and does not stop the rest.
+`engine/pipeline/link.py` answers these from Person 1's workspace. `LG_KNOWLEDGE_MODULE` names another module with a `SERVICE`. A missing method makes its stage `skipped`. A failing one is shown and does not stop the rest.
 
 | Method | Returns |
 | --- | --- |
@@ -27,12 +27,14 @@ Stage status: pending, running, completed, failed, blocked, requires_review, ski
 | `assess(project)` | `{domain, risk_assessment}` |
 | `extract_rules(project)` | list of `BusinessRule` |
 | `rules(project_id, source_revision)` | list of `BusinessRule`, with their review |
-| `business_model(project)` | `{mermaid}` |
+| `business_model(project)` | `{mermaid}` or `{summary}` |
 | `approved_context(project)` | `ApprovedContext` |
 | `search(query)` | `RetrievalResult`; the query is `{project_id, source_revision, query, mode, top_k, document_types, approved_only}` |
 | `ingest(project_id, item)` | anything; `item` is a verified fix with `document_type: "verified_fix"` |
+| `results(project, snapshot)` | nothing; the mappings, test results and accepted fixes that count now |
+| `review`, `edit`, `add` | optional; with them the Rules tab can decide on rules |
 
-`project` has `project_id, name, source, files[{file_id, file_name, kind, content}], source_revision`. While the service is connected, its rules are the only ones used and the review in the pipeline is off.
+`project` has `project_id, name, source, files[{file_id, file_name, kind, content}], source_revision`. While the service is connected, its rules are the only ones used. A review on the Rules tab is written to it, or refused when it has no `review`.
 
 ## Routes, all under `/api/projects`
 
@@ -46,7 +48,7 @@ Errors are `{error, message}` as everywhere else. `actor` is the name of the per
 | `POST /{id}/source` | `{source, copybooks, reason, actor}` | the project with a new source revision |
 | `POST /{id}/pipeline/start` | `{from_stage, actor}` | `{pipeline_run_id}`; starts or goes on |
 | `GET /{id}/pipeline/status`, `POST /{id}/pipeline/cancel` | | stages with status and detail |
-| `GET /{id}/rules`, `POST /{id}/rules` | a rule with `source_refs` | rules; a written rule is pending |
+| `GET /{id}/rules`, `POST /{id}/rules` | a rule with `source_refs` | rules, `editable`, `knowledge_project`; a written rule is pending |
 | `POST /{id}/rules/{rule}/review` | `{status, actor, comment}` | the rule |
 | `GET /{id}/context` | | the `ApprovedContext` a conversion gets |
 | `POST /{id}/convert` | nothing, `{bundled}` or `{source, parent_version}` | a `Conversion` |
