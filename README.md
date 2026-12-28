@@ -270,6 +270,14 @@ Rules, risk and search come from the Knowledge workspace. A rule has one record:
 both, and test results and accepted fixes go back to Knowledge. Details: [docs/person2-codebase-analysis.md](docs/person2-codebase-analysis.md) and
 [docs/pipeline-contracts.md](docs/pipeline-contracts.md).
 
+### Sample companies
+
+`datasets/enterprise_samples/` holds three made-up companies (banking, payroll, insurance): COBOL programs, copybooks and
+policies. Load one on the Knowledge screen, or start a project with one of its programs on the Modernize screen. The
+Policies tab compares the limits in the code with those in the policies. A difference waits for an engineer, and a decision
+never changes the program. The answers for scoring are in `datasets/evaluation_only/`, which the app does not read;
+`python eval_rules.py` measures the rule extraction and writes [eval/business_rules.md](eval/business_rules.md).
+
 ### With a local model instead of Gemini
 
 Install [Ollama](https://ollama.com), run `ollama pull qwen2.5-coder:7b`, and set `LG_BACKEND=ollama` in `.env`.

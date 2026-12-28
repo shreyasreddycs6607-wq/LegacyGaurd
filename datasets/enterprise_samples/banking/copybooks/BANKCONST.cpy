@@ -1,0 +1,13 @@
+      * The limits and rates of the bank.
+       01  BANKCONST-DATA.
+           05  MIN-LOAN-AGE            PIC 9(3) VALUE 21.
+           05  MAX-LOAN-AGE            PIC 9(3) VALUE 60.
+           05  MIN-MONTHLY-INCOME      PIC 9(9)V99 VALUE 30000.00.
+           05  MIN-CREDIT-SCORE        PIC 9(3) VALUE 700.
+           05  INCOME-MULTIPLE         PIC 9(3) VALUE 20.
+           05  DAILY-WITHDRAWAL-LIMIT  PIC 9(9)V99 VALUE 50000.00.
+           05  DAILY-TRANSFER-LIMIT    PIC 9(9)V99 VALUE 100000.00.
+           05  MINIMUM-BALANCE         PIC 9(9)V99 VALUE 1000.00.
+           05  STANDARD-INTEREST-RATE  PIC 9(2)V99 VALUE 4.00.
+           05  PREMIUM-INTEREST-RATE   PIC 9(2)V99 VALUE 5.00.
+           05  STANDARD-TRANSFER-FEE   PIC 9(3)V99 VALUE 10.00.

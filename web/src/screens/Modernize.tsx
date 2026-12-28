@@ -5,7 +5,7 @@ import { useStore } from '../store'
 import { Button, Chip, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
 import { CodeTab, PipelineTab, RulesTab, TestsTab } from './modernize/build'
 import { ApprovalTab, ComparisonTab, DocumentsTab, FailuresTab, HistoryTab, TraceabilityTab } from './modernize/check'
-import { createProject, get, listProjects, post, type Pipeline, type Project, type Runtimes } from './modernize/client'
+import { createProject, get, listProjects, listSamples, post, type Pipeline, type Project, type Runtimes } from './modernize/client'
 import { Code, FIELD, Status, day, saveName, savedName, share, useAct, useLoad, words } from './modernize/parts'
 
 const TABS = [['', 'Pipeline'], ['source', 'Source'], ['rules', 'Rules'], ['code', 'Code'], ['tests', 'Tests'], ['comparison', 'Comparison'], ['failures', 'Failures'], ['traceability', 'Traceability'], ['approval', 'Approval'], ['documents', 'Documents'], ['history', 'History']] as const
@@ -27,6 +27,8 @@ function Projects() {
   const { data, err, reload } = useLoad(listProjects, 0)
   const { busy, err: actErr, act } = useAct(() => {})
   const [module, setModule] = useState('CBACT04C')
+  const samples = useLoad(listSamples, 0)
+  const [sample, setSample] = useState('banking/LOANELIG')
   const make = (name: string, body: object) => act(name, async () => { const p = await createProject({ ...body, actor: savedName() }); go(`/modernize/${p.project_id}`) })
   const upload = (files: File[]) => files.length && act('upload', async () => { const f = await readFiles(files, null); const p = await createProject({ source: f.source, file_name: f.name, copybooks: f.copybooks, actor: savedName() }); go(`/modernize/${p.project_id}`) })
   return (
@@ -35,8 +37,9 @@ function Projects() {
       <p className="text-muted max-w-3xl">From the COBOL source to Python that an engineer approved. Both programs run on the same tests, and every rule, version, result and decision is kept.</p>
       <ErrorPanel error={actErr} />
       {data && <Engines r={data.runtimes} />}
-      <Panel title="Start a project"><div className="p-4 grid lg:grid-cols-3 gap-6 text-sm">
+      <Panel title="Start a project"><div className="p-4 grid md:grid-cols-2 xl:grid-cols-4 gap-6 text-sm">
         <div className="space-y-2"><h3 className="font-semibold">The banking example</h3><p className="text-muted">A withdrawal in 40 lines: a small program that shows every step.</p><Button disabled={!!busy} onClick={() => make('example', { example: 'withdraw' })}>Use the withdrawal example</Button></div>
+        <div className="space-y-2"><h3 className="font-semibold">A sample company</h3><p className="text-muted">Banking, payroll or insurance, with limits in copybooks.</p>{samples.err ? <ErrorPanel error={samples.err} onRetry={samples.reload} /> : <div className="flex gap-2"><select aria-label="Sample program" className={FIELD} value={sample} onChange={(e) => setSample(e.target.value)}>{(samples.data ?? []).map((d) => <optgroup key={d.domain} label={d.title}>{d.programs.map((m) => <option key={m} value={`${d.domain}/${m}`}>{m}</option>)}</optgroup>)}</select><Button variant="secondary" disabled={!!busy || !samples.data} onClick={() => make('sample', { sample })}>Use it</Button></div>}</div>
         <div className="space-y-2"><h3 className="font-semibold">A CardDemo batch program</h3><p className="text-muted">Real batch programs with record files.</p><div className="flex gap-2"><select aria-label="CardDemo program" className={FIELD} value={module} onChange={(e) => setModule(e.target.value)}>{(data?.programs ?? [module]).map((m) => <option key={m}>{m}</option>)}</select><Button variant="secondary" disabled={!!busy} onClick={() => make('module', { module })}>Use it</Button></div></div>
         <div className="space-y-2"><h3 className="font-semibold">Your own program</h3><p className="text-muted">{data && !data.own_code ? 'Off on this server. Run LegacyGuard yourself with LG_OWN_CODE=1.' : 'One COBOL file with its copybooks. The AI model reads it, so use only code you may share.'}</p><label className={`h-9 px-4 rounded-md border border-rule text-sm font-semibold inline-flex items-center focus-within:outline-2 ${busy || !data?.own_code ? 'opacity-40' : 'cursor-pointer hover:bg-elevated'}`}>Upload files<input type="file" multiple className="sr-only" disabled={!!busy || !data?.own_code} onChange={(e) => { upload(Array.from(e.target.files ?? [])); e.target.value = '' }} /></label></div>
       </div></Panel>

@@ -1,0 +1,333 @@
+[
+ {
+  "expected_rule_id": "PAY-BR-001",
+  "program": "SALARY.cbl",
+  "category": "validation",
+  "description": "Only an active employee is paid",
+  "names": [
+   "EMPLOYEE-STATUS"
+  ],
+  "operator": "",
+  "expected_value": "",
+  "outcome": "NOT-ACTIVE"
+ },
+ {
+  "expected_rule_id": "PAY-BR-002",
+  "program": "SALARY.cbl",
+  "category": "validation",
+  "description": "The basic salary is positive",
+  "names": [
+   "BASIC-SALARY"
+  ],
+  "operator": "<=",
+  "expected_value": "",
+  "outcome": "SALARY-INVALID"
+ },
+ {
+  "expected_rule_id": "PAY-BR-003",
+  "program": "SALARY.cbl",
+  "category": "validation",
+  "description": "There is at least one working day",
+  "names": [
+   "WORKING-DAYS"
+  ],
+  "operator": "=",
+  "expected_value": "",
+  "outcome": "DAYS-INVALID"
+ },
+ {
+  "expected_rule_id": "PAY-BR-004",
+  "program": "SALARY.cbl",
+  "category": "validation",
+  "description": "Days present are not above the working days",
+  "names": [
+   "DAYS-PRESENT",
+   "WORKING-DAYS"
+  ],
+  "operator": ">",
+  "expected_value": "",
+  "outcome": "ATTENDANCE-INVALID"
+ },
+ {
+  "expected_rule_id": "PAY-BR-005",
+  "program": "SALARY.cbl",
+  "category": "calculation",
+  "description": "House allowance is 20 percent for permanent staff",
+  "names": [
+   "EMPLOYEE-TYPE",
+   "HOUSE-ALLOWANCE",
+   "BASIC-SALARY"
+  ],
+  "operator": "*",
+  "expected_value": "0.20",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "PAY-BR-006",
+  "program": "SALARY.cbl",
+  "category": "decision",
+  "description": "Travel allowance is 2,000 for permanent staff",
+  "names": [
+   "EMPLOYEE-TYPE",
+   "TRAVEL-ALLOWANCE"
+  ],
+  "operator": "",
+  "expected_value": "2000",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "PAY-BR-007",
+  "program": "SALARY.cbl",
+  "category": "decision",
+  "description": "Contract staff get no allowances",
+  "names": [
+   "EMPLOYEE-TYPE",
+   "HOUSE-ALLOWANCE",
+   "TRAVEL-ALLOWANCE"
+  ],
+  "operator": "",
+  "expected_value": "",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "PAY-BR-008",
+  "program": "OVERTIME.cbl",
+  "category": "validation",
+  "description": "Overtime hours are not negative",
+  "names": [
+   "OVERTIME-HOURS"
+  ],
+  "operator": "<",
+  "expected_value": "",
+  "outcome": "HOURS-INVALID"
+ },
+ {
+  "expected_rule_id": "PAY-BR-009",
+  "program": "OVERTIME.cbl",
+  "category": "validation",
+  "description": "Up to 40 hours are paid without a check",
+  "names": [
+   "OVERTIME-HOURS"
+  ],
+  "operator": ">",
+  "expected_value": "40",
+  "outcome": "2000-PAY-HOURS"
+ },
+ {
+  "expected_rule_id": "PAY-BR-010",
+  "program": "OVERTIME.cbl",
+  "category": "validation",
+  "description": "More than 40 hours go to a person",
+  "names": [
+   "OVERTIME-HOURS"
+  ],
+  "operator": ">",
+  "expected_value": "40",
+  "outcome": "MANUAL-REVIEW"
+ },
+ {
+  "expected_rule_id": "PAY-BR-011",
+  "program": "OVERTIME.cbl",
+  "category": "calculation",
+  "description": "Overtime pays 1.5 times",
+  "names": [
+   "OVERTIME-AMOUNT",
+   "OVERTIME-HOURS"
+  ],
+  "operator": "*",
+  "expected_value": "1.5",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "PAY-BR-012",
+  "program": "OVERTIME.cbl",
+  "category": "calculation",
+  "description": "The hourly rate is the salary over working days of 8 hours",
+  "names": [
+   "BASIC-SALARY",
+   "WORKING-DAYS",
+   "HOURS-PER-DAY"
+  ],
+  "operator": "/",
+  "expected_value": "8",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "PAY-BR-013",
+  "program": "BONUS.cbl",
+  "category": "validation",
+  "description": "A bonus needs permanent staff and one year of service",
+  "names": [
+   "EMPLOYEE-TYPE",
+   "YEARS-OF-SERVICE"
+  ],
+  "operator": ">=",
+  "expected_value": "1",
+  "outcome": "ELIGIBLE"
+ },
+ {
+  "expected_rule_id": "PAY-BR-014",
+  "program": "BONUS.cbl",
+  "category": "calculation",
+  "description": "Rating 5 pays 15 percent",
+  "names": [
+   "PERFORMANCE-RATING",
+   "BONUS-AMOUNT",
+   "BASIC-SALARY"
+  ],
+  "operator": "*",
+  "expected_value": "",
+  "outcome": "0.15"
+ },
+ {
+  "expected_rule_id": "PAY-BR-015",
+  "program": "BONUS.cbl",
+  "category": "calculation",
+  "description": "Rating 4 pays 10 percent",
+  "names": [
+   "PERFORMANCE-RATING",
+   "BONUS-AMOUNT",
+   "BASIC-SALARY"
+  ],
+  "operator": "*",
+  "expected_value": "",
+  "outcome": "0.10"
+ },
+ {
+  "expected_rule_id": "PAY-BR-016",
+  "program": "BONUS.cbl",
+  "category": "calculation",
+  "description": "Rating 3 pays 5 percent",
+  "names": [
+   "PERFORMANCE-RATING",
+   "BONUS-AMOUNT",
+   "BASIC-SALARY"
+  ],
+  "operator": "*",
+  "expected_value": "",
+  "outcome": "0.05"
+ },
+ {
+  "expected_rule_id": "PAY-BR-017",
+  "program": "BONUS.cbl",
+  "category": "decision",
+  "description": "Any other rating pays nothing",
+  "names": [
+   "PERFORMANCE-RATING",
+   "BONUS-AMOUNT"
+  ],
+  "operator": "",
+  "expected_value": "",
+  "outcome": "MOVE 0"
+ },
+ {
+  "expected_rule_id": "PAY-BR-018",
+  "program": "DEDUCT.cbl",
+  "category": "calculation",
+  "description": "Permanent staff pay 12 percent for retirement",
+  "names": [
+   "EMPLOYEE-TYPE",
+   "RETIREMENT-DEDUCTION",
+   "BASIC-SALARY"
+  ],
+  "operator": "*",
+  "expected_value": "0.12",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "PAY-BR-019",
+  "program": "DEDUCT.cbl",
+  "category": "decision",
+  "description": "Permanent staff pay 500 for insurance",
+  "names": [
+   "EMPLOYEE-TYPE",
+   "INSURANCE-DEDUCTION"
+  ],
+  "operator": "",
+  "expected_value": "500",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "PAY-BR-020",
+  "program": "LEAVE.cbl",
+  "category": "decision",
+  "description": "Two days of leave are paid",
+  "names": [
+   "LEAVE-DAYS",
+   "PAID-LEAVE"
+  ],
+  "operator": ">",
+  "expected_value": "2",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "PAY-BR-021",
+  "program": "LEAVE.cbl",
+  "category": "calculation",
+  "description": "Leave above that is unpaid",
+  "names": [
+   "UNPAID-LEAVE",
+   "LEAVE-DAYS"
+  ],
+  "operator": "-",
+  "expected_value": "2",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "PAY-BR-022",
+  "program": "LEAVE.cbl",
+  "category": "calculation",
+  "description": "An unpaid day costs one day of salary",
+  "names": [
+   "UNPAID-LEAVE-DEDUCTION",
+   "BASIC-SALARY",
+   "UNPAID-LEAVE",
+   "WORKING-DAYS"
+  ],
+  "operator": "/",
+  "expected_value": "",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "PAY-BR-023",
+  "program": "PAYMAIN.cbl",
+  "category": "calculation",
+  "description": "Gross is basic, allowances, overtime and bonus",
+  "names": [
+   "GROSS-SALARY",
+   "BASIC-SALARY",
+   "ALLOWANCES",
+   "OVERTIME-AMOUNT",
+   "BONUS-AMOUNT"
+  ],
+  "operator": "+",
+  "expected_value": "",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "PAY-BR-024",
+  "program": "PAYMAIN.cbl",
+  "category": "calculation",
+  "description": "Net is gross less deductions",
+  "names": [
+   "NET-SALARY",
+   "GROSS-SALARY",
+   "TOTAL-DEDUCTIONS"
+  ],
+  "operator": "-",
+  "expected_value": "",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "PAY-BR-025",
+  "program": "PAYMAIN.cbl",
+  "category": "validation",
+  "description": "Net pay below zero goes to a person",
+  "names": [
+   "NET-SALARY"
+  ],
+  "operator": "<",
+  "expected_value": "",
+  "outcome": "MANUAL-REVIEW"
+ }
+]

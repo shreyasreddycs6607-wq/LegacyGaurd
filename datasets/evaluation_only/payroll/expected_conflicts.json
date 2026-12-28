@@ -1,0 +1,14 @@
+[
+ {
+  "name": "OVERTIME-MULTIPLIER",
+  "code": "1.5",
+  "policy": "1.75",
+  "status": "PROPOSED_POLICY_CHANGE"
+ },
+ {
+  "name": "MAX-PAID-LEAVE",
+  "code": "2",
+  "policy": "3",
+  "status": "PROPOSED_POLICY_CHANGE"
+ }
+]

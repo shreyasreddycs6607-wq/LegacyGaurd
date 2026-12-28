@@ -1,0 +1,536 @@
+[
+ {
+  "test_id": "PAY-TC-001",
+  "module": "SALARY",
+  "title": "Active permanent employee",
+  "category": "normal",
+  "inputs": {
+   "employee_type": "P",
+   "employee_status": "A",
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "days_present": "25"
+  },
+  "stdin": "P\nA\n50000.00\n25\n25\n"
+ },
+ {
+  "test_id": "PAY-TC-002",
+  "module": "SALARY",
+  "title": "Active contract employee",
+  "category": "normal",
+  "inputs": {
+   "employee_type": "C",
+   "employee_status": "A",
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "days_present": "25"
+  },
+  "stdin": "C\nA\n50000.00\n25\n25\n"
+ },
+ {
+  "test_id": "PAY-TC-003",
+  "module": "SALARY",
+  "title": "Employee not active",
+  "category": "exception",
+  "inputs": {
+   "employee_type": "P",
+   "employee_status": "I",
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "days_present": "25"
+  },
+  "stdin": "P\nI\n50000.00\n25\n25\n"
+ },
+ {
+  "test_id": "PAY-TC-004",
+  "module": "SALARY",
+  "title": "Zero salary",
+  "category": "boundary",
+  "inputs": {
+   "employee_type": "P",
+   "employee_status": "A",
+   "basic_salary": "0.00",
+   "working_days": "25",
+   "days_present": "25"
+  },
+  "stdin": "P\nA\n0.00\n25\n25\n"
+ },
+ {
+  "test_id": "PAY-TC-005",
+  "module": "SALARY",
+  "title": "Smallest salary",
+  "category": "boundary",
+  "inputs": {
+   "employee_type": "P",
+   "employee_status": "A",
+   "basic_salary": "0.01",
+   "working_days": "25",
+   "days_present": "25"
+  },
+  "stdin": "P\nA\n0.01\n25\n25\n"
+ },
+ {
+  "test_id": "PAY-TC-006",
+  "module": "SALARY",
+  "title": "Negative salary",
+  "category": "exception",
+  "inputs": {
+   "employee_type": "P",
+   "employee_status": "A",
+   "basic_salary": "-1.00",
+   "working_days": "25",
+   "days_present": "25"
+  },
+  "stdin": "P\nA\n-1.00\n25\n25\n"
+ },
+ {
+  "test_id": "PAY-TC-007",
+  "module": "SALARY",
+  "title": "Zero working days",
+  "category": "boundary",
+  "inputs": {
+   "employee_type": "P",
+   "employee_status": "A",
+   "basic_salary": "50000.00",
+   "working_days": "0",
+   "days_present": "0"
+  },
+  "stdin": "P\nA\n50000.00\n0\n0\n"
+ },
+ {
+  "test_id": "PAY-TC-008",
+  "module": "SALARY",
+  "title": "Present on every day",
+  "category": "boundary",
+  "inputs": {
+   "employee_type": "P",
+   "employee_status": "A",
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "days_present": "25"
+  },
+  "stdin": "P\nA\n50000.00\n25\n25\n"
+ },
+ {
+  "test_id": "PAY-TC-009",
+  "module": "SALARY",
+  "title": "Present one day too many",
+  "category": "boundary",
+  "inputs": {
+   "employee_type": "P",
+   "employee_status": "A",
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "days_present": "26"
+  },
+  "stdin": "P\nA\n50000.00\n25\n26\n"
+ },
+ {
+  "test_id": "PAY-TC-010",
+  "module": "SALARY",
+  "title": "Present on one day less",
+  "category": "boundary",
+  "inputs": {
+   "employee_type": "P",
+   "employee_status": "A",
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "days_present": "24"
+  },
+  "stdin": "P\nA\n50000.00\n25\n24\n"
+ },
+ {
+  "test_id": "PAY-TC-011",
+  "module": "SALARY",
+  "title": "House allowance rounds",
+  "category": "calculation",
+  "inputs": {
+   "employee_type": "P",
+   "employee_status": "A",
+   "basic_salary": "33333.33",
+   "working_days": "25",
+   "days_present": "25"
+  },
+  "stdin": "P\nA\n33333.33\n25\n25\n"
+ },
+ {
+  "test_id": "PAY-TC-012",
+  "module": "SALARY",
+  "title": "Status is checked before salary",
+  "category": "precedence",
+  "inputs": {
+   "employee_type": "P",
+   "employee_status": "I",
+   "basic_salary": "0.00",
+   "working_days": "25",
+   "days_present": "25"
+  },
+  "stdin": "P\nI\n0.00\n25\n25\n"
+ },
+ {
+  "test_id": "PAY-TC-013",
+  "module": "OVERTIME",
+  "title": "No overtime",
+  "category": "boundary",
+  "inputs": {
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "overtime_hours": "0"
+  },
+  "stdin": "50000.00\n25\n0\n"
+ },
+ {
+  "test_id": "PAY-TC-014",
+  "module": "OVERTIME",
+  "title": "One hour",
+  "category": "normal",
+  "inputs": {
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "overtime_hours": "1"
+  },
+  "stdin": "50000.00\n25\n1\n"
+ },
+ {
+  "test_id": "PAY-TC-015",
+  "module": "OVERTIME",
+  "title": "Forty hours",
+  "category": "boundary",
+  "inputs": {
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "overtime_hours": "40"
+  },
+  "stdin": "50000.00\n25\n40\n"
+ },
+ {
+  "test_id": "PAY-TC-016",
+  "module": "OVERTIME",
+  "title": "Forty-one hours",
+  "category": "boundary",
+  "inputs": {
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "overtime_hours": "41"
+  },
+  "stdin": "50000.00\n25\n41\n"
+ },
+ {
+  "test_id": "PAY-TC-017",
+  "module": "OVERTIME",
+  "title": "Negative hours",
+  "category": "exception",
+  "inputs": {
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "overtime_hours": "-1"
+  },
+  "stdin": "50000.00\n25\n-1\n"
+ },
+ {
+  "test_id": "PAY-TC-018",
+  "module": "OVERTIME",
+  "title": "Overtime rounds",
+  "category": "calculation",
+  "inputs": {
+   "basic_salary": "33333.33",
+   "working_days": "22",
+   "overtime_hours": "7"
+  },
+  "stdin": "33333.33\n22\n7\n"
+ },
+ {
+  "test_id": "PAY-TC-019",
+  "module": "OVERTIME",
+  "title": "Zero working days",
+  "category": "exception",
+  "inputs": {
+   "basic_salary": "50000.00",
+   "working_days": "0",
+   "overtime_hours": "5"
+  },
+  "stdin": "50000.00\n0\n5\n"
+ },
+ {
+  "test_id": "PAY-TC-020",
+  "module": "BONUS",
+  "title": "Rating 5",
+  "category": "normal",
+  "inputs": {
+   "employee_type": "P",
+   "years_of_service": "3",
+   "performance_rating": "5",
+   "basic_salary": "50000.00"
+  },
+  "stdin": "P\n3\n5\n50000.00\n"
+ },
+ {
+  "test_id": "PAY-TC-021",
+  "module": "BONUS",
+  "title": "Rating 4",
+  "category": "normal",
+  "inputs": {
+   "employee_type": "P",
+   "years_of_service": "3",
+   "performance_rating": "4",
+   "basic_salary": "50000.00"
+  },
+  "stdin": "P\n3\n4\n50000.00\n"
+ },
+ {
+  "test_id": "PAY-TC-022",
+  "module": "BONUS",
+  "title": "Rating 3",
+  "category": "boundary",
+  "inputs": {
+   "employee_type": "P",
+   "years_of_service": "3",
+   "performance_rating": "3",
+   "basic_salary": "50000.00"
+  },
+  "stdin": "P\n3\n3\n50000.00\n"
+ },
+ {
+  "test_id": "PAY-TC-023",
+  "module": "BONUS",
+  "title": "Rating 2",
+  "category": "boundary",
+  "inputs": {
+   "employee_type": "P",
+   "years_of_service": "3",
+   "performance_rating": "2",
+   "basic_salary": "50000.00"
+  },
+  "stdin": "P\n3\n2\n50000.00\n"
+ },
+ {
+  "test_id": "PAY-TC-024",
+  "module": "BONUS",
+  "title": "Rating 9 does not exist",
+  "category": "exception",
+  "inputs": {
+   "employee_type": "P",
+   "years_of_service": "3",
+   "performance_rating": "9",
+   "basic_salary": "50000.00"
+  },
+  "stdin": "P\n3\n9\n50000.00\n"
+ },
+ {
+  "test_id": "PAY-TC-025",
+  "module": "BONUS",
+  "title": "No year of service yet",
+  "category": "boundary",
+  "inputs": {
+   "employee_type": "P",
+   "years_of_service": "0",
+   "performance_rating": "5",
+   "basic_salary": "50000.00"
+  },
+  "stdin": "P\n0\n5\n50000.00\n"
+ },
+ {
+  "test_id": "PAY-TC-026",
+  "module": "BONUS",
+  "title": "One year of service",
+  "category": "boundary",
+  "inputs": {
+   "employee_type": "P",
+   "years_of_service": "1",
+   "performance_rating": "5",
+   "basic_salary": "50000.00"
+  },
+  "stdin": "P\n1\n5\n50000.00\n"
+ },
+ {
+  "test_id": "PAY-TC-027",
+  "module": "BONUS",
+  "title": "Contract employee",
+  "category": "exception",
+  "inputs": {
+   "employee_type": "C",
+   "years_of_service": "3",
+   "performance_rating": "5",
+   "basic_salary": "50000.00"
+  },
+  "stdin": "C\n3\n5\n50000.00\n"
+ },
+ {
+  "test_id": "PAY-TC-028",
+  "module": "BONUS",
+  "title": "Bonus rounds",
+  "category": "calculation",
+  "inputs": {
+   "employee_type": "P",
+   "years_of_service": "3",
+   "performance_rating": "5",
+   "basic_salary": "33333.37"
+  },
+  "stdin": "P\n3\n5\n33333.37\n"
+ },
+ {
+  "test_id": "PAY-TC-029",
+  "module": "LEAVE",
+  "title": "No leave",
+  "category": "boundary",
+  "inputs": {
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "leave_days": "0"
+  },
+  "stdin": "50000.00\n25\n0\n"
+ },
+ {
+  "test_id": "PAY-TC-030",
+  "module": "LEAVE",
+  "title": "One day",
+  "category": "normal",
+  "inputs": {
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "leave_days": "1"
+  },
+  "stdin": "50000.00\n25\n1\n"
+ },
+ {
+  "test_id": "PAY-TC-031",
+  "module": "LEAVE",
+  "title": "Two days",
+  "category": "boundary",
+  "inputs": {
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "leave_days": "2"
+  },
+  "stdin": "50000.00\n25\n2\n"
+ },
+ {
+  "test_id": "PAY-TC-032",
+  "module": "LEAVE",
+  "title": "Three days",
+  "category": "boundary",
+  "inputs": {
+   "basic_salary": "50000.00",
+   "working_days": "25",
+   "leave_days": "3"
+  },
+  "stdin": "50000.00\n25\n3\n"
+ },
+ {
+  "test_id": "PAY-TC-033",
+  "module": "LEAVE",
+  "title": "Unpaid leave rounds",
+  "category": "calculation",
+  "inputs": {
+   "basic_salary": "33333.33",
+   "working_days": "23",
+   "leave_days": "5"
+  },
+  "stdin": "33333.33\n23\n5\n"
+ },
+ {
+  "test_id": "PAY-TC-034",
+  "module": "LEAVE",
+  "title": "Zero working days",
+  "category": "exception",
+  "inputs": {
+   "basic_salary": "50000.00",
+   "working_days": "0",
+   "leave_days": "1"
+  },
+  "stdin": "50000.00\n0\n1\n"
+ },
+ {
+  "test_id": "PAY-TC-035",
+  "module": "DEDUCT",
+  "title": "Permanent employee",
+  "category": "normal",
+  "inputs": {
+   "employee_type": "P",
+   "basic_salary": "50000.00",
+   "unpaid_leave_deduction": "0.00"
+  },
+  "stdin": "P\n50000.00\n0.00\n"
+ },
+ {
+  "test_id": "PAY-TC-036",
+  "module": "DEDUCT",
+  "title": "Contract employee",
+  "category": "normal",
+  "inputs": {
+   "employee_type": "C",
+   "basic_salary": "50000.00",
+   "unpaid_leave_deduction": "0.00"
+  },
+  "stdin": "C\n50000.00\n0.00\n"
+ },
+ {
+  "test_id": "PAY-TC-037",
+  "module": "DEDUCT",
+  "title": "With unpaid leave",
+  "category": "calculation",
+  "inputs": {
+   "employee_type": "P",
+   "basic_salary": "50000.00",
+   "unpaid_leave_deduction": "2000.00"
+  },
+  "stdin": "P\n50000.00\n2000.00\n"
+ },
+ {
+  "test_id": "PAY-TC-038",
+  "module": "DEDUCT",
+  "title": "Retirement share rounds",
+  "category": "calculation",
+  "inputs": {
+   "employee_type": "P",
+   "basic_salary": "33333.37",
+   "unpaid_leave_deduction": "0.00"
+  },
+  "stdin": "P\n33333.37\n0.00\n"
+ },
+ {
+  "test_id": "PAY-TC-039",
+  "module": "PAYMAIN",
+  "title": "Net pay",
+  "category": "normal",
+  "inputs": {
+   "service": "N",
+   "basic_salary": "50000.00",
+   "allowances": "12000.00",
+   "overtime": "3000.00",
+   "bonus": "7500.00",
+   "deductions": "6500.00"
+  },
+  "stdin": "N\n50000.00\n12000.00\n3000.00\n7500.00\n6500.00\n"
+ },
+ {
+  "test_id": "PAY-TC-040",
+  "module": "PAYMAIN",
+  "title": "Net pay is zero",
+  "category": "boundary",
+  "inputs": {
+   "service": "N",
+   "basic_salary": "1000.00",
+   "allowances": "0.00",
+   "overtime": "0.00",
+   "bonus": "0.00",
+   "deductions": "1000.00"
+  },
+  "stdin": "N\n1000.00\n0.00\n0.00\n0.00\n1000.00\n"
+ },
+ {
+  "test_id": "PAY-TC-041",
+  "module": "PAYMAIN",
+  "title": "Net pay is one cent below zero",
+  "category": "boundary",
+  "inputs": {
+   "service": "N",
+   "basic_salary": "1000.00",
+   "allowances": "0.00",
+   "overtime": "0.00",
+   "bonus": "0.00",
+   "deductions": "1000.01"
+  },
+  "stdin": "N\n1000.00\n0.00\n0.00\n0.00\n1000.01\n"
+ }
+]

@@ -4,6 +4,7 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
+from engine import samples
 from engine.cobol_module import recognise
 from engine.pipeline import anomaly, convert, diagnose, documents, execute, flow, knowledge, link, program, rules as rulebook, store, testgen, validate
 from engine.pipeline.store import Problem
@@ -51,8 +52,19 @@ def _files(body: dict) -> list[dict]:
     return [{"file_name": name, "kind": "source", "content": source.replace("\r\n", "\n")}, *({"file_name": k, "kind": "copybook", "content": v.replace("\r\n", "\n")} for k, v in books.items())]
 
 
+def _reads_typed_input(files: list[dict]) -> bool:
+    """A program with copybooks that reads standard input, has no files and calls nothing. It runs like one without copybooks."""
+    a = program.analyze({"source": files[0]["content"], "files": files})
+    given = {f["file_name"].rsplit(".", 1)[0].upper() for f in files[1:]}
+    copies = {d["name"] for d in a["dependencies"] if d["kind"] == "copybook"}
+    return bool(copies) and copies <= given and len(copies) == len(a["dependencies"]) and not a["files"] and not a["unsupported"] and bool(a["program_id"]) \
+        and not re.search(r"PROCEDURE\s+DIVISION\s+USING|^\s+SELECT\s", files[0]["content"], re.I | re.M) and bool(re.search(r"\bACCEPT\s", files[0]["content"], re.I))
+
+
 def _know(files: list[dict]) -> tuple[str, str | None, bool]:
     """(kind, module, own): how this program can be run, and whether it is somebody's own code."""
+    if _reads_typed_input(files):
+        return "console", None, True
     w = recognise(files[0]["file_name"], files[0]["content"], {f["file_name"]: f["content"] for f in files[1:]})
     if w["language"] != "cobol":
         raise Problem("That is not a COBOL program: it has no IDENTIFICATION DIVISION with a PROGRAM-ID.")
@@ -87,12 +99,18 @@ def list_projects():
 
 @router.post("")
 def create_project(body: dict):
-    """{example: "withdraw"}, {module: "CBACT04C"} or {source, file_name, copybooks}; name is optional."""
+    """{example: "withdraw"}, {module: "CBACT04C"}, {sample: "banking/WITHDRAW"} or {source, file_name, copybooks}; name is optional."""
     actor, example, module = _text(body, "actor", 80) or "not given", body.get("example"), body.get("module")
     if example is not None:
         if example != "withdraw":
             raise Problem("The only example is withdraw.")
         files, kind, mid, own = [{"file_name": "WITHDRAW.cbl", "kind": "source", "content": (SAMPLES / "pipeline" / "WITHDRAW.cbl").read_text(encoding="utf8")}], "console", None, False
+    elif sample := _text(body, "sample", 80):
+        try:
+            name, source, books = samples.program(sample)
+        except KeyError:
+            raise Problem("Choose a program of the sample companies that runs on its own.", 404, "not_found") from None
+        files, kind, mid, own = _files({"source": source, "file_name": name, "copybooks": books}), "console", None, False
     else:
         if module is not None:
             if module not in BATCH:

@@ -43,7 +43,7 @@ Errors are `{error, message}` as everywhere else. `actor` is the name of the per
 | Method and path | Body | Returns |
 | --- | --- | --- |
 | `GET /` | | projects, what can run here, whether the knowledge service is connected |
-| `POST /` | `{example: "withdraw"}`, `{module}` or `{source, file_name, copybooks}` | the project |
+| `POST /` | `{example: "withdraw"}`, `{module}`, `{sample: "banking/LOANELIG"}` or `{source, file_name, copybooks}` | the project |
 | `GET /{id}` | | the project with what counts now |
 | `POST /{id}/source` | `{source, copybooks, reason, actor}` | the project with a new source revision |
 | `POST /{id}/pipeline/start` | `{from_stage, actor}` | `{pipeline_run_id}`; starts or goes on |

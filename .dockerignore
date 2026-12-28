@@ -6,3 +6,4 @@ cache
 data/*.db
 __pycache__
 .git
+datasets/evaluation_only

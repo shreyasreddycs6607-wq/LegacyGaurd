@@ -1,0 +1,507 @@
+[
+ {
+  "test_id": "INS-TC-001",
+  "rule_ids": [
+   "INS-BR-001",
+   "INS-BR-009",
+   "INS-BR-012",
+   "INS-BR-013"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "SETTLEMENT": "45000.00",
+   "USED": "145000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-002",
+  "rule_ids": [
+   "INS-BR-010",
+   "INS-BR-012"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "SETTLEMENT": "48000.00",
+   "USED": "148000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-003",
+  "rule_ids": [
+   "INS-BR-001",
+   "INS-BR-014"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "POLICY-INACTIVE",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-004",
+  "rule_ids": [
+   "INS-BR-002",
+   "INS-BR-014"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "PREMIUM-UNPAID",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-005",
+  "rule_ids": [
+   "INS-BR-003"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "OUTSIDE-PERIOD",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-006",
+  "rule_ids": [
+   "INS-BR-003"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "SETTLEMENT": "45000.00",
+   "USED": "145000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-007",
+  "rule_ids": [
+   "INS-BR-003"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "SETTLEMENT": "45000.00",
+   "USED": "145000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-008",
+  "rule_ids": [
+   "INS-BR-003"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "OUTSIDE-PERIOD",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-009",
+  "rule_ids": [
+   "INS-BR-004"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "AMOUNT-INVALID",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-010",
+  "rule_ids": [
+   "INS-BR-004"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "AMOUNT-INVALID",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-011",
+  "rule_ids": [
+   "INS-BR-005",
+   "INS-BR-014"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "EXCLUDED",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-012",
+  "rule_ids": [
+   "INS-BR-011"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-013",
+  "rule_ids": [
+   "INS-BR-011"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-014",
+  "rule_ids": [
+   "INS-BR-011",
+   "INS-BR-012"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "SETTLEMENT": "0.01",
+   "USED": "100000.01"
+  }
+ },
+ {
+  "test_id": "INS-TC-015",
+  "rule_ids": [
+   "INS-BR-008",
+   "INS-BR-012"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "SETTLEMENT": "40000.00",
+   "USED": "500000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-016",
+  "rule_ids": [
+   "INS-BR-023"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "SETTLEMENT": "0.00",
+   "USED": "500000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-017",
+  "rule_ids": [
+   "INS-BR-006"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "SETTLEMENT": "195000.00",
+   "USED": "295000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-018",
+  "rule_ids": [
+   "INS-BR-006"
+  ],
+  "expected": {
+   "STATUS": "MANUAL-REVIEW",
+   "REASON": "",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-019",
+  "rule_ids": [
+   "INS-BR-024"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "DATE-INVALID",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-020",
+  "rule_ids": [
+   "INS-BR-025"
+  ],
+  "expected": {
+   "STATUS": "INFO-REQUIRED",
+   "REASON": "DETAILS-MISSING",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-021",
+  "rule_ids": [
+   "INS-BR-025"
+  ],
+  "expected": {
+   "STATUS": "INFO-REQUIRED",
+   "REASON": "DETAILS-MISSING",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-022",
+  "rule_ids": [
+   "INS-BR-009",
+   "INS-BR-010"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "TYPE-INVALID",
+   "SETTLEMENT": "0.00",
+   "USED": "100000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-023",
+  "rule_ids": [
+   "INS-BR-017"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "PREMIUM": "10000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-024",
+  "rule_ids": [
+   "INS-BR-018"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "PREMIUM": "12000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-025",
+  "rule_ids": [
+   "INS-BR-019"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "PREMIUM": "15000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-026",
+  "rule_ids": [
+   "INS-BR-020"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "PREMIUM": "9000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-027",
+  "rule_ids": [
+   "INS-BR-018",
+   "INS-BR-020"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "PREMIUM": "10800.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-028",
+  "rule_ids": [
+   "INS-BR-019",
+   "INS-BR-020"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "PREMIUM": "13500.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-029",
+  "rule_ids": [
+   "INS-BR-020"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "PREMIUM": "15000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-030",
+  "rule_ids": [
+   "INS-BR-017"
+  ],
+  "expected": {
+   "STATUS": "RISK-INVALID",
+   "PREMIUM": "0.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-031",
+  "rule_ids": [
+   "INS-BR-007"
+  ],
+  "expected": {
+   "STATUS": "FULL",
+   "AVAILABLE": "400000.00",
+   "APPROVED": "50000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-032",
+  "rule_ids": [
+   "INS-BR-008"
+  ],
+  "expected": {
+   "STATUS": "FULL",
+   "AVAILABLE": "400000.00",
+   "APPROVED": "400000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-033",
+  "rule_ids": [
+   "INS-BR-008"
+  ],
+  "expected": {
+   "STATUS": "PARTIAL",
+   "AVAILABLE": "400000.00",
+   "APPROVED": "400000.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-034",
+  "rule_ids": [
+   "INS-BR-023"
+  ],
+  "expected": {
+   "STATUS": "EXHAUSTED",
+   "AVAILABLE": "0.00",
+   "APPROVED": "0.00"
+  }
+ },
+ {
+  "test_id": "INS-TC-035",
+  "rule_ids": [
+   "INS-BR-021"
+  ],
+  "expected": {
+   "STATUS": "RENEWED",
+   "DAYS-LATE": "0"
+  }
+ },
+ {
+  "test_id": "INS-TC-036",
+  "rule_ids": [
+   "INS-BR-021"
+  ],
+  "expected": {
+   "STATUS": "RENEWED",
+   "DAYS-LATE": "30"
+  }
+ },
+ {
+  "test_id": "INS-TC-037",
+  "rule_ids": [
+   "INS-BR-022"
+  ],
+  "expected": {
+   "STATUS": "MANUAL-REVIEW",
+   "DAYS-LATE": "31"
+  }
+ },
+ {
+  "test_id": "INS-TC-038",
+  "rule_ids": [
+   "INS-BR-021"
+  ],
+  "expected": {
+   "STATUS": "RENEWED",
+   "DAYS-LATE": "29"
+  }
+ },
+ {
+  "test_id": "INS-TC-039",
+  "rule_ids": [
+   "INS-BR-022"
+  ],
+  "expected": {
+   "STATUS": "MANUAL-REVIEW",
+   "DAYS-LATE": "31"
+  }
+ },
+ {
+  "test_id": "INS-TC-040",
+  "rule_ids": [
+   "INS-BR-021"
+  ],
+  "expected": {
+   "STATUS": "RENEWED",
+   "DAYS-LATE": "-30"
+  }
+ },
+ {
+  "test_id": "INS-TC-041",
+  "rule_ids": [
+   "INS-BR-015"
+  ],
+  "expected": {
+   "STATUS": "AGE-LOW"
+  }
+ },
+ {
+  "test_id": "INS-TC-042",
+  "rule_ids": [
+   "INS-BR-015"
+  ],
+  "expected": {
+   "STATUS": "ACCEPTED"
+  }
+ },
+ {
+  "test_id": "INS-TC-043",
+  "rule_ids": [
+   "INS-BR-016"
+  ],
+  "expected": {
+   "STATUS": "ACCEPTED"
+  }
+ },
+ {
+  "test_id": "INS-TC-044",
+  "rule_ids": [
+   "INS-BR-016"
+  ],
+  "expected": {
+   "STATUS": "AGE-HIGH"
+  }
+ },
+ {
+  "test_id": "INS-TC-045",
+  "rule_ids": [
+   "INS-BR-015"
+  ],
+  "expected": {
+   "STATUS": "TYPE-INVALID"
+  }
+ }
+]

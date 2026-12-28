@@ -5,6 +5,8 @@ import { useStore } from '../store'
 import type { State, Rule, Ref, Doc, Result } from './types'
 import Explorer from './Explorer'
 import Workflow from './Workflow'
+import Samples from './Samples'
+import Policies from './Policies'
 import './knowledge.css'
 
 const statuses = ['pending', 'needs_clarification', 'approved', 'rejected']
@@ -16,6 +18,7 @@ const tabs = [
   'Knowledge base',
   'Search lab',
   'Assistant',
+  'Policies',
 ]
 const label = (s: string) => s.replaceAll('_', ' ')
 const location = (r: Ref) => r.file_id + ' · ' + r.start_line + '–' + r.end_line
@@ -90,7 +93,9 @@ export default function Knowledge() {
     }
   }
   async function update(url: string, body?: unknown) {
-    const next = await call<State>(body ? 'POST' : 'GET', path + url, body)
+    take(await call<State>(body ? 'POST' : 'GET', path + url, body))
+  }
+  function take(next: State) {
     setState(next)
     setResults({})
     setHistory('')
@@ -231,6 +236,24 @@ export default function Knowledge() {
           </p>
         </Panel>
         {busy && <progress className="w-full" aria-label="Working" />}
+        {!s && !busy && (
+          <Samples
+            open={(x) =>
+              run(async () => {
+                setProject(x.project_id)
+                take(await call<State>('POST', `/api/samples/${x.domain}/load`, { reviewer_id: reviewer || 'local' }))
+              })
+            }
+          />
+        )}
+        {s?.project_id.startsWith('SAMPLE-') && (
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span>This company and its policies are made up.</span>
+            <Button variant="secondary" onClick={() => setState(undefined)}>
+              Other sample companies
+            </Button>
+          </div>
+        )}
         {error && (
           <div className="p-3 bg-fail-bg text-fail" role="alert">
             {error}{' '}
@@ -581,7 +604,7 @@ export default function Knowledge() {
                         </p>
                         <p>Dependencies · {r.dependencies.join(', ') || 'None identified'}</p>
                         <div className="bg-page p-3">
-                          {r.guards?.map((g, i) => (
+                          {[...(r.callers ?? []), ...(r.guards ?? [])].map((g, i) => (
                             <p key={i}>
                               {g.condition} → {g.arm}
                             </p>
@@ -589,6 +612,16 @@ export default function Knowledge() {
                           <strong>{location(r.source_refs[0])}</strong>
                           <pre>{snippet(s, r.source_refs[0])}</pre>
                         </div>
+                        {!!r.constants?.length && (
+                          <ul className="text-sm space-y-1">
+                            {r.constants.map((c) => (
+                              <li key={c.name}>
+                                <span className="font-mono">{c.name}</span> is <strong className="tnum">{c.value}</strong>,
+                                from {c.file_name}, line {c.line}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                         {(['description', 'business_process', 'condition', 'action', 'else_action'] as const).map(
                           (k) => (
                             <label key={k}>
@@ -755,7 +788,7 @@ export default function Knowledge() {
                         </Chip>
                         <pre>{d.content}</pre>
                         <button onClick={() => inspect(d.source_refs[0])}>{location(d.source_refs[0])}</button>
-                        {!d.external && (
+                        {!d.external && !d.policy && (
                           <div className="flex gap-2">
                             <Button onClick={() => setDoc(d)}>Edit</Button>
                             <Button variant="secondary" onClick={() => showHistory(d.id)}>
@@ -833,6 +866,36 @@ export default function Knowledge() {
                   ))}
                 </div>
               </>
+            )}
+            {tab === 7 && (
+              <Policies
+                s={s}
+                sample={s.project_id.startsWith('SAMPLE-')}
+                review={review}
+                inspect={inspect}
+                loadRevisions={() =>
+                  run(async () =>
+                    take(
+                      await call<State>('POST', `/api/samples/${s.project_id.slice(7).toLowerCase()}/load`, {
+                        reviewer_id: reviewer || 'local',
+                        revisions: true,
+                      }),
+                    ),
+                  )
+                }
+                add={(f) =>
+                  run(async () => {
+                    if (!reviewer.trim()) throw Error('Enter your reviewer ID above.')
+                    await update('/policies', { ...scope, reviewer_id: reviewer, name: f.name, content: await f.text() })
+                  })
+                }
+                decide={(c, decision, reason) =>
+                  run(async () => {
+                    if (!reviewer.trim()) throw Error('Enter your reviewer ID above.')
+                    await update('/policies/decide', { ...scope, reviewer_id: reviewer, check_id: c.check_id, decision, reason })
+                  })
+                }
+              />
             )}
             {history && (
               <Panel title="Change history">

@@ -207,7 +207,8 @@ def analyze(files, revision):
                 last = n
                 if op == "COMPUTE":
                     for line, part in rows[i:]:
-                        if s.endswith(".") or not re.match(r"^[=+*/(-]", part.strip()):
+                        first = part.split()[0].upper().rstrip(".")
+                        if s.endswith(".") or first in VERBS or first.startswith("END-"):
                             break
                         s += " " + part.strip()
                         last = line

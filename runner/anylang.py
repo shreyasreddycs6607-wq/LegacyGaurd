@@ -194,8 +194,9 @@ def is_free_cobol(source: str) -> bool:
 class Program:
     """A compiled program. Use it with `with`: its folder goes away afterwards."""
 
-    def __init__(self, lang: str, source: str):
-        self.lang, self.source, self.spec = lang, source, LANGS[lang]
+    def __init__(self, lang: str, source: str, include: dict[str, str] | None = None):
+        """include: files the source needs beside it to compile, such as copybooks."""
+        self.lang, self.source, self.spec, self.include = lang, source, LANGS[lang], include or {}
         if tool := missing_tool(lang):
             raise BuildError(f"{self.spec.name} cannot be used here: {tool} is not installed.")
         self.dir = Path(tempfile.mkdtemp(prefix="lg-any-"))
@@ -213,6 +214,10 @@ class Program:
         name, main = _java_main(self.source) if self.lang == "java" else ("prog", "")
         file = src / (name + self.spec.ext)
         file.write_text(self.source, encoding="utf8", newline="\n")
+        for n, text in self.include.items():
+            if Path(n).name != n or n == file.name:
+                raise BuildError(f"{n[:80]} is not a file name that can be used here.")
+            (src / n).write_text(text, encoding="utf8", newline="\n")
         if self.lang == "csharp":
             shutil.copy(ROOT / "translations" / "csharp" / "Cbact04c.csproj", src / "prog.csproj")
         free = "-free" if self.lang == "cobol" and is_free_cobol(self.source) else "-fixed"

@@ -1,0 +1,14 @@
+[
+ {
+  "name": "STANDARD-DEDUCTIBLE",
+  "code": "5000",
+  "policy": "4000",
+  "status": "PROPOSED_POLICY_CHANGE"
+ },
+ {
+  "name": "MANUAL-REVIEW-LIMIT",
+  "code": "200000",
+  "policy": "150000",
+  "status": "PROPOSED_POLICY_CHANGE"
+ }
+]

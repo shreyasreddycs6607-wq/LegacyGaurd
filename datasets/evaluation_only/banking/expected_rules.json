@@ -1,0 +1,325 @@
+[
+ {
+  "expected_rule_id": "BANK-BR-001",
+  "program": "LOANELIG.cbl",
+  "category": "validation",
+  "description": "A loan applicant is at least 21",
+  "names": [
+   "CUSTOMER-AGE"
+  ],
+  "operator": "<",
+  "expected_value": "21",
+  "outcome": "AGE-LOW"
+ },
+ {
+  "expected_rule_id": "BANK-BR-002",
+  "program": "LOANELIG.cbl",
+  "category": "validation",
+  "description": "A loan applicant is at most 60",
+  "names": [
+   "CUSTOMER-AGE"
+  ],
+  "operator": ">",
+  "expected_value": "60",
+  "outcome": "AGE-HIGH"
+ },
+ {
+  "expected_rule_id": "BANK-BR-003",
+  "program": "LOANELIG.cbl",
+  "category": "validation",
+  "description": "Monthly income is at least 30,000",
+  "names": [
+   "MONTHLY-INCOME"
+  ],
+  "operator": "<",
+  "expected_value": "30000",
+  "outcome": "LOW-INCOME"
+ },
+ {
+  "expected_rule_id": "BANK-BR-004",
+  "program": "LOANELIG.cbl",
+  "category": "validation",
+  "description": "The credit score is at least 700",
+  "names": [
+   "CREDIT-SCORE"
+  ],
+  "operator": "<",
+  "expected_value": "700",
+  "outcome": "LOW-CREDIT"
+ },
+ {
+  "expected_rule_id": "BANK-BR-005",
+  "program": "LOANELIG.cbl",
+  "category": "validation",
+  "description": "Identity must be verified",
+  "names": [
+   "KYC-STATUS"
+  ],
+  "operator": "",
+  "expected_value": "",
+  "outcome": "KYC-MISSING"
+ },
+ {
+  "expected_rule_id": "BANK-BR-006",
+  "program": "LOANELIG.cbl",
+  "category": "validation",
+  "description": "The loan amount is positive",
+  "names": [
+   "LOAN-AMOUNT"
+  ],
+  "operator": "<=",
+  "expected_value": "",
+  "outcome": "AMOUNT-INVALID"
+ },
+ {
+  "expected_rule_id": "BANK-BR-007",
+  "program": "LOANELIG.cbl",
+  "category": "calculation",
+  "description": "The most that can be lent is 20 times the monthly income",
+  "names": [
+   "MAX-LOAN-AMOUNT",
+   "MONTHLY-INCOME"
+  ],
+  "operator": "*",
+  "expected_value": "20",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "BANK-BR-008",
+  "program": "LOANELIG.cbl",
+  "category": "decision",
+  "description": "A loan is approved only after every check",
+  "names": [
+   "LOAN-AMOUNT",
+   "MAX-LOAN-AMOUNT",
+   "CREDIT-SCORE",
+   "MONTHLY-INCOME",
+   "CUSTOMER-AGE",
+   "KYC-STATUS"
+  ],
+  "operator": "",
+  "expected_value": "",
+  "outcome": "APPROVED"
+ },
+ {
+  "expected_rule_id": "BANK-BR-009",
+  "program": "WITHDRAW.cbl",
+  "category": "validation",
+  "description": "Only an active account pays out",
+  "names": [
+   "ACCOUNT-STATUS"
+  ],
+  "operator": "",
+  "expected_value": "",
+  "outcome": "NOT-ACTIVE"
+ },
+ {
+  "expected_rule_id": "BANK-BR-010",
+  "program": "WITHDRAW.cbl",
+  "category": "validation",
+  "description": "The amount is positive",
+  "names": [
+   "TRANSACTION-AMOUNT"
+  ],
+  "operator": "<=",
+  "expected_value": "",
+  "outcome": "AMOUNT-INVALID"
+ },
+ {
+  "expected_rule_id": "BANK-BR-011",
+  "program": "WITHDRAW.cbl",
+  "category": "validation",
+  "description": "The amount is not above the balance",
+  "names": [
+   "TRANSACTION-AMOUNT",
+   "ACCOUNT-BALANCE"
+  ],
+  "operator": ">",
+  "expected_value": "",
+  "outcome": "NO-FUNDS"
+ },
+ {
+  "expected_rule_id": "BANK-BR-012",
+  "program": "WITHDRAW.cbl",
+  "category": "validation",
+  "description": "At most 50,000 goes out in a day",
+  "names": [
+   "DAY-TOTAL"
+  ],
+  "operator": ">",
+  "expected_value": "50000",
+  "outcome": "DAILY-LIMIT"
+ },
+ {
+  "expected_rule_id": "BANK-BR-013",
+  "program": "WITHDRAW.cbl",
+  "category": "validation",
+  "description": "A standard savings account keeps 1,000",
+  "names": [
+   "ACCOUNT-TYPE",
+   "BALANCE-LEFT"
+  ],
+  "operator": "<",
+  "expected_value": "1000",
+  "outcome": "MINIMUM-BALANCE"
+ },
+ {
+  "expected_rule_id": "BANK-BR-014",
+  "program": "WITHDRAW.cbl",
+  "category": "transaction",
+  "description": "A withdrawal lowers the balance",
+  "names": [
+   "SUBTRACT",
+   "TRANSACTION-AMOUNT",
+   "ACCOUNT-BALANCE"
+  ],
+  "operator": "",
+  "expected_value": "",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "BANK-BR-015",
+  "program": "WITHDRAW.cbl",
+  "category": "transaction",
+  "description": "A refused withdrawal leaves the balance as it was",
+  "names": [
+   "ACCOUNT-BALANCE",
+   "SUBTRACT"
+  ],
+  "operator": "",
+  "expected_value": "",
+  "outcome": "MINIMUM-BALANCE"
+ },
+ {
+  "expected_rule_id": "BANK-BR-016",
+  "program": "INTEREST.cbl",
+  "category": "decision",
+  "description": "A standard account earns 4 percent",
+  "names": [
+   "ACCOUNT-TYPE",
+   "INT-RT",
+   "STANDARD-INTEREST-RATE"
+  ],
+  "operator": "",
+  "expected_value": "4",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "BANK-BR-017",
+  "program": "INTEREST.cbl",
+  "category": "decision",
+  "description": "A premium account earns 5 percent",
+  "names": [
+   "ACCOUNT-TYPE",
+   "INT-RT",
+   "PREMIUM-INTEREST-RATE"
+  ],
+  "operator": "",
+  "expected_value": "5",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "BANK-BR-018",
+  "program": "INTEREST.cbl",
+  "category": "calculation",
+  "description": "Simple interest on a year of 365 days",
+  "names": [
+   "ACCOUNT-BALANCE",
+   "INT-RT",
+   "INTEREST-DAYS",
+   "36500"
+  ],
+  "operator": "*",
+  "expected_value": "",
+  "outcome": "ROUNDED"
+ },
+ {
+  "expected_rule_id": "BANK-BR-019",
+  "program": "TRANSFER.cbl",
+  "category": "validation",
+  "description": "The amount is positive",
+  "names": [
+   "TRANSACTION-AMOUNT"
+  ],
+  "operator": "<=",
+  "expected_value": "",
+  "outcome": "AMOUNT-INVALID"
+ },
+ {
+  "expected_rule_id": "BANK-BR-020",
+  "program": "TRANSFER.cbl",
+  "category": "validation",
+  "description": "At most 100,000 is moved in a day",
+  "names": [
+   "DAY-TOTAL"
+  ],
+  "operator": ">",
+  "expected_value": "100000",
+  "outcome": "DAILY-LIMIT"
+ },
+ {
+  "expected_rule_id": "BANK-BR-021",
+  "program": "TRANSFER.cbl",
+  "category": "validation",
+  "description": "The two accounts differ",
+  "names": [
+   "ACCOUNT-ID",
+   "TARGET-ID"
+  ],
+  "operator": "=",
+  "expected_value": "",
+  "outcome": "SAME-ACCOUNT"
+ },
+ {
+  "expected_rule_id": "BANK-BR-022",
+  "program": "TRANSFER.cbl",
+  "category": "validation",
+  "description": "The target account is active",
+  "names": [
+   "TARGET-STATUS"
+  ],
+  "operator": "",
+  "expected_value": "",
+  "outcome": "TARGET-INACTIVE"
+ },
+ {
+  "expected_rule_id": "BANK-BR-023",
+  "program": "TRANSFER.cbl",
+  "category": "decision",
+  "description": "A premium customer pays no fee",
+  "names": [
+   "CUSTOMER-TYPE",
+   "TRANSACTION-FEE"
+  ],
+  "operator": "",
+  "expected_value": "",
+  "outcome": "MOVE 0"
+ },
+ {
+  "expected_rule_id": "BANK-BR-024",
+  "program": "TRANSFER.cbl",
+  "category": "decision",
+  "description": "A standard customer pays a fee of 10",
+  "names": [
+   "CUSTOMER-TYPE",
+   "TRANSACTION-FEE",
+   "STANDARD-TRANSFER-FEE"
+  ],
+  "operator": "",
+  "expected_value": "10",
+  "outcome": ""
+ },
+ {
+  "expected_rule_id": "BANK-BR-025",
+  "program": "TRANSFER.cbl",
+  "category": "validation",
+  "description": "The balance covers the amount and the fee",
+  "names": [
+   "TOTAL-COST",
+   "ACCOUNT-BALANCE"
+  ],
+  "operator": ">",
+  "expected_value": "",
+  "outcome": "NO-FUNDS"
+ }
+]

@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from engine import config, db, gemini_client, modules
 
-from . import bridge, learning, parser, retrieval
+from . import bridge, learning, meaning, parser, policies, retrieval
 
 MIGRATION = Path(__file__).with_name("migration.sql").read_text()
 
@@ -132,6 +132,7 @@ def enrich(s):
             if t["comparison_status"] == "failed"
         }
         s["risk_assessment"]["modules"][file_id] = learning.risk(local, len(failures))
+    s["policy_checks"], s["undocumented_limits"] = policies.compare(s)
     if snap:
         for doc in snap.artifacts:
             if doc.verified:
@@ -252,7 +253,7 @@ def analyze(p, files, actor):
                 reviewer_id=None,
                 reviewed_at=None,
             )
-            for r in a.pop("rules")
+            for r in meaning.add(a, a.pop("rules"))
         ]
         s = dict(
             project_id=p,
@@ -263,7 +264,12 @@ def analyze(p, files, actor):
             rules=rules,
             files=files,
             fingerprint=fingerprint,
-            documents=[],
+            documents=[
+                d
+                for d in (before["documents"] if before else [])
+                if d.get("policy") and d["source_refs"][0]["file_id"] in files
+            ],
+            policy_decisions=before.get("policy_decisions", {}) if before else {},
         )
         save(c, s)
         event(

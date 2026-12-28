@@ -1,0 +1,531 @@
+[
+ {
+  "test_id": "BANK-TC-001",
+  "rule_ids": [
+   "BANK-BR-008"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-002",
+  "rule_ids": [
+   "BANK-BR-001"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "AGE-LOW",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-003",
+  "rule_ids": [
+   "BANK-BR-001"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-004",
+  "rule_ids": [
+   "BANK-BR-002"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-005",
+  "rule_ids": [
+   "BANK-BR-002"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "AGE-HIGH",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-006",
+  "rule_ids": [
+   "BANK-BR-003"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "LOW-INCOME",
+   "MAXIMUM": "599980.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-007",
+  "rule_ids": [
+   "BANK-BR-003"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "LOW-INCOME",
+   "MAXIMUM": "599999.80"
+  }
+ },
+ {
+  "test_id": "BANK-TC-008",
+  "rule_ids": [
+   "BANK-BR-003"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "MAXIMUM": "600000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-009",
+  "rule_ids": [
+   "BANK-BR-003"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "MAXIMUM": "600020.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-010",
+  "rule_ids": [
+   "BANK-BR-004"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "LOW-CREDIT",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-011",
+  "rule_ids": [
+   "BANK-BR-004"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-012",
+  "rule_ids": [
+   "BANK-BR-004"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-013",
+  "rule_ids": [
+   "BANK-BR-005"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "KYC-MISSING",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-014",
+  "rule_ids": [
+   "BANK-BR-006"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "AMOUNT-INVALID",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-015",
+  "rule_ids": [
+   "BANK-BR-006"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "AMOUNT-INVALID",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-016",
+  "rule_ids": [
+   "BANK-BR-007"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "REASON": "",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-017",
+  "rule_ids": [
+   "BANK-BR-007"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "AMOUNT-HIGH",
+   "MAXIMUM": "1000000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-018",
+  "rule_ids": [
+   "BANK-BR-001",
+   "BANK-BR-003",
+   "BANK-BR-004",
+   "BANK-BR-005"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "AGE-LOW",
+   "MAXIMUM": "2000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-019",
+  "rule_ids": [
+   "BANK-BR-003",
+   "BANK-BR-005"
+  ],
+  "expected": {
+   "STATUS": "REJECTED",
+   "REASON": "KYC-MISSING",
+   "MAXIMUM": "2000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-020",
+  "rule_ids": [
+   "BANK-BR-014"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "BALANCE": "99500.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-021",
+  "rule_ids": [
+   "BANK-BR-009",
+   "BANK-BR-015"
+  ],
+  "expected": {
+   "STATUS": "NOT-ACTIVE",
+   "BALANCE": "100000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-022",
+  "rule_ids": [
+   "BANK-BR-010"
+  ],
+  "expected": {
+   "STATUS": "AMOUNT-INVALID",
+   "BALANCE": "100000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-023",
+  "rule_ids": [
+   "BANK-BR-010",
+   "BANK-BR-015"
+  ],
+  "expected": {
+   "STATUS": "AMOUNT-INVALID",
+   "BALANCE": "100000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-024",
+  "rule_ids": [
+   "BANK-BR-011",
+   "BANK-BR-015"
+  ],
+  "expected": {
+   "STATUS": "NO-FUNDS",
+   "BALANCE": "100.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-025",
+  "rule_ids": [
+   "BANK-BR-013"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "BALANCE": "1000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-026",
+  "rule_ids": [
+   "BANK-BR-013",
+   "BANK-BR-015"
+  ],
+  "expected": {
+   "STATUS": "MINIMUM-BALANCE",
+   "BALANCE": "1499.99"
+  }
+ },
+ {
+  "test_id": "BANK-TC-027",
+  "rule_ids": [
+   "BANK-BR-013"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "BALANCE": "100.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-028",
+  "rule_ids": [
+   "BANK-BR-012"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "BALANCE": "99500.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-029",
+  "rule_ids": [
+   "BANK-BR-012",
+   "BANK-BR-015"
+  ],
+  "expected": {
+   "STATUS": "DAILY-LIMIT",
+   "BALANCE": "100000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-030",
+  "rule_ids": [
+   "BANK-BR-016",
+   "BANK-BR-018"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "INTEREST": "400.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-031",
+  "rule_ids": [
+   "BANK-BR-017",
+   "BANK-BR-018"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "INTEREST": "500.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-032",
+  "rule_ids": [
+   "BANK-BR-018"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "INTEREST": "10.42"
+  }
+ },
+ {
+  "test_id": "BANK-TC-033",
+  "rule_ids": [
+   "BANK-BR-018"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "INTEREST": "0.01"
+  }
+ },
+ {
+  "test_id": "BANK-TC-034",
+  "rule_ids": [
+   "BANK-BR-018"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "INTEREST": "0.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-035",
+  "rule_ids": [
+   "BANK-BR-016",
+   "BANK-BR-017"
+  ],
+  "expected": {
+   "STATUS": "TYPE-INVALID",
+   "INTEREST": "0.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-036",
+  "rule_ids": [
+   "BANK-BR-018"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "INTEREST": "0.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-037",
+  "rule_ids": [
+   "BANK-BR-024",
+   "BANK-BR-025"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "FEE": "10.00",
+   "BALANCE": "148990.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-038",
+  "rule_ids": [
+   "BANK-BR-023"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "FEE": "0.00",
+   "BALANCE": "149000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-039",
+  "rule_ids": [
+   "BANK-BR-019"
+  ],
+  "expected": {
+   "STATUS": "AMOUNT-INVALID",
+   "FEE": "10.00",
+   "BALANCE": "150000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-040",
+  "rule_ids": [
+   "BANK-BR-021"
+  ],
+  "expected": {
+   "STATUS": "SAME-ACCOUNT",
+   "FEE": "10.00",
+   "BALANCE": "150000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-041",
+  "rule_ids": [
+   "BANK-BR-022"
+  ],
+  "expected": {
+   "STATUS": "TARGET-INACTIVE",
+   "FEE": "10.00",
+   "BALANCE": "150000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-042",
+  "rule_ids": [
+   "BANK-BR-020"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "FEE": "10.00",
+   "BALANCE": "148990.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-043",
+  "rule_ids": [
+   "BANK-BR-020"
+  ],
+  "expected": {
+   "STATUS": "DAILY-LIMIT",
+   "FEE": "10.00",
+   "BALANCE": "150000.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-044",
+  "rule_ids": [
+   "BANK-BR-025"
+  ],
+  "expected": {
+   "STATUS": "APPROVED",
+   "FEE": "10.00",
+   "BALANCE": "0.00"
+  }
+ },
+ {
+  "test_id": "BANK-TC-045",
+  "rule_ids": [
+   "BANK-BR-025"
+  ],
+  "expected": {
+   "STATUS": "NO-FUNDS",
+   "FEE": "10.00",
+   "BALANCE": "1009.99"
+  }
+ },
+ {
+  "test_id": "BANK-TC-046",
+  "rule_ids": [
+   "BANK-BR-005"
+  ],
+  "expected": {
+   "STATUS": "VALID",
+   "CATEGORY": "PREMIUM"
+  }
+ },
+ {
+  "test_id": "BANK-TC-047",
+  "rule_ids": [
+   "BANK-BR-005"
+  ],
+  "expected": {
+   "STATUS": "VALID",
+   "CATEGORY": "STANDARD"
+  }
+ },
+ {
+  "test_id": "BANK-TC-048",
+  "rule_ids": [],
+  "expected": {
+   "STATUS": "TYPE-INVALID",
+   "CATEGORY": "UNKNOWN"
+  }
+ },
+ {
+  "test_id": "BANK-TC-049",
+  "rule_ids": [
+   "BANK-BR-005"
+  ],
+  "expected": {
+   "STATUS": "KYC-MISSING",
+   "CATEGORY": "STANDARD"
+  }
+ }
+]

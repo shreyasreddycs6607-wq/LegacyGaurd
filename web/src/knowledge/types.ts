@@ -12,6 +12,22 @@ export type Node = {
   verb?: string
 }
 export type Edge = { source: string; target: string; relation: string; inferred: boolean }
+export type Constant = { name: string; value: string; file_name: string; line: number }
+export type PolicyCheck = {
+  check_id: string
+  label: string
+  name: string
+  code_value: string | null
+  code_ref: Ref | null
+  policy_value: string
+  document: string
+  policy_version: string
+  policy_status: string
+  effective_date: string
+  status: 'MATCHED' | 'POLICY_CONFLICT' | 'PROPOSED_POLICY_CHANGE' | 'INSUFFICIENT_EVIDENCE'
+  rule_ids: string[]
+  decision: { decision: 'preserve' | 'change' | 'clarify'; reason: string; reviewer_id: string } | null
+}
 export type Rule = {
   rule_id: string
   version: number
@@ -29,6 +45,9 @@ export type Rule = {
   review_status: string
   reasons: string[]
   guards?: { condition: string; arm: string }[]
+  callers?: { condition: string; arm: string; paragraph: string }[]
+  constants?: Constant[]
+  category?: string
   source_refs: Ref[]
   arms?: { label: string; action: string }[]
   tests: { test_id: string; comparison_status: string; differences: unknown[] }[]
@@ -44,6 +63,8 @@ export type Doc = {
   approval_status: string
   source_refs: Ref[]
   external?: boolean
+  name?: string
+  policy?: { status: string; version: string; title: string }
 }
 export type State = {
   project_id: string
@@ -51,6 +72,8 @@ export type State = {
   files: Record<string, string>
   rules: Rule[]
   documents: Doc[]
+  policy_checks?: PolicyCheck[]
+  undocumented_limits?: Constant[]
   integration: string
   audit: string
   notice?: string

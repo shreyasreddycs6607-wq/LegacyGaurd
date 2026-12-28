@@ -1,0 +1,14 @@
+[
+ {
+  "name": "MIN-CREDIT-SCORE",
+  "code": "700",
+  "policy": "720",
+  "status": "PROPOSED_POLICY_CHANGE"
+ },
+ {
+  "name": "DAILY-WITHDRAWAL-LIMIT",
+  "code": "50000",
+  "policy": "40000",
+  "status": "PROPOSED_POLICY_CHANGE"
+ }
+]

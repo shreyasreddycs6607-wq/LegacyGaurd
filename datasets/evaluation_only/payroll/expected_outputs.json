@@ -1,0 +1,468 @@
+[
+ {
+  "test_id": "PAY-TC-001",
+  "rule_ids": [
+   "PAY-BR-001",
+   "PAY-BR-005",
+   "PAY-BR-006",
+   "PAY-BR-023"
+  ],
+  "expected": {
+   "STATUS": "PAID",
+   "HOUSE": "10000.00",
+   "TRAVEL": "2000.00",
+   "GROSS": "62000.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-002",
+  "rule_ids": [
+   "PAY-BR-007"
+  ],
+  "expected": {
+   "STATUS": "PAID",
+   "HOUSE": "0.00",
+   "TRAVEL": "0.00",
+   "GROSS": "50000.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-003",
+  "rule_ids": [
+   "PAY-BR-001"
+  ],
+  "expected": {
+   "STATUS": "NOT-ACTIVE",
+   "HOUSE": "0.00",
+   "TRAVEL": "0.00",
+   "GROSS": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-004",
+  "rule_ids": [
+   "PAY-BR-002"
+  ],
+  "expected": {
+   "STATUS": "SALARY-INVALID",
+   "HOUSE": "0.00",
+   "TRAVEL": "0.00",
+   "GROSS": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-005",
+  "rule_ids": [
+   "PAY-BR-002"
+  ],
+  "expected": {
+   "STATUS": "PAID",
+   "HOUSE": "0.00",
+   "TRAVEL": "2000.00",
+   "GROSS": "2000.01"
+  }
+ },
+ {
+  "test_id": "PAY-TC-006",
+  "rule_ids": [
+   "PAY-BR-002"
+  ],
+  "expected": {
+   "STATUS": "SALARY-INVALID",
+   "HOUSE": "0.00",
+   "TRAVEL": "0.00",
+   "GROSS": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-007",
+  "rule_ids": [
+   "PAY-BR-003"
+  ],
+  "expected": {
+   "STATUS": "DAYS-INVALID",
+   "HOUSE": "0.00",
+   "TRAVEL": "0.00",
+   "GROSS": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-008",
+  "rule_ids": [
+   "PAY-BR-004"
+  ],
+  "expected": {
+   "STATUS": "PAID",
+   "HOUSE": "10000.00",
+   "TRAVEL": "2000.00",
+   "GROSS": "62000.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-009",
+  "rule_ids": [
+   "PAY-BR-004"
+  ],
+  "expected": {
+   "STATUS": "ATTENDANCE-INVALID",
+   "HOUSE": "0.00",
+   "TRAVEL": "0.00",
+   "GROSS": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-010",
+  "rule_ids": [
+   "PAY-BR-004"
+  ],
+  "expected": {
+   "STATUS": "PAID",
+   "HOUSE": "10000.00",
+   "TRAVEL": "2000.00",
+   "GROSS": "62000.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-011",
+  "rule_ids": [
+   "PAY-BR-005"
+  ],
+  "expected": {
+   "STATUS": "PAID",
+   "HOUSE": "6666.67",
+   "TRAVEL": "2000.00",
+   "GROSS": "42000.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-012",
+  "rule_ids": [
+   "PAY-BR-001",
+   "PAY-BR-002"
+  ],
+  "expected": {
+   "STATUS": "NOT-ACTIVE",
+   "HOUSE": "0.00",
+   "TRAVEL": "0.00",
+   "GROSS": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-013",
+  "rule_ids": [
+   "PAY-BR-008",
+   "PAY-BR-011"
+  ],
+  "expected": {
+   "STATUS": "PAID",
+   "OVERTIME": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-014",
+  "rule_ids": [
+   "PAY-BR-011",
+   "PAY-BR-012"
+  ],
+  "expected": {
+   "STATUS": "PAID",
+   "OVERTIME": "375.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-015",
+  "rule_ids": [
+   "PAY-BR-009"
+  ],
+  "expected": {
+   "STATUS": "PAID",
+   "OVERTIME": "15000.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-016",
+  "rule_ids": [
+   "PAY-BR-010"
+  ],
+  "expected": {
+   "STATUS": "MANUAL-REVIEW",
+   "OVERTIME": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-017",
+  "rule_ids": [
+   "PAY-BR-008"
+  ],
+  "expected": {
+   "STATUS": "HOURS-INVALID",
+   "OVERTIME": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-018",
+  "rule_ids": [
+   "PAY-BR-011",
+   "PAY-BR-012"
+  ],
+  "expected": {
+   "STATUS": "PAID",
+   "OVERTIME": "1988.64"
+  }
+ },
+ {
+  "test_id": "PAY-TC-019",
+  "rule_ids": [
+   "PAY-BR-003"
+  ],
+  "expected": {
+   "STATUS": "DAYS-INVALID",
+   "OVERTIME": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-020",
+  "rule_ids": [
+   "PAY-BR-014"
+  ],
+  "expected": {
+   "STATUS": "ELIGIBLE",
+   "BONUS": "7500.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-021",
+  "rule_ids": [
+   "PAY-BR-015"
+  ],
+  "expected": {
+   "STATUS": "ELIGIBLE",
+   "BONUS": "5000.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-022",
+  "rule_ids": [
+   "PAY-BR-016"
+  ],
+  "expected": {
+   "STATUS": "ELIGIBLE",
+   "BONUS": "2500.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-023",
+  "rule_ids": [
+   "PAY-BR-017"
+  ],
+  "expected": {
+   "STATUS": "ELIGIBLE",
+   "BONUS": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-024",
+  "rule_ids": [
+   "PAY-BR-017"
+  ],
+  "expected": {
+   "STATUS": "ELIGIBLE",
+   "BONUS": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-025",
+  "rule_ids": [
+   "PAY-BR-013"
+  ],
+  "expected": {
+   "STATUS": "NOT-ELIGIBLE",
+   "BONUS": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-026",
+  "rule_ids": [
+   "PAY-BR-013"
+  ],
+  "expected": {
+   "STATUS": "ELIGIBLE",
+   "BONUS": "7500.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-027",
+  "rule_ids": [
+   "PAY-BR-013"
+  ],
+  "expected": {
+   "STATUS": "NOT-ELIGIBLE",
+   "BONUS": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-028",
+  "rule_ids": [
+   "PAY-BR-014"
+  ],
+  "expected": {
+   "STATUS": "ELIGIBLE",
+   "BONUS": "5000.01"
+  }
+ },
+ {
+  "test_id": "PAY-TC-029",
+  "rule_ids": [
+   "PAY-BR-020"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "PAID": "00",
+   "UNPAID": "00",
+   "DEDUCTION": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-030",
+  "rule_ids": [
+   "PAY-BR-020"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "PAID": "01",
+   "UNPAID": "00",
+   "DEDUCTION": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-031",
+  "rule_ids": [
+   "PAY-BR-020"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "PAID": "02",
+   "UNPAID": "00",
+   "DEDUCTION": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-032",
+  "rule_ids": [
+   "PAY-BR-021",
+   "PAY-BR-022"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "PAID": "02",
+   "UNPAID": "01",
+   "DEDUCTION": "2000.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-033",
+  "rule_ids": [
+   "PAY-BR-022"
+  ],
+  "expected": {
+   "STATUS": "OK",
+   "PAID": "02",
+   "UNPAID": "03",
+   "DEDUCTION": "4347.83"
+  }
+ },
+ {
+  "test_id": "PAY-TC-034",
+  "rule_ids": [
+   "PAY-BR-003"
+  ],
+  "expected": {
+   "STATUS": "DAYS-INVALID",
+   "PAID": "00",
+   "UNPAID": "00",
+   "DEDUCTION": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-035",
+  "rule_ids": [
+   "PAY-BR-018",
+   "PAY-BR-019"
+  ],
+  "expected": {
+   "RETIREMENT": "6000.00",
+   "INSURANCE": "500.00",
+   "TOTAL": "6500.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-036",
+  "rule_ids": [
+   "PAY-BR-018",
+   "PAY-BR-019"
+  ],
+  "expected": {
+   "RETIREMENT": "0.00",
+   "INSURANCE": "0.00",
+   "TOTAL": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-037",
+  "rule_ids": [
+   "PAY-BR-018",
+   "PAY-BR-019",
+   "PAY-BR-024"
+  ],
+  "expected": {
+   "RETIREMENT": "6000.00",
+   "INSURANCE": "500.00",
+   "TOTAL": "8500.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-038",
+  "rule_ids": [
+   "PAY-BR-018"
+  ],
+  "expected": {
+   "RETIREMENT": "4000.00",
+   "INSURANCE": "500.00",
+   "TOTAL": "4500.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-039",
+  "rule_ids": [
+   "PAY-BR-023",
+   "PAY-BR-024"
+  ],
+  "expected": {
+   "STATUS": "PAID",
+   "GROSS": "72500.00",
+   "NET": "66000.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-040",
+  "rule_ids": [
+   "PAY-BR-025"
+  ],
+  "expected": {
+   "STATUS": "PAID",
+   "GROSS": "1000.00",
+   "NET": "0.00"
+  }
+ },
+ {
+  "test_id": "PAY-TC-041",
+  "rule_ids": [
+   "PAY-BR-025"
+  ],
+  "expected": {
+   "STATUS": "MANUAL-REVIEW",
+   "GROSS": "1000.00",
+   "NET": "-0.01"
+  }
+ }
+]

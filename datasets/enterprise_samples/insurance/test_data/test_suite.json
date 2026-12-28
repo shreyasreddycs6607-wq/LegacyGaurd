@@ -1,0 +1,699 @@
+[
+ {
+  "test_id": "INS-TC-001",
+  "module": "CLAIM",
+  "title": "Standard policy",
+  "category": "normal",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260115\n20260120\n50000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-002",
+  "module": "CLAIM",
+  "title": "Premium policy",
+  "category": "normal",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "P",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nP\nN\n20260101\n20261231\n20260115\n20260120\n50000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-003",
+  "module": "CLAIM",
+  "title": "Policy not active",
+  "category": "exception",
+  "inputs": {
+   "policy_status": "I",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "I\nP\nS\nN\n20260101\n20261231\n20260115\n20260120\n50000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-004",
+  "module": "CLAIM",
+  "title": "Premium not paid",
+  "category": "exception",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "U",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nU\nS\nN\n20260101\n20261231\n20260115\n20260120\n50000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-005",
+  "module": "CLAIM",
+  "title": "Day before the policy starts",
+  "category": "boundary",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20251231",
+   "claim_date": "20260120",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20251231\n20260120\n50000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-006",
+  "module": "CLAIM",
+  "title": "First day of the policy",
+  "category": "boundary",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260101",
+   "claim_date": "20260120",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260101\n20260120\n50000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-007",
+  "module": "CLAIM",
+  "title": "Last day of the policy",
+  "category": "boundary",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20261231",
+   "claim_date": "20270105",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20261231\n20270105\n50000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-008",
+  "module": "CLAIM",
+  "title": "Day after the policy ends",
+  "category": "boundary",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20270101",
+   "claim_date": "20270105",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20270101\n20270105\n50000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-009",
+  "module": "CLAIM",
+  "title": "Zero amount",
+  "category": "boundary",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "0.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260115\n20260120\n0.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-010",
+  "module": "CLAIM",
+  "title": "Negative amount",
+  "category": "exception",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "-1.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260115\n20260120\n-1.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-011",
+  "module": "CLAIM",
+  "title": "Excluded claim",
+  "category": "exception",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "Y",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nY\n20260101\n20261231\n20260115\n20260120\n50000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-012",
+  "module": "CLAIM",
+  "title": "Amount equals the deductible",
+  "category": "boundary",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "5000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260115\n20260120\n5000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-013",
+  "module": "CLAIM",
+  "title": "Amount below the deductible",
+  "category": "boundary",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "4999.99",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260115\n20260120\n4999.99\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-014",
+  "module": "CLAIM",
+  "title": "Amount one cent above the deductible",
+  "category": "boundary",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "5000.01",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260115\n20260120\n5000.01\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-015",
+  "module": "CLAIM",
+  "title": "More than the cover that is left",
+  "category": "boundary",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "460000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260115\n20260120\n50000.00\n500000.00\n460000.00\n"
+ },
+ {
+  "test_id": "INS-TC-016",
+  "module": "CLAIM",
+  "title": "No cover left",
+  "category": "boundary",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "500000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260115\n20260120\n50000.00\n500000.00\n500000.00\n"
+ },
+ {
+  "test_id": "INS-TC-017",
+  "module": "CLAIM",
+  "title": "Claim of 200,000",
+  "category": "boundary",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "200000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260115\n20260120\n200000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-018",
+  "module": "CLAIM",
+  "title": "Claim of 200,001",
+  "category": "boundary",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "200001.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260115\n20260120\n200001.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-019",
+  "module": "CLAIM",
+  "title": "Claim dated before the incident",
+  "category": "exception",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260114",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260115\n20260114\n50000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-020",
+  "module": "CLAIM",
+  "title": "Amount missing",
+  "category": "exception",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n20260115\n20260120\n\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-021",
+  "module": "CLAIM",
+  "title": "Incident date missing",
+  "category": "exception",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "S",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "",
+   "claim_date": "20260120",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nS\nN\n20260101\n20261231\n\n20260120\n50000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-022",
+  "module": "CLAIM",
+  "title": "Unknown policy type",
+  "category": "exception",
+  "inputs": {
+   "policy_status": "A",
+   "premium_status": "P",
+   "policy_type": "X",
+   "excluded": "N",
+   "policy_start": "20260101",
+   "policy_end": "20261231",
+   "incident_date": "20260115",
+   "claim_date": "20260120",
+   "claim_amount": "50000.00",
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00"
+  },
+  "stdin": "A\nP\nX\nN\n20260101\n20261231\n20260115\n20260120\n50000.00\n500000.00\n100000.00\n"
+ },
+ {
+  "test_id": "INS-TC-023",
+  "module": "PREMIUM",
+  "title": "Low risk, earlier claims",
+  "category": "normal",
+  "inputs": {
+   "risk_category": "L",
+   "previous_claims": "1"
+  },
+  "stdin": "L\n1\n"
+ },
+ {
+  "test_id": "INS-TC-024",
+  "module": "PREMIUM",
+  "title": "Medium risk",
+  "category": "normal",
+  "inputs": {
+   "risk_category": "M",
+   "previous_claims": "1"
+  },
+  "stdin": "M\n1\n"
+ },
+ {
+  "test_id": "INS-TC-025",
+  "module": "PREMIUM",
+  "title": "High risk",
+  "category": "normal",
+  "inputs": {
+   "risk_category": "H",
+   "previous_claims": "1"
+  },
+  "stdin": "H\n1\n"
+ },
+ {
+  "test_id": "INS-TC-026",
+  "module": "PREMIUM",
+  "title": "Low risk, no claims",
+  "category": "boundary",
+  "inputs": {
+   "risk_category": "L",
+   "previous_claims": "0"
+  },
+  "stdin": "L\n0\n"
+ },
+ {
+  "test_id": "INS-TC-027",
+  "module": "PREMIUM",
+  "title": "Medium risk, no claims",
+  "category": "calculation",
+  "inputs": {
+   "risk_category": "M",
+   "previous_claims": "0"
+  },
+  "stdin": "M\n0\n"
+ },
+ {
+  "test_id": "INS-TC-028",
+  "module": "PREMIUM",
+  "title": "High risk, no claims",
+  "category": "calculation",
+  "inputs": {
+   "risk_category": "H",
+   "previous_claims": "0"
+  },
+  "stdin": "H\n0\n"
+ },
+ {
+  "test_id": "INS-TC-029",
+  "module": "PREMIUM",
+  "title": "Several earlier claims",
+  "category": "normal",
+  "inputs": {
+   "risk_category": "H",
+   "previous_claims": "4"
+  },
+  "stdin": "H\n4\n"
+ },
+ {
+  "test_id": "INS-TC-030",
+  "module": "PREMIUM",
+  "title": "Unknown risk",
+  "category": "exception",
+  "inputs": {
+   "risk_category": "Z",
+   "previous_claims": "1"
+  },
+  "stdin": "Z\n1\n"
+ },
+ {
+  "test_id": "INS-TC-031",
+  "module": "COVERAGE",
+  "title": "Enough cover",
+  "category": "normal",
+  "inputs": {
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00",
+   "amount_asked": "50000.00"
+  },
+  "stdin": "500000.00\n100000.00\n50000.00\n"
+ },
+ {
+  "test_id": "INS-TC-032",
+  "module": "COVERAGE",
+  "title": "Exactly the cover that is left",
+  "category": "boundary",
+  "inputs": {
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00",
+   "amount_asked": "400000.00"
+  },
+  "stdin": "500000.00\n100000.00\n400000.00\n"
+ },
+ {
+  "test_id": "INS-TC-033",
+  "module": "COVERAGE",
+  "title": "One cent too much",
+  "category": "boundary",
+  "inputs": {
+   "total_coverage": "500000.00",
+   "used_coverage": "100000.00",
+   "amount_asked": "400000.01"
+  },
+  "stdin": "500000.00\n100000.00\n400000.01\n"
+ },
+ {
+  "test_id": "INS-TC-034",
+  "module": "COVERAGE",
+  "title": "Nothing left",
+  "category": "boundary",
+  "inputs": {
+   "total_coverage": "500000.00",
+   "used_coverage": "500000.00",
+   "amount_asked": "1.00"
+  },
+  "stdin": "500000.00\n500000.00\n1.00\n"
+ },
+ {
+  "test_id": "INS-TC-035",
+  "module": "RENEWAL",
+  "title": "On the last day",
+  "category": "boundary",
+  "inputs": {
+   "policy_end": "20261231",
+   "request_date": "20261231"
+  },
+  "stdin": "20261231\n20261231\n"
+ },
+ {
+  "test_id": "INS-TC-036",
+  "module": "RENEWAL",
+  "title": "Thirty days late, over the year end",
+  "category": "boundary",
+  "inputs": {
+   "policy_end": "20261231",
+   "request_date": "20270130"
+  },
+  "stdin": "20261231\n20270130\n"
+ },
+ {
+  "test_id": "INS-TC-037",
+  "module": "RENEWAL",
+  "title": "Thirty-one days late goes to review",
+  "category": "boundary",
+  "inputs": {
+   "policy_end": "20261231",
+   "request_date": "20270131"
+  },
+  "stdin": "20261231\n20270131\n"
+ },
+ {
+  "test_id": "INS-TC-038",
+  "module": "RENEWAL",
+  "title": "Over a month end",
+  "category": "calculation",
+  "inputs": {
+   "policy_end": "20260131",
+   "request_date": "20260301"
+  },
+  "stdin": "20260131\n20260301\n"
+ },
+ {
+  "test_id": "INS-TC-039",
+  "module": "RENEWAL",
+  "title": "Over a leap day goes to review",
+  "category": "calculation",
+  "inputs": {
+   "policy_end": "20280131",
+   "request_date": "20280302"
+  },
+  "stdin": "20280131\n20280302\n"
+ },
+ {
+  "test_id": "INS-TC-040",
+  "module": "RENEWAL",
+  "title": "Before the end",
+  "category": "normal",
+  "inputs": {
+   "policy_end": "20261231",
+   "request_date": "20261201"
+  },
+  "stdin": "20261231\n20261201\n"
+ },
+ {
+  "test_id": "INS-TC-041",
+  "module": "POLICYVAL",
+  "title": "Applicant aged 17",
+  "category": "boundary",
+  "inputs": {
+   "applicant_age": "17",
+   "policy_type": "S"
+  },
+  "stdin": "17\nS\n"
+ },
+ {
+  "test_id": "INS-TC-042",
+  "module": "POLICYVAL",
+  "title": "Applicant aged 18",
+  "category": "boundary",
+  "inputs": {
+   "applicant_age": "18",
+   "policy_type": "S"
+  },
+  "stdin": "18\nS\n"
+ },
+ {
+  "test_id": "INS-TC-043",
+  "module": "POLICYVAL",
+  "title": "Applicant aged 65",
+  "category": "boundary",
+  "inputs": {
+   "applicant_age": "65",
+   "policy_type": "S"
+  },
+  "stdin": "65\nS\n"
+ },
+ {
+  "test_id": "INS-TC-044",
+  "module": "POLICYVAL",
+  "title": "Applicant aged 66",
+  "category": "boundary",
+  "inputs": {
+   "applicant_age": "66",
+   "policy_type": "S"
+  },
+  "stdin": "66\nS\n"
+ },
+ {
+  "test_id": "INS-TC-045",
+  "module": "POLICYVAL",
+  "title": "Unknown policy type",
+  "category": "exception",
+  "inputs": {
+   "applicant_age": "30",
+   "policy_type": "X"
+  },
+  "stdin": "30\nX\n"
+ }
+]

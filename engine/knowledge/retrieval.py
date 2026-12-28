@@ -130,6 +130,8 @@ def index(c, state):
     for doc in state["documents"]:
         for j, section in enumerate(re.split(r"(?m)(?=^#{1,5} )", doc["content"])):
             if section.strip():
+                if doc.get("name"):  # say which policy, and which version, a passage is from
+                    section = f"{doc['name']}, version {doc['policy']['version']}\n{section}"
                 put(f"doc:{doc['id']}:{j}", doc["document_type"], section, doc, doc["approval_status"])
     c.executemany(
         "DELETE FROM ki_chunks WHERE project=? AND revision=? AND id=?", [(p, rev, k) for k in old]

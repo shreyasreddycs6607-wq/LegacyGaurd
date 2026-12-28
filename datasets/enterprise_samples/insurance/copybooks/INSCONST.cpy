@@ -1,0 +1,12 @@
+      * The limits and rates of the insurer.
+       01  INSCONST-DATA.
+           05  MIN-ELIGIBLE-AGE        PIC 9(3) VALUE 18.
+           05  MAX-ELIGIBLE-AGE        PIC 9(3) VALUE 65.
+           05  STANDARD-DEDUCTIBLE     PIC 9(7)V99 VALUE 5000.00.
+           05  PREMIUM-DEDUCTIBLE      PIC 9(7)V99 VALUE 2000.00.
+           05  MANUAL-REVIEW-LIMIT     PIC 9(9)V99 VALUE 200000.00.
+           05  BASE-PREMIUM            PIC 9(7)V99 VALUE 10000.00.
+           05  MEDIUM-RISK-FACTOR      PIC 9V99 VALUE 1.20.
+           05  HIGH-RISK-FACTOR        PIC 9V99 VALUE 1.50.
+           05  NO-CLAIM-DISCOUNT       PIC 9V99 VALUE 0.10.
+           05  RENEWAL-GRACE-DAYS      PIC 9(3) VALUE 30.

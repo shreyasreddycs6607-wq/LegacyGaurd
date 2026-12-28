@@ -72,11 +72,11 @@ TRACE_FILE = "lg-trace.txt"
 class Traced(Program):
     """The original once more, built so that GnuCOBOL notes the number of every line it runs."""
 
-    def __init__(self, source: str):
+    def __init__(self, source: str, include: dict[str, str]):
         spec = LANGS["cobol"]
         self._traced = spec._replace(build=[spec.build[0], "-ftraceall", *spec.build[1:]],
                                      run=["env", "COB_SET_TRACE=Y", "COB_TRACE_FORMAT=%L", f"COB_TRACE_FILE={TRACE_FILE}", *spec.run])
-        super().__init__("cobol", source)
+        super().__init__("cobol", source, include)
 
     def _build(self) -> None:
         self.spec = self._traced
@@ -92,7 +92,7 @@ def open_original(project: dict):
     """The compiled original; use it with `with`. BuildError or CompileError when GnuCOBOL refuses it."""
     if project["kind"] == "records":
         return cobol_module.CobolModule(project["module"], project["source"] if project["own"] else None)
-    return Program("cobol", project["source"])
+    return Program("cobol", project["source"], program.copybooks(project))
 
 
 def diagnostics(message: str) -> list[dict]:
@@ -155,7 +155,7 @@ def run_original(project: dict, suite: dict, actor: str, run: str | None = None)
             if project["kind"] == "records":
                 second = _all(old, tests)
             else:
-                with Traced(project["source"]) as noted:
+                with Traced(project["source"], program.copybooks(project)) as noted:
                     second = _all(noted, tests)
                 for a, b in zip(first, second):
                     a["lines_hit"] = _lines_hit(b)

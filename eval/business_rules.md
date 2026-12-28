@@ -1,0 +1,61 @@
+# Rule extraction on the three sample companies
+
+Measured by `python eval_rules.py` against an answer key written from the policies. These are small, tidy programs made for this
+project, and the programs, the policies and the key have the same author. The numbers say nothing about other programs.
+
+| Company | Expected rules found | Extracted rules in the key | F1 | Policy differences found | False alarms |
+| --- | --- | --- | --- | --- | --- |
+| banking | 25 of 25 (100%) | 23 of 32 (72%) | 0.836 | 2 of 2 | 0 |
+| payroll | 25 of 25 (100%) | 19 of 27 (70%) | 0.826 | 2 of 2 | 0 |
+| insurance | 25 of 25 (100%) | 20 of 27 (74%) | 0.851 | 2 of 2 | 0 |
+
+## banking
+
+Not found:
+
+- nothing
+
+Extracted, but not in the key:
+
+- BR-001 BANKMAIN.cbl L12: SERVICE-CODE
+- BR-002 CUSTVALID.cbl L21: CUSTOMER-TYPE
+- BR-003 CUSTVALID.cbl L30: CUST-CAT = "UNKNOWN"
+- BR-004 CUSTVALID.cbl L33: KYC-STATUS = "Y"
+- BR-025 TRANSFER.cbl L47: COMPUTE DAY-TOTAL = DAILY-TRANSFERRED + TRANSACTION-AMOUNT
+- BR-026 TRANSFER.cbl L48: COMPUTE TOTAL-COST = TRANSACTION-AMOUNT + TRANSACTION-FEE
+- BR-027 TRANSFER.cbl L69: SUBTRACT TOTAL-COST FROM ACCOUNT-BALANCE
+- BR-037 WITHDRAW.cbl L33: COMPUTE DAY-TOTAL = DAILY-WITHDRAWN + TRANSACTION-AMOUNT
+- BR-038 WITHDRAW.cbl L34: COMPUTE BALANCE-LEFT = ACCOUNT-BALANCE - TRANSACTION-AMOUNT
+
+## payroll
+
+Not found:
+
+- nothing
+
+Extracted, but not in the key:
+
+- BR-004 BONUS.cbl L37: COMPUTE BONUS-AMOUNT ROUNDED = BASIC-SALARY * 0.15
+- BR-005 BONUS.cbl L40: COMPUTE BONUS-AMOUNT ROUNDED = BASIC-SALARY * 0.10
+- BR-006 BONUS.cbl L43: COMPUTE BONUS-AMOUNT ROUNDED = BASIC-SALARY * 0.05
+- BR-011 DEDUCT.cbl L24: COMPUTE TOTAL-DEDUCTIONS = RETIREMENT-DEDUCTION + INSURANCE-DEDUCTION + UNPAID-LEAVE-DEDUC
+- BR-012 DEDUCT.cbl L35: COMPUTE RETIREMENT-DEDUCTION ROUNDED = BASIC-SALARY * RETIREMENT-RATE
+- BR-035 PAYMAIN.cbl L24: SERVICE-CODE
+- BR-040 SALARY.cbl L54: COMPUTE HOUSE-ALLOWANCE ROUNDED = BASIC-SALARY * HOUSE-ALLOWANCE-RATE
+- BR-041 SALARY.cbl L58: COMPUTE GROSS-SALARY = BASIC-SALARY + HOUSE-ALLOWANCE + TRAVEL-ALLOWANCE.
+
+## insurance
+
+Not found:
+
+- nothing
+
+Extracted, but not in the key:
+
+- BR-008 CLAIM.cbl L100: COMPUTE AVAILABLE-COVERAGE = TOTAL-COVERAGE - USED-COVERAGE
+- BR-026 COVERAGE.cbl L33: AVAILABLE-COVERAGE <= 0
+- BR-027 COVERAGE.cbl L37: ASKED-AMOUNT > AVAILABLE-COVERAGE
+- BR-028 INSMAIN.cbl L12: SERVICE-CODE
+- BR-032 POLICYVAL.cbl L28: POLICY-TYPE = "S" OR POLICY-TYPE = "P"
+- BR-035 PREMIUM.cbl L42: COMPUTE PRM-AMT ROUNDED = PRM-AMT * (1 - NO-CLAIM-DISCOUNT)
+- BR-040 RENEWAL.cbl L22: COMPUTE DAYS-LATE = FUNCTION INTEGER-OF-DATE(REQUEST-DATE) - FUNCTION INTEGER-OF-DATE(POLI

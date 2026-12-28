@@ -67,6 +67,11 @@ def analyze(project: dict) -> dict:
     return _analyze(project["source"], tuple(f["file_name"] for f in project["files"][1:]))
 
 
+def copybooks(project: dict) -> dict[str, str]:
+    """The copybooks that came with the program, as cobc looks for them: COPY NAME finds NAME.cpy."""
+    return {f["file_name"].rsplit(".", 1)[0].upper() + ".cpy": f["content"] for f in project["files"][1:] if f["kind"] == "copybook"}
+
+
 def paragraph(analysis: dict, line: int) -> str:
     return next((p["name"] for p in analysis["paragraphs"] if p["start"] <= line <= p["end"]), trace.MAIN)
 
@@ -99,6 +104,31 @@ def accepted_fields(source: str) -> list[dict]:
         size = picture(pics.get(number))
         out.append({"name": name, "text": picture(pics.get(name)), "number": number if size and "digits" in size else None, "size": size})
     return out
+
+
+def field_sizes(source: str) -> list[str]:
+    """One line for every field with a PIC: how long it is and what fits. Counted here, because a model miscounts."""
+    out = {}
+    for _, c in lines_of(source):
+        m = re.match(rf"\s*\d\d?\s+({WORD})\s+PIC(?:TURE)?\s+(?:IS\s+)?(\S+)", c, re.I)
+        if not m:
+            continue
+        pic = m[2].rstrip(".").upper()
+        full = re.sub(r"(.)\((\d+)\)", lambda x: x[1] * int(x[2]), pic) if all(int(n) <= 1000 for n in re.findall(r"\((\d+)\)", pic)) else ""
+        if re.fullmatch(r"[XA]+", full):
+            says = f"text, always {len(full)} characters"
+        elif full and (n := re.fullmatch(r"(S?)(9*)V?(9*)", full)):
+            whole, dec = len(n[2]), len(n[3])
+            says = f"{whole} digits before the decimal point and {dec} after"
+            says += "" if n[1] else ", no sign"
+        elif re.fullmatch(r"[-+Z*$,.90B/]+", full):
+            says = f"edited, always {len(full)} characters"
+            if n := re.fullmatch(r"--+9(?:\.(9+))?", full):
+                says += f", as f\"{{value:{len(full)}.{len(n[1] or '')}f}}\" gives (a negative zero has no sign)"
+        else:
+            continue
+        out[m[1].upper()] = f"- {m[1].upper()} PIC {pic}: {says}."
+    return list(out.values())
 
 
 def comparisons(analysis: dict) -> list[dict]:

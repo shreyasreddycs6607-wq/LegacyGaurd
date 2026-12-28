@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from engine import config, translate
 from engine.gemini_client import call_json
-from engine.pipeline import program, store
+from engine.pipeline import program, reach, store
 from engine.pipeline.store import Problem
 
 MOST = 60
@@ -21,9 +21,9 @@ def rule_ids(rules: list[dict], lines: list[int]) -> list[str]:
                    for s in r["source_refs"] if any(s["start_line"] <= n <= s["end_line"] for n in lines)})
 
 
-def from_conditions(source: str, analysis: dict) -> list[dict]:
+def from_conditions(source: str, analysis: dict, books: str = "") -> list[dict]:
     """[{title, category, lines, input_data, stdin}] for a program that reads its fields with ACCEPT."""
-    fields = program.accepted_fields(source)
+    fields = program.accepted_fields(source + "\n" + books)
     if not fields:
         return []
     numbers = {f["number"]: f for f in fields if f["number"]}
@@ -34,6 +34,10 @@ def from_conditions(source: str, analysis: dict) -> list[dict]:
     base = {}
     for i, f in enumerate(fields):  # an ordinary case: each number a quarter of the one before it
         base[f["name"]] = show(f, min(Decimal(1000) / 4 ** i, top(f)).quantize(step(f))) if f["number"] else "TEXT"[:(f["text"] or {}).get("text", 4)]
+    found = []
+    if books:  # limits stand in copybooks and behind other checks: start from an input that passes those
+        reached, found = reach.cases(source, books, analysis)
+        base = reached or base
     out, seen = [], set()
 
     def test(title, category, lines=(), **change):
@@ -44,7 +48,9 @@ def from_conditions(source: str, analysis: dict) -> list[dict]:
             out.append({"title": title, "category": category, "lines": list(lines), "input_data": data, "stdin": stdin})
     every = [b["line"] for b in analysis["branches"]]
     test("An ordinary case", "normal", every)
-    for c in program.comparisons(analysis):
+    for t in found:
+        test(t["title"], t["category"], [t["line"]], **t["input_data"])
+    for c in program.comparisons(analysis) if not books else ():
         a, b, value = numbers.get(c["left"]), numbers.get(c["right"]), program.literal(c["right"])
         if a and b:
             v = Decimal(base[b["name"]])
@@ -85,7 +91,7 @@ def generate(project: dict, analysis: dict, rules: list[dict], runner=None, use_
         found = [{"title": t["why"], "category": _kind(t["why"]), "lines": [], "input_data": {}, "stdin": t["stdin"], "files": t["files"]}
                  for t in runner.tests(translate._accepted(project["module"]) if not project["own"] else [], translate.MAX_TESTS)]
     else:
-        found = from_conditions(project["source"], analysis)
+        found = from_conditions(project["source"], analysis, "\n".join(program.copybooks(project).values()))
     if use_model and project["kind"] == "console":
         log("Asking the model for more test inputs. It gives inputs only.")
         reply = call_json("any_inputs", translate.inputs_prompt("cobol", project["source"]), translate.TESTS_SCHEMA, config.GENERATION_MODEL, on_event=log, timeout=60)

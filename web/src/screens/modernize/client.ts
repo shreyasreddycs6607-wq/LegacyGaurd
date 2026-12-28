@@ -70,5 +70,6 @@ const at = (id: string, path = '') => `/api/projects/${encodeURIComponent(id)}${
 export const get = <T,>(id: string, path = '') => call<T>('GET', at(id, path))
 export const post = <T,>(id: string, path: string, body: object = {}) => call<T>('POST', at(id, path), body)
 export const listProjects = () => call<ProjectList>('GET', '/api/projects')
+export const listSamples = () => call<{ domain: string; title: string; programs: string[] }[]>('GET', '/api/samples')
 export const createProject = (body: object) => call<Project>('POST', '/api/projects', body)
 export const fileUrl = (id: string, path: string) => API_BASE + at(id, path)

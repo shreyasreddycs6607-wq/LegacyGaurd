@@ -18,7 +18,7 @@ from runner.paths import SAMPLES
 LANGUAGE = "python"
 BUNDLED = {"reference": ("withdraw.py", "Bundled reference translation, written by hand. Not made by AI."),
            "planted_bug": ("withdraw_planted_bug.py", "TESTING FIXTURE: a translation with one planted mistake. Not a real conversion.")}
-ACCEPT_NOTE = ("ACCEPT into a numeric field reads only as many characters as the field has digits. FUNCTION NUMVAL gives 0 for text that is not a number. "
+ACCEPT_NOTE = ("Each ACCEPT takes one whole line of input. What does not fit the field is lost; the next ACCEPT starts on the next line, so read the line first and cut it after. ACCEPT into a numeric field reads only as many characters as the field has digits. FUNCTION NUMVAL gives 0 for text that is not a number. "
                "ACCEPT at the end of input leaves an alphanumeric field blank. DISPLAY writes every field at the full length of its PIC: PIC X(20) is always 20 characters, "
                "filled with spaces on the right, so never strip it. A numeric-edited PIC is as long as its symbols: -(7)9.99 is 11 characters, with spaces in place of "
                "leading zeros and the minus sign right before the first digit, as f'{value:11.2f}' gives; a negative zero has no sign. MOVE keeps the low-order digits that fit.")
@@ -74,6 +74,10 @@ def _more(project: dict, context: dict, query: str) -> tuple[str, list[str], lis
     if project["kind"] == "records":
         never = code_checks.dead_notes(module_arms(project["module"])) if not project["own"] else []
         more = prompt_part(project["module"]) + ("\n\nWhat the original never does, so the new program must not do it either:\n" + "\n".join(never) if never else "")
+    if books := program.copybooks(project):
+        more += "\n\nThe copybooks it names, for the size and the fixed value of each field. TRACE comments give line numbers of the program, never of a copybook:\n" + "\n".join(f"{n}\n{t}" for n, t in books.items())
+    if project["kind"] == "console" and (sizes := program.field_sizes("\n".join([project["source"], *books.values()]))):
+        more += "\n\nThe size of every field, counted from its PIC. Use these numbers, do not count again. Storing a number cuts off decimals that do not fit, and keeps only the last digits before the point that fit, for text turned into a number as well: with n digits before the point, the absolute value % 10**n, then the sign:\n" + "\n".join(sizes)
     return more + WHOLE + _rules_part(context, found.results), [c.chunk_id for c in found.results], found.warnings if knowledge.connected() else []
 
 

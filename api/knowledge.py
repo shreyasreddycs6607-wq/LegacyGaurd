@@ -11,7 +11,7 @@ from fastapi import Path as Param
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from engine import modules
-from engine.knowledge import retrieval
+from engine.knowledge import policies, retrieval
 from engine.knowledge import service as svc
 
 router = APIRouter(prefix="/api/projects/{project_id}", tags=["Knowledge"])
@@ -63,6 +63,19 @@ class Document(Scope):
     approved: bool = False
     id: str | None = None
     version: int | None = None
+
+
+class Policy(Scope):
+    reviewer_id: Text
+    name: Annotated[str, StringConstraints(pattern=r"^[\w .-]{1,100}$")]
+    content: Annotated[str, StringConstraints(min_length=1, max_length=50_000)]
+
+
+class PolicyDecision(Scope):
+    reviewer_id: Text
+    check_id: Text
+    decision: Literal["preserve", "change", "clarify"]
+    reason: Text
 
 
 class Output(BaseModel):
@@ -332,6 +345,35 @@ def ingest(project_id: Project, body: Document) -> Analysis:
             s["documents"].append(item)
             svc.event(c, s, "KNOWLEDGE_UPDATED", body.reviewer_id, old, item, "knowledge")
         svc.save(c, s)
+    return current(project_id)
+
+
+@router.post("/policies")
+def add_policy(project_id: Project, body: Policy) -> Analysis:
+    """A policy in Markdown with a Limits table; see engine/knowledge/policies.py."""
+    if not policies.parse(body.content)["limits"]:
+        raise HTTPException(400, "No limits found. Add a table with the columns Limit, Value, Name in the program.")
+    with svc.session(True) as c:
+        s = svc.read(c, project_id, body.source_revision)
+        if d := policies.document(s, body.name, body.content, body.reviewer_id):
+            svc.event(c, s, "KNOWLEDGE_UPDATED", body.reviewer_id, None, d, "knowledge")
+            svc.save(c, s)
+    return current(project_id)
+
+
+@router.post("/policies/decide")
+def decide_policy(project_id: Project, body: PolicyDecision) -> Analysis:
+    with svc.session(True) as c:
+        s = svc.read(c, project_id, body.source_revision)
+        before = s.get("policy_decisions", {}).get(body.check_id)
+        try:
+            made = policies.decide(
+                s, body.check_id, body.decision, body.reason, body.reviewer_id, datetime.now(timezone.utc).isoformat()
+            )
+        except ValueError as e:
+            raise HTTPException(404, str(e)) from None
+        svc.save(c, s)
+        svc.event(c, s, "POLICY_DECIDED", body.reviewer_id, before, made, "policy")
     return current(project_id)
 
 
