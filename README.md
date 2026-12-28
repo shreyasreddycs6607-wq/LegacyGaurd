@@ -72,9 +72,6 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
 - **Line by line.** The COBOL and its Python translation side by side. Click either one to see its counterpart, the tests that
   ran it, and lines no test ran. From a difference on Parity, "Show the lines" opens the COBOL statement the wrong value comes
   from: for 12.50 against 12.51 that is the `COMPUTE` on lines 464-465. The parser and the runs find it, not a model.
-- **Copilot.** A button on every screen answers questions about the program, its tests and the next step. Each answer cites COBOL
-  lines you can click; a range the parser does not confirm is crossed out. Without a working model it still answers the four
-  usual questions from the parser and the test runs, and says why the model did not answer.
 - **Dead code.** A branch the parser can prove unreachable is reported with the reason, and no test is asked for it.
   In CBACT04C that is line 220, so the last account's interest is never added to its balance.
 - **Tests that check values, not just lines.** After the branch rounds, LegacyGuard changes the translation one

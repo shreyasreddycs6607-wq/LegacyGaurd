@@ -57,10 +57,6 @@ export type Drift = { tests: number; settings: { name: string; what: string; fla
 export type FreshResult = { tests_run: number; tests_passed: number; seed: number; diffs: Diff[]; smallest: SmallestInput | null }
 /** What every test that was not rejected reaches together. */
 export type Coverage = { tests: number; by_hand: number; line_pct: number | null; arm_pct: number | null; lines_hit: number[]; executable: number[]; arms_covered: string[] }
-export type ChatReply = {
-  answer: string; model: string | null; source: 'model' | 'facts'; problem: string | null
-  citations: { text: string; start: number; end: number; paragraph: string | null; ok: boolean; problem: string | null }[]
-}
 /** CobolBot's answer: `links` are screens of this app, `chips` questions to offer next. */
 export type BotReply = { answer: string; links: { label: string; to: string }[]; chips: string[]; source: 'model' | 'facts'; model: string | null; problem: string | null }
 export type Range = [number, number]
@@ -208,7 +204,6 @@ export const api = {
   drift: () => call<Drift>('POST', `/api/modules/${moduleRef.id}/drift`),
   fresh: (translation: 'correct' | 'bug', language = 'python') => call<FreshResult>('POST', `/api/modules/${moduleRef.id}/parity/fresh`, { translation, language }),
   suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${moduleRef.id}/parity/suggest-fix`, { translation }),
-  chat: (body: { module: string; screen: string; question: string; translation: 'correct' | 'bug'; history: { role: string; text: string }[] }) => call<ChatReply>('POST', '/api/chat', body),
   cobolbot: (body: { question: string; history: { role: string; text: string }[] }) => call<BotReply>('POST', '/api/cobolbot', body),
   coverage: () => call<Coverage>('GET', `/api/modules/${moduleRef.id}/coverage`),
   trace: (translation: 'correct' | 'bug', language = 'python') => call<Trace>('GET', `/api/modules/${moduleRef.id}/trace?translation=${translation}&language=${language}`),
@@ -291,11 +286,6 @@ async function fixture<T>(method: string, path: string, body?: any): Promise<T> 
   if (p.endsWith('/report')) return out(reportFx)
   if (p === '/api/cobolbot') return out({ answer: 'Sample data, no model asked. Open **All programs** to see the 44 programs.', links: [{ label: 'All programs', to: '/portfolio' }],
     chips: ['How do I test a program?', 'What can LegacyGuard not do?'], source: 'facts', model: null, problem: 'The app runs on saved sample data.' })
-  if (p === '/api/chat') {
-    const x = analysisFx.paragraphs[0], text = `[Lines ${x.start}-${x.end}, ${x.name}]`
-    return out({ answer: `Sample data, no model asked. The program starts with ${text}.`, model: null, source: 'facts', problem: 'The app runs on saved sample data.',
-      citations: [{ text, start: x.start, end: x.end, paragraph: x.name, ok: true, problem: null }] })
-  }
   if (p.endsWith('/trace')) return out({ module: moduleRef.id, program_id: moduleRef.id, source: sourceFx.replace(/\r\n/g, '\n'), sections: [], copies: [], fields: [], dead: [], tests: [], failing: [],
     paragraphs: analysisFx.paragraphs.map(({ name, start, end }) => ({ name, start, end })), coverage: { tests: 0, by_hand: 0, line_pct: null, arm_pct: null }, line_status: {},
     translation: null, parity: null, note: 'Sample data. Evidence within the tested inputs.' })

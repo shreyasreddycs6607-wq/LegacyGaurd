@@ -53,11 +53,6 @@ table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }
 /* Fan-fold listing paper: two rows pale green, two rows white */
 .greenbar > li:nth-child(4n+1), .greenbar > li:nth-child(4n+2) { background: #e9f2e7; }
 
-/* The Copilot slides in from the right when it is opened */
-@keyframes slide-in { from { transform: translateX(24px); opacity: 0 } to { transform: none; opacity: 1 } }
-.copilot { animation: slide-in .18s ease-out; }
-@media (prefers-reduced-motion: reduce) { .copilot { animation: none; } }
-
 /* A new item in the facts panel fades in */
 @keyframes fact-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
 .fact-in { animation: fact-in .45s ease-out; }

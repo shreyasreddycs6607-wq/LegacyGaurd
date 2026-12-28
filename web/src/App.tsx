@@ -12,7 +12,6 @@ import Report from './screens/Report'
 import Portfolio from './screens/Portfolio'
 import Translate from './screens/Translate'
 import Trace from './screens/Trace'
-import Copilot from './Copilot'
 
 export default function App() {
   const [about, setAbout] = useState(false)
@@ -71,7 +70,6 @@ export default function App() {
             <Route path="/translate" element={<Translate />} />
           </Routes>
         </main>
-        <Copilot />
       </div>
       {about && <About onClose={() => setAbout(false)} />}
     </div>

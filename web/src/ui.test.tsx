@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type ModuleInfo, type Trace, type Recognised, type TranslateJob, type TranslateOptions } from './api'
 import { BotAnswer, STARTERS, needsProgram } from './CobolBot'
-import { Answer, pieces, promptsFor, screenOf } from './Copilot'
+import Answer, { pieces } from './Answer'
 import { sortModules } from './screens/Home'
 import { firstValueDiff, traceUrl } from './screens/Parity'
 import { nearest, parseSpan, span, testsAt } from './screens/Trace'
@@ -454,30 +454,14 @@ describe('Small change, big cost', () => {
   })
 })
 
-describe('Copilot', () => {
-  it('splits an answer into text, bold, code and cited lines', () => {
-    expect(pieces('Open **Review**: `A = 1` at [Lines 4–9, A-B] or [Line 7]. [note]').map((p) => p.kind)).toEqual(
-      ['text', 'bold', 'text', 'code', 'text', 'cite', 'text', 'cite', 'text'])
+describe('An answer from CobolBot', () => {
+  it('splits into text, bold and code', () => {
+    expect(pieces('Open **Review**: `A = 1` now').map((p) => p.kind)).toEqual(['text', 'bold', 'text', 'code', 'text'])
   })
 
-  it('offers the question that fits the screen first, and always all four', () => {
-    expect(promptsFor('parity')[0]).toBe('Why did the parity test fail?')
-    expect(promptsFor(screenOf('/generate'))[0]).toBe('Which lines are still uncovered?')
-    for (const s of ['home', 'review', 'nowhere']) expect(new Set(promptsFor(s)).size).toBe(4)
-    expect([screenOf('/'), screenOf('/trace')]).toEqual(['home', 'trace'])
-  })
-
-  const c = (text: string, ok: boolean) => ({ text, start: 4, end: 9, paragraph: 'A-B', ok, problem: ok ? null : 'there is no paragraph X' })
-  it('makes a confirmed range clickable and crosses out a wrong one', () => {
-    const out = html(<Answer text="See [Lines 4-9, A-B] and [Lines 4-9, X]." show={() => {}} reply={{ answer: '', model: 'm', source: 'model', problem: null, citations: [c('[Lines 4-9, A-B]', true), c('[Lines 4-9, X]', false)] }} />)
-    expect(out).toMatch(/<button[^>]*>Lines 4-9, A-B<\/button>/)
-    expect(out).toContain('line-through')
-    expect(out).toContain('1 cited range is wrong')
-  })
-
-  it('says why when no model answered, and never escapes into HTML', () => {
-    const out = html(<Answer text="<img src=x>" show={() => {}} reply={{ answer: '', model: null, source: 'facts', problem: 'No API key.', citations: [] }} />)
-    expect(out).toContain('No API key.')
+  it('never escapes into HTML', () => {
+    const out = html(<Answer text="<img src=x>" />)
+    expect(out).toContain('&lt;img')
     expect(out).not.toContain('<img')
   })
 })

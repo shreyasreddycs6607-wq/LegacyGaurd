@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, api, type BotReply } from './api'
-import { Answer } from './Copilot'
+import Answer from './Answer'
 import Mascot from './Mascot'
 import { useStore } from './store'
 
@@ -27,7 +27,7 @@ export default function CobolBot({ load }: { load: ((to: string) => void) | null
 
   // Show the last question with its answer below it.
   useEffect(() => { if (log.current && asked.current) log.current.scrollTop = asked.current.offsetTop - 12 }, [talk.length, busy, err])
-  // After a click the whole panel comes into view, clear of the Copilot button in the corner.
+  // After a click the whole panel comes into view.
   useEffect(() => { if (run.current) panel.current?.scrollIntoView({ block: 'nearest' }) }, [talk.length, busy])
 
   const ask = async (question: string) => {
@@ -48,7 +48,7 @@ export default function CobolBot({ load }: { load: ((to: string) => void) | null
   const chips = last?.role === 'cobolbot' ? last.reply.chips : STARTERS
   const pill = 'px-3 py-1.5 rounded-full border border-accent text-accent text-sm font-medium text-left hover:bg-tint disabled:opacity-40'
   return (
-    <section ref={panel} aria-label="CobolBot" className="h-full flex flex-col border border-rule bg-surface scroll-mt-4 scroll-mb-20">
+    <section ref={panel} aria-label="CobolBot" className="h-full flex flex-col border border-rule bg-surface scroll-my-4">
       <header className="flex items-center gap-3 px-4 py-2 border-b border-line">
         <Mascot mood={busy ? 'reading' : err ? 'worried' : 'idle'} className="w-12 h-12 shrink-0" />
         <div className="flex-1 min-w-0">
@@ -98,7 +98,7 @@ export function BotAnswer({ reply, loaded, program, load }: { reply: BotReply; l
   return (
     <>
       {reply.problem && <p className="mb-2 border-l-4 border-l-warn bg-warn-bg px-3 py-2 text-sm break-words"><b className="text-warn">Answered from saved facts.</b> {reply.problem}</p>}
-      <Answer text={reply.answer} show={() => {}} />
+      <Answer text={reply.answer} />
       {reply.links.length > 0 && (
         <div className="mt-2.5 flex flex-wrap gap-2">
           {reply.links.map((l) => loaded || !needsProgram(l.to)
