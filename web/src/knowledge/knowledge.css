@@ -1,0 +1,54 @@
+.ki label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.ki input:not([type='checkbox']),
+.ki select,
+.ki textarea {
+  display: block;
+  max-width: 100%;
+  background: var(--color-surface);
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  padding: 0.42rem 0.65rem;
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--color-ink);
+}
+.ki textarea {
+  width: 100%;
+}
+.ki pre {
+  font-size: 0.82rem;
+  overflow: auto;
+  max-height: 22rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ki button,
+.ki summary,
+.ki input::file-selector-button {
+  cursor: pointer;
+}
+.ki button:hover {
+  text-decoration: underline;
+}
+.ki table {
+  text-align: left;
+  width: 100%;
+  font-size: 0.9rem;
+}
+.ki th,
+.ki td {
+  padding: 0.6rem;
+  border-bottom: 1px solid var(--color-line);
+}
+.ki progress {
+  accent-color: var(--color-accent);
+}
+.ki section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -140,7 +140,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
     throw new ApiError('network', `Cannot reach the LegacyGuard API at ${API_BASE}. Start it with "bash run_api.sh" in WSL.`)
   }
   const data = await res.json().catch(() => null)
-  if (!res.ok) throw new ApiError((data?.error ?? 'network') as ErrorCode, data?.message ?? `HTTP ${res.status}`)
+  if (!res.ok) throw new ApiError((data?.error ?? 'network') as ErrorCode, data?.message ?? data?.detail ?? `HTTP ${res.status}`)
   return data as T
 }
 

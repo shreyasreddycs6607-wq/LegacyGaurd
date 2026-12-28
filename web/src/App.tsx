@@ -15,6 +15,7 @@ import Portfolio from './screens/Portfolio'
 import Translate from './screens/Translate'
 import Trace from './screens/Trace'
 import Modernize from './screens/Modernize'
+import Knowledge from './knowledge/Knowledge'
 
 export default function App() {
   const [about, setAbout] = useState(false)
@@ -44,6 +45,7 @@ export default function App() {
           </ol>
           <div className="flex md:block md:space-y-1 md:mt-1.5 md:pt-1.5 md:border-t border-side-line">
             <Step to="/trace" label="Line by line" proof="Coverage in the source" square />
+            <Step to="/knowledge" label="Knowledge" proof="Rules, risk, search" square />
             <Step to="/portfolio" label="All programs" proof={s.modules.length ? `${s.modules.length} programs` : 'CardDemo and yours'} square />
             <div className="hidden md:block">{modernize}</div>
             <Step to="/translate" label="Convert code" proof="Multi-language tool" square />
@@ -67,6 +69,7 @@ export default function App() {
             <Route path="/trace" element={<NeedsModule><Trace key={s.currentId} /></NeedsModule>} />
             <Route path="/report" element={<Report />} />
             <Route path="/portfolio" element={<Portfolio />} />
+            <Route path="/knowledge" element={<Knowledge key={s.currentId} />} />
             <Route path="/translate" element={<Translate />} />
             <Route path="/modernize" element={<Modernize />} />
             <Route path="/modernize/:id" element={<Modernize />} />
