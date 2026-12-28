@@ -1,0 +1,475 @@
+{
+ "date": "2026-12-28",
+ "ranking": {
+  "mean": {
+   "random": {
+    "apfd": 0.819,
+    "first_quarter": 0.755
+   },
+   "as made": {
+    "apfd": 0.874,
+    "first_quarter": 0.833
+   },
+   "one per field": {
+    "apfd": 0.872,
+    "first_quarter": 0.832
+   },
+   "one per result": {
+    "apfd": 0.868,
+    "first_quarter": 0.84
+   },
+   "learned": {
+    "apfd": 0.824,
+    "first_quarter": 0.745
+   }
+  },
+  "best_baseline": "as made",
+  "gain": -0.05,
+  "gain_95": [
+   -0.072,
+   -0.026
+  ],
+  "better_on": 2,
+  "worse_on": 13,
+  "programs": [
+   {
+    "program": "pipeline/WITHDRAW",
+    "tests": 23,
+    "changes": 12,
+    "noticeable": 12,
+    "as made": {
+     "apfd": 0.928,
+     "first_quarter": 0.917
+    },
+    "one per field": {
+     "apfd": 0.924,
+     "first_quarter": 0.917
+    },
+    "one per result": {
+     "apfd": 0.924,
+     "first_quarter": 0.917
+    },
+    "learned": {
+     "apfd": 0.841,
+     "first_quarter": 0.75
+    },
+    "random": {
+     "apfd": 0.866,
+     "first_quarter": 0.838
+    }
+   },
+   {
+    "program": "banking/CUSTVALID",
+    "tests": 4,
+    "changes": 10,
+    "noticeable": 10,
+    "as made": {
+     "apfd": 0.675,
+     "first_quarter": 0.6
+    },
+    "one per field": {
+     "apfd": 0.65,
+     "first_quarter": 0.6
+    },
+    "one per result": {
+     "apfd": 0.675,
+     "first_quarter": 0.6
+    },
+    "learned": {
+     "apfd": 0.7,
+     "first_quarter": 0.6
+    },
+    "random": {
+     "apfd": 0.683,
+     "first_quarter": 0.573
+    }
+   },
+   {
+    "program": "banking/INTEREST",
+    "tests": 18,
+    "changes": 15,
+    "noticeable": 11,
+    "as made": {
+     "apfd": 0.927,
+     "first_quarter": 0.909
+    },
+    "one per field": {
+     "apfd": 0.922,
+     "first_quarter": 0.818
+    },
+    "one per result": {
+     "apfd": 0.932,
+     "first_quarter": 0.909
+    },
+    "learned": {
+     "apfd": 0.922,
+     "first_quarter": 0.909
+    },
+    "random": {
+     "apfd": 0.841,
+     "first_quarter": 0.788
+    }
+   },
+   {
+    "program": "banking/LOANELIG",
+    "tests": 44,
+    "changes": 24,
+    "noticeable": 23,
+    "as made": {
+     "apfd": 0.846,
+     "first_quarter": 0.696
+    },
+    "one per field": {
+     "apfd": 0.857,
+     "first_quarter": 0.826
+    },
+    "one per result": {
+     "apfd": 0.762,
+     "first_quarter": 0.696
+    },
+    "learned": {
+     "apfd": 0.729,
+     "first_quarter": 0.522
+    },
+    "random": {
+     "apfd": 0.782,
+     "first_quarter": 0.677
+    }
+   },
+   {
+    "program": "banking/TRANSFER",
+    "tests": 34,
+    "changes": 25,
+    "noticeable": 24,
+    "as made": {
+     "apfd": 0.914,
+     "first_quarter": 0.833
+    },
+    "one per field": {
+     "apfd": 0.918,
+     "first_quarter": 0.875
+    },
+    "one per result": {
+     "apfd": 0.888,
+     "first_quarter": 0.875
+    },
+    "learned": {
+     "apfd": 0.844,
+     "first_quarter": 0.833
+    },
+    "random": {
+     "apfd": 0.786,
+     "first_quarter": 0.677
+    }
+   },
+   {
+    "program": "banking/WITHDRAW",
+    "tests": 36,
+    "changes": 22,
+    "noticeable": 22,
+    "as made": {
+     "apfd": 0.875,
+     "first_quarter": 0.727
+    },
+    "one per field": {
+     "apfd": 0.874,
+     "first_quarter": 0.818
+    },
+    "one per result": {
+     "apfd": 0.857,
+     "first_quarter": 0.818
+    },
+    "learned": {
+     "apfd": 0.819,
+     "first_quarter": 0.773
+    },
+    "random": {
+     "apfd": 0.788,
+     "first_quarter": 0.696
+    }
+   },
+   {
+    "program": "payroll/BONUS",
+    "tests": 22,
+    "changes": 18,
+    "noticeable": 16,
+    "as made": {
+     "apfd": 0.795,
+     "first_quarter": 0.625
+    },
+    "one per field": {
+     "apfd": 0.795,
+     "first_quarter": 0.625
+    },
+    "one per result": {
+     "apfd": 0.75,
+     "first_quarter": 0.375
+    },
+    "learned": {
+     "apfd": 0.688,
+     "first_quarter": 0.312
+    },
+    "random": {
+     "apfd": 0.651,
+     "first_quarter": 0.5
+    }
+   },
+   {
+    "program": "payroll/DEDUCT",
+    "tests": 17,
+    "changes": 10,
+    "noticeable": 9,
+    "as made": {
+     "apfd": 0.971,
+     "first_quarter": 1.0
+    },
+    "one per field": {
+     "apfd": 0.971,
+     "first_quarter": 1.0
+    },
+    "one per result": {
+     "apfd": 0.971,
+     "first_quarter": 1.0
+    },
+    "learned": {
+     "apfd": 0.971,
+     "first_quarter": 1.0
+    },
+    "random": {
+     "apfd": 0.965,
+     "first_quarter": 1.0
+    }
+   },
+   {
+    "program": "payroll/LEAVE",
+    "tests": 21,
+    "changes": 13,
+    "noticeable": 11,
+    "as made": {
+     "apfd": 0.829,
+     "first_quarter": 0.909
+    },
+    "one per field": {
+     "apfd": 0.881,
+     "first_quarter": 1.0
+    },
+    "one per result": {
+     "apfd": 0.92,
+     "first_quarter": 1.0
+    },
+    "learned": {
+     "apfd": 0.872,
+     "first_quarter": 0.818
+    },
+    "random": {
+     "apfd": 0.859,
+     "first_quarter": 0.778
+    }
+   },
+   {
+    "program": "payroll/OVERTIME",
+    "tests": 25,
+    "changes": 17,
+    "noticeable": 16,
+    "as made": {
+     "apfd": 0.91,
+     "first_quarter": 0.875
+    },
+    "one per field": {
+     "apfd": 0.895,
+     "first_quarter": 0.812
+    },
+    "one per result": {
+     "apfd": 0.9,
+     "first_quarter": 0.938
+    },
+    "learned": {
+     "apfd": 0.815,
+     "first_quarter": 0.625
+    },
+    "random": {
+     "apfd": 0.849,
+     "first_quarter": 0.792
+    }
+   },
+   {
+    "program": "payroll/SALARY",
+    "tests": 27,
+    "changes": 24,
+    "noticeable": 23,
+    "as made": {
+     "apfd": 0.927,
+     "first_quarter": 0.957
+    },
+    "one per field": {
+     "apfd": 0.917,
+     "first_quarter": 0.87
+    },
+    "one per result": {
+     "apfd": 0.917,
+     "first_quarter": 0.913
+    },
+    "learned": {
+     "apfd": 0.856,
+     "first_quarter": 0.783
+    },
+    "random": {
+     "apfd": 0.868,
+     "first_quarter": 0.843
+    }
+   },
+   {
+    "program": "insurance/CLAIM",
+    "tests": 66,
+    "changes": 40,
+    "noticeable": 36,
+    "as made": {
+     "apfd": 0.873,
+     "first_quarter": 0.833
+    },
+    "one per field": {
+     "apfd": 0.902,
+     "first_quarter": 0.833
+    },
+    "one per result": {
+     "apfd": 0.896,
+     "first_quarter": 0.833
+    },
+    "learned": {
+     "apfd": 0.818,
+     "first_quarter": 0.694
+    },
+    "random": {
+     "apfd": 0.861,
+     "first_quarter": 0.8
+    }
+   },
+   {
+    "program": "insurance/COVERAGE",
+    "tests": 29,
+    "changes": 13,
+    "noticeable": 12,
+    "as made": {
+     "apfd": 0.934,
+     "first_quarter": 1.0
+    },
+    "one per field": {
+     "apfd": 0.865,
+     "first_quarter": 0.667
+    },
+    "one per result": {
+     "apfd": 0.908,
+     "first_quarter": 0.917
+    },
+    "learned": {
+     "apfd": 0.836,
+     "first_quarter": 0.833
+    },
+    "random": {
+     "apfd": 0.836,
+     "first_quarter": 0.771
+    }
+   },
+   {
+    "program": "insurance/POLICYVAL",
+    "tests": 14,
+    "changes": 10,
+    "noticeable": 10,
+    "as made": {
+     "apfd": 0.764,
+     "first_quarter": 0.6
+    },
+    "one per field": {
+     "apfd": 0.8,
+     "first_quarter": 0.8
+    },
+    "one per result": {
+     "apfd": 0.779,
+     "first_quarter": 0.8
+    },
+    "learned": {
+     "apfd": 0.75,
+     "first_quarter": 0.7
+    },
+    "random": {
+     "apfd": 0.751,
+     "first_quarter": 0.663
+    }
+   },
+   {
+    "program": "insurance/PREMIUM",
+    "tests": 9,
+    "changes": 14,
+    "noticeable": 13,
+    "as made": {
+     "apfd": 0.885,
+     "first_quarter": 0.846
+    },
+    "one per field": {
+     "apfd": 0.859,
+     "first_quarter": 0.846
+    },
+    "one per result": {
+     "apfd": 0.885,
+     "first_quarter": 0.846
+    },
+    "learned": {
+     "apfd": 0.842,
+     "first_quarter": 0.769
+    },
+    "random": {
+     "apfd": 0.802,
+     "first_quarter": 0.741
+    }
+   },
+   {
+    "program": "insurance/RENEWAL",
+    "tests": 12,
+    "changes": 6,
+    "noticeable": 5,
+    "as made": {
+     "apfd": 0.925,
+     "first_quarter": 1.0
+    },
+    "one per field": {
+     "apfd": 0.925,
+     "first_quarter": 1.0
+    },
+    "one per result": {
+     "apfd": 0.925,
+     "first_quarter": 1.0
+    },
+    "learned": {
+     "apfd": 0.875,
+     "first_quarter": 1.0
+    },
+    "random": {
+     "apfd": 0.912,
+     "first_quarter": 0.937
+    }
+   }
+  ]
+ },
+ "search": {
+  "questions": 48,
+  "bm25": {
+   "in_first_5": 0.479,
+   "mrr_10": 0.237
+  },
+  "vector": {
+   "in_first_5": 0.146,
+   "mrr_10": 0.093
+  },
+  "hybrid": {
+   "in_first_5": 0.271,
+   "mrr_10": 0.158
+  }
+ },
+ "detection": {
+  "lines": 400,
+  "precision": 1.0,
+  "recall": 0.818,
+  "missed": 40,
+  "wrong": {}
+ }
+}
