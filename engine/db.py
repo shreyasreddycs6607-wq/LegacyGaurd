@@ -1,13 +1,16 @@
 """SQLite store: Gemini calls, tests, runs, rounds."""
 import json
+import os
 import sqlite3
 import threading
 from pathlib import Path
 
+from engine.guard.schema import SCHEMA as GUARD_SCHEMA
 from engine.pipeline.schema import SCHEMA as PIPELINE_SCHEMA
 
 ROOT = Path(__file__).resolve().parent.parent
-DB_PATH = ROOT / "data" / "legacyguard.db"
+# LG_DATA_DIR: a folder that outlives a deploy, such as a mounted disk. The default goes away with the container.
+DB_PATH = Path(os.getenv("LG_DATA_DIR") or ROOT / "data") / "legacyguard.db"
 _lock = threading.Lock()
 _ready: set[Path] = set()  # databases whose schema this process has already applied
 
@@ -52,11 +55,11 @@ MIGRATIONS = ("ALTER TABLE jobs ADD COLUMN snapshot TEXT",)
 
 
 def conn() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(exist_ok=True)
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
     c.row_factory = sqlite3.Row
     if DB_PATH not in _ready or not DB_PATH.exists():
-        c.executescript(SCHEMA + PIPELINE_SCHEMA)
+        c.executescript(SCHEMA + PIPELINE_SCHEMA + GUARD_SCHEMA)
         for m in MIGRATIONS:
             try:
                 c.execute(m)

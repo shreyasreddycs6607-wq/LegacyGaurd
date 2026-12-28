@@ -9,9 +9,11 @@ import subprocess
 from pathlib import Path
 
 from engine import db
-from runner import programs
+from runner import anylang, programs
 from runner.paths import CPY
 
+NOT_HERE = ("This public server does not run programs that people upload: it has no isolated worker for them. "
+            "Run LegacyGuard on your own machine to test this program. The CardDemo programs work here.")
 BUNDLED = {c["id"]: c for c in programs.catalog()}
 
 
@@ -88,7 +90,7 @@ def register_upload(filename: str, text: str, copybooks: dict[str, str]) -> dict
             status, reason = "failed", f"cobc could not compile {filename}:\n" + (p.stderr or p.stdout).replace(str(root) + "/", "").strip()
         else:  # it compiles: read its files from its own FD entries and try to run it
             programs.add_upload(mid, src, root / "cpy")
-            status, reason = programs.check_upload(mid)
+            status, reason = programs.check_upload(mid) if anylang.own_code() or not anylang.hosted() else ("unsupported", NOT_HERE)
             if status != "ready":
                 programs.UPLOADED.pop(mid, None)
                 programs.CALLEES.pop(mid, None)

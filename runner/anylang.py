@@ -88,6 +88,11 @@ def own_code() -> bool:
     return os.getenv("LG_OWN_CODE", "0") == "1"
 
 
+def hosted() -> bool:
+    """Whether strangers can reach this server. Render sets RENDER; elsewhere the operator says so with LG_HOSTED=1."""
+    return os.getenv("LG_HOSTED", "") == "1" or os.getenv("RENDER", "").lower() == "true"
+
+
 def listing() -> list[dict]:
     return [{"id": k, "name": s.name, "ext": s.ext, "ready": (tool := missing_tool(k)) is None,
              "reason": f"{tool} is not installed on this server." if tool else ""} for k, s in LANGS.items()]

@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from engine import db
+from engine.guard import blobs
 from engine.knowledge import bridge, retrieval
 from engine.knowledge import service as theirs
 from engine.pipeline import store
@@ -172,8 +173,8 @@ class Port:
     def current(self, project, revision):
         # They ask inside a write transaction. A plain connection cannot wait on db's lock, which would block both.
         with closing(db.conn()) as c:
-            row = c.execute("SELECT body FROM pl_artifacts WHERE kind='knowledge_snapshot' AND artifact_id=? ORDER BY rowid DESC LIMIT 1", (project,)).fetchone()
-        body = json.loads(row[0]) if row else None
+            row = c.execute("SELECT project_id, body FROM pl_artifacts WHERE kind='knowledge_snapshot' AND artifact_id=? ORDER BY rowid DESC LIMIT 1", (project,)).fetchone()
+            body = blobs.unpack_all(c, row[0], [row[1]])[0] if row else None
         return bridge.Snapshot.model_validate(body) if body and body["source_revision"] == revision else None
 
     def emit(self, event):

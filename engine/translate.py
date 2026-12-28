@@ -16,6 +16,7 @@ import zipfile
 from engine import code_checks, config, db
 from engine.cobol_module import CobolModule, contract, prompt_part
 from engine.gemini_client import GeminiUnavailable, ReplayMiss, call_json
+from engine.guard import policy
 from engine.generate import encode_inputs
 from runner.anylang import FILE_NAME, LANGS, MAX_FILES, BuildError, Program, difference
 from runner.build import CompileError
@@ -389,7 +390,7 @@ def start(source_language: str, target_language: str, source: str, target_source
         raise BadRequest("Another translation is running on this server. Try again when it has finished.")
     jid = uuid.uuid4().hex[:12]
     job = JOBS[jid] = {"job_id": jid, "status": "running", "source_language": source_language, "target_language": target_language, "source": source,
-                       "own_translation": target_source is not None, "module": module, "_own_source": own_source, "not_compared": {}, "log": [], "rounds": [], "notes": [], "result": None, "error": None, "seconds": 0, "note": NOTE}
+                       "own_translation": target_source is not None, "module": module, "_own_source": own_source, "_workspace": (policy.SCOPE.get().get("user") or {}).get("workspace_id"), "not_compared": {}, "log": [], "rounds": [], "notes": [], "result": None, "error": None, "seconds": 0, "note": NOTE}
     # ponytail: kept in memory, the last 20; a table if results must outlive a restart
     for k in list(JOBS)[:-20]:
         del JOBS[k]
@@ -408,7 +409,7 @@ def start(source_language: str, target_language: str, source: str, target_source
         job["seconds"] = round(time.monotonic() - t0, 1)
         job["status"] = status  # last: whoever sees it finished sees all of it
 
-    threading.Thread(target=run, daemon=True).start()
+    threading.Thread(target=policy.carry(run), daemon=True).start()
     return jid
 
 

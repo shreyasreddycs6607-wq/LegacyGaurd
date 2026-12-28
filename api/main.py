@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from api import pipeline, report_html, report_pdf
+from api import guard, pipeline, report_html, report_pdf
 from api.knowledge import router as knowledge_router
 from api.samples import router as samples_router
 from engine import chat, cobolbot, config, db, gemini_client, loop, translate
@@ -31,14 +31,17 @@ from engine.suggest_fix import suggest_fix, translation_source as translation_te
 from engine import modules as registry
 
 app = FastAPI(title="LegacyGuard API")
+app.include_router(guard.router)  # before the others: /api/projects/upload is not a project called upload
 app.include_router(knowledge_router)
 app.include_router(samples_router)
 app.add_middleware(GZipMiddleware, minimum_size=10_000)  # records are mostly spaces
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-                   allow_methods=["*"], allow_headers=["*"])
+                   allow_methods=["*"], allow_headers=["*"], allow_credentials=True)
+app.add_middleware(guard.Guard)
 app.include_router(pipeline.router)
 app.add_exception_handler(pipeline.Problem, pipeline.problem)
 JOBS: dict[str, dict] = {}
+guard.start()
 
 
 class ApiError(Exception):
@@ -152,6 +155,8 @@ async def load_module(request: Request):
         for c in form.getlist("copybooks"):
             if hasattr(c, "read"):
                 cpys[c.filename or "copy.cpy"] = _read_text(await c.read(), c.filename or "copybook")
+        if guard.caller():
+            raise ApiError(400, "invalid_input", "A program loaded here is open to everyone on this server. For a private one, upload it under Modernize.")
         m = registry.register_upload(name, text, cpys)
         if m["status"] != "ready":
             raise ApiError(400, "compile_error" if m["status"] == "failed" else "invalid_input", m["reason"])

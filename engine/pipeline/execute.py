@@ -55,7 +55,23 @@ def runtimes() -> dict:
             "note": "GnuCOBOL runs standalone batch programs. It is not the IBM mainframe: CICS, DB2, IMS, VSAM and JCL behave differently there or are missing."}
 
 
+NO_WORKER = ("Uploaded programs do not run on this server: it has no isolated worker for other people's code. Reading, rules, review, conversion and documents still work. "
+             "To run the tests, start LegacyGuard on your own machine with LG_OWN_CODE=1.")
+
+
+def may_run(project: dict) -> bool:
+    """Bundled programs run everywhere. Somebody's own program, and code written for it, only where the operator allows it."""
+    return not project["own"] or anylang.own_code()
+
+
+def must_run(project: dict) -> None:
+    if not may_run(project):
+        raise Problem(NO_WORKER, 409, "worker_required")
+
+
 def _why_blocked(project: dict, side: str) -> tuple[str, str] | None:
+    if not may_run(project):
+        return "blocked", NO_WORKER
     r = runtimes()
     if project["kind"] == "unsupported":
         return "unsupported", "It uses " + (", ".join(program.analyze(project)["unsupported"]) or "something GnuCOBOL does not have") + ". The pipeline runs standalone batch programs only."
@@ -90,6 +106,7 @@ def _lines_hit(result: dict) -> list[int]:
 
 def open_original(project: dict):
     """The compiled original; use it with `with`. BuildError or CompileError when GnuCOBOL refuses it."""
+    must_run(project)
     if project["kind"] == "records":
         return cobol_module.CobolModule(project["module"], project["source"] if project["own"] else None)
     return Program("cobol", project["source"], program.copybooks(project))

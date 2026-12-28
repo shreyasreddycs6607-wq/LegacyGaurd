@@ -9,6 +9,7 @@ import threading
 import uuid
 
 from engine import db
+from engine.guard import lifecycle, policy
 from engine.gemini_client import GeminiUnavailable, ReplayMiss
 from engine.pipeline import convert, documents, execute, knowledge, program, rules as rulebook, store, testgen, validate
 from engine.pipeline.store import Problem
@@ -309,6 +310,7 @@ def _go(run: dict, first: int) -> None:
         _save(run)
         _LIVE.pop(run["pipeline_run_id"], None)
         _ONE.release()
+        lifecycle.after_run(pid)
 
 
 def start(project: dict, from_stage: str | None = None, actor: str = "system", wait: bool = False) -> str:
@@ -337,7 +339,7 @@ def start(project: dict, from_stage: str | None = None, actor: str = "system", w
     if wait:
         _go(run, first)
     else:
-        threading.Thread(target=_go, args=(run, first), daemon=True).start()
+        threading.Thread(target=policy.carry(_go), args=(run, first), daemon=True).start()
     return run["pipeline_run_id"]
 
 

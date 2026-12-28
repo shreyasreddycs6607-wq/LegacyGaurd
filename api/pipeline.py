@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse, Response
 
 from engine import samples
 from engine.cobol_module import recognise
+from engine.guard import accounts, detect, lifecycle, policy
 from engine.pipeline import anomaly, convert, diagnose, documents, execute, flow, knowledge, link, program, rules as rulebook, store, testgen, validate
 from engine.pipeline.store import Problem
 from runner import anylang, programs
@@ -73,6 +74,32 @@ def _know(files: list[dict]) -> tuple[str, str | None, bool]:
     return {"records": "records", "console": "console"}.get(w["check"], "unsupported"), w["module"], w["match"] != "same"
 
 
+def same_as_bundled(text: str) -> bool:
+    """Whether this is a CardDemo program, unchanged. Only compares; recognise() would also try to build an unknown one."""
+    from engine.cobol_module import _which
+    return _which(text)[1] == "same"
+
+
+def _know_unrun(files: list[dict]) -> tuple[str, str | None, bool]:
+    """As _know, on a server that may not run people's code: nothing is built or started to find out."""
+    if same_as_bundled(files[0]["content"]):
+        return _know(files)
+    if not re.search(r"\bPROGRAM-ID\b", files[0]["content"], re.I) or not re.search(r"\bPROCEDURE\s+DIVISION\b", files[0]["content"], re.I):
+        raise Problem("That is not a COBOL program: it has no PROGRAM-ID or no PROCEDURE DIVISION.")
+    return "console", None, True
+
+
+def _register(pid: str, files: list[dict], own: bool, public: bool, actor: str) -> None:
+    """Whose project it is and how sensitive. Secrets that were found count more than the word of the person who uploads."""
+    user, found = policy.SCOPE.get().get("user"), detect.classify({f["file_name"]: f["content"] for f in files})
+    kind = "public" if not own or (public and found["classification"] == "unknown") else found["classification"]
+    try:
+        lifecycle.register(pid, user and user["workspace_id"], kind, found["findings"] if own else [], actor if own and kind == "public" else None)
+    except Problem:
+        store.db.execute("DELETE FROM pl_projects WHERE project_id=?", (pid,))
+        raise
+
+
 def _view(p: dict) -> dict:
     """A project with the state of everything that belongs to it."""
     pid, now = p["project_id"], validate.basis(p)
@@ -88,8 +115,10 @@ def _view(p: dict) -> dict:
 
 @router.get("")
 def list_projects():
-    out = []
+    out, hidden = [], accounts.hidden_projects(policy.SCOPE.get().get("user"))
     for r in store.projects():
+        if r["project_id"] in hidden:
+            continue
         p = store.project(r["project_id"])
         run, e = (flow.runs(p["project_id"]) or [None])[0], validate.latest_parity(p)
         out.append({**{k: p[k] for k in ("project_id", "name", "kind", "example", "created_at", "source_revision")}, "status": run and run["status"], "current_stage": run and run["current_stage"],
@@ -117,10 +146,19 @@ def create_project(body: dict):
                 raise Problem("Choose a CardDemo batch program that runs on its own.")
             body = {**body, "source": programs.source_path(module).read_text(encoding="latin-1"), "file_name": f"{module}.cbl"}
         files = _files(body)
-        if not anylang.own_code() and module is None and recognise("x.cbl", files[0]["content"])["match"] != "same":
+        user = policy.SCOPE.get().get("user")
+        if user:  # a private project. It can be read, reviewed and documented here also where its code may not run
+            accounts.need(user, accounts.WRITE)
+            kind, mid, own = _know_unrun(files) if not anylang.own_code() else _know(files)
+        elif not anylang.own_code() and module is None and not same_as_bundled(files[0]["content"]):
             raise Problem(OWN_CODE_OFF)
-        kind, mid, own = _know(files)
+        elif accounts.on() and module is None and not same_as_bundled(files[0]["content"]):
+            raise Problem("Sign in under Privacy to bring your own program. Then only your workspace sees it.", 401, "unauthorized")
+        else:
+            kind, mid, own = _know(files)
     pid = store.new_project(_text(body, "name", 100) or files[0]["file_name"].rsplit(".", 1)[0], kind, mid, example)
+    if own or policy.SCOPE.get().get("user"):
+        _register(pid, files, own, body.get("public") is True, actor)
     store.emit(pid, "PROJECT_CREATED", "project", pid, None, actor, kind=kind)
     store.add_source(pid, files, actor, own=own)
     return _view(store.project(pid))
@@ -136,12 +174,28 @@ def change_source(pid: str, body: dict):
     """A new version of the COBOL. Earlier ones stay; results made from them are shown as out of date."""
     p = _free(store.project(pid))
     files = _files({"file_name": p["files"][0]["file_name"], "copybooks": {f["file_name"]: f["content"] for f in p["files"][1:]}, **body})
-    if files[0]["content"] not in {v["files"][0]["content"] for v in store.versions(pid, "source")} and not anylang.own_code():
+    private = bool((accounts.owner(pid) or {}).get("workspace_id"))
+    if files[0]["content"] not in {v["files"][0]["content"] for v in store.versions(pid, "source")} and not anylang.own_code() and not private:
         raise Problem(OWN_CODE_OFF)
-    kind, mid, own = _know(files)
+    kind, mid, own = _know(files) if anylang.own_code() or not private else _know_unrun(files)
+    _reclassify(pid, files, own)
     store.add_source(pid, files, _text(body, "actor", 80) or "not given", _text(body, "reason"), own)
     store.set_kind(pid, kind, mid)
     return _view(store.project(pid))
+
+
+def _reclassify(pid: str, files: list[dict], own: bool) -> None:
+    """A new version is looked at again. What it holds can make a project more sensitive, never less."""
+    found = detect.classify({f["file_name"]: f["content"] for f in files})
+    o = accounts.owner(pid)
+    if not o:
+        if own:
+            lifecycle.register(pid, None, found["classification"], found["findings"])
+        return
+    more = max(o["classification"], found["classification"] if own else "public", key=detect.CLASSES.index)
+    kind = more if more != "unknown" or o["classification"] != "public" else "public"  # nothing was found: the earlier decision stays
+    store.db.execute("UPDATE gd_projects SET classification=?, findings=?, decided_by=CASE WHEN classification=? THEN decided_by END WHERE project_id=?",
+                     (kind, store.db.dumps(found["findings"][:200] if own else []), kind, pid))
 
 
 # --- pipeline -----------------------------------------------------------------------------------------------------
@@ -245,6 +299,7 @@ def list_tests(pid: str):
 @router.post("/{pid}/tests/generate")
 def generate_tests(pid: str, body: dict | None = None):
     p, use_model = _free(store.project(pid)), bool((body or {}).get("use_model"))
+    execute.must_run(p)
     rules, a = rulebook.listing(p)["rules"], program.analyze(p)
     if p["kind"] == "unsupported":
         raise Problem("This program cannot run here, so tests for it would show nothing.")

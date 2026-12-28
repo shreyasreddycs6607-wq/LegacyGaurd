@@ -6,9 +6,11 @@ whether it is out of date is worked out by comparing, never by a flag that someb
 import hashlib
 import json
 import uuid
+from contextlib import closing
 from datetime import datetime, timezone
 
 from engine import db
+from engine.guard import blobs
 from engine.pipeline.contracts import AuditEvent
 
 
@@ -31,28 +33,35 @@ def short_hash(x) -> str:
 # --- artifacts ----------------------------------------------------------------------------------------------------
 
 def add(pid: str, kind: str, body: dict, artifact_id: str | None = None) -> dict:
-    """Store the next version of an artifact and return it."""
+    """Store the next version of an artifact and return it. Long texts are kept once (engine/guard/blobs.py)."""
     artifact_id, at = artifact_id or kind, now()
-    row = db.query("INSERT INTO pl_artifacts SELECT ?,?,?,COALESCE(MAX(version),0)+1,?,? FROM pl_artifacts"
-                   " WHERE project_id=? AND kind=? AND artifact_id=? RETURNING version",
-                   (pid, kind, artifact_id, db.dumps(body), at, pid, kind, artifact_id))
-    return {**body, "artifact_id": artifact_id, "version": row[0]["version"], "created_at": at}
+    with db._lock, closing(db.conn()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        version = c.execute("INSERT INTO pl_artifacts SELECT ?,?,?,COALESCE(MAX(version),0)+1,?,? FROM pl_artifacts"
+                            " WHERE project_id=? AND kind=? AND artifact_id=? RETURNING version",
+                            (pid, kind, artifact_id, blobs.pack(c, pid, body), at, pid, kind, artifact_id)).fetchone()[0]
+    return {**body, "artifact_id": artifact_id, "version": version, "created_at": at}
 
 
-def _out(row: dict) -> dict:
-    return {**json.loads(row["body"]), "artifact_id": row["artifact_id"], "version": row["version"], "created_at": row["created_at"]}
+def _select(sql: str, args: tuple) -> list[dict]:
+    """The rows with their bodies, read in one transaction so that a deletion cannot come between a row and its texts."""
+    with db._lock, closing(db.conn()) as c:
+        c.execute("BEGIN")
+        rows = c.execute(sql, args).fetchall()
+        bodies = blobs.unpack_all(c, args[0], [r["body"] for r in rows])
+    return [{**b, "artifact_id": r["artifact_id"], "version": r["version"], "created_at": r["created_at"]} for r, b in zip(rows, bodies)]
 
 
 def versions(pid: str, kind: str, artifact_id: str | None = None) -> list[dict]:
     """Every version, oldest first."""
     more, args = (" AND artifact_id=?", (pid, kind, artifact_id)) if artifact_id else ("", (pid, kind))
-    return [_out(r) for r in db.query(f"SELECT * FROM pl_artifacts WHERE project_id=? AND kind=?{more} ORDER BY rowid", args)]
+    return _select(f"SELECT * FROM pl_artifacts WHERE project_id=? AND kind=?{more} ORDER BY rowid", args)
 
 
 def latest(pid: str, kind: str, artifact_id: str | None = None) -> dict | None:
     more, args = (" AND artifact_id=?", (pid, kind, artifact_id)) if artifact_id else ("", (pid, kind))
-    rows = db.query(f"SELECT * FROM pl_artifacts WHERE project_id=? AND kind=?{more} ORDER BY rowid DESC LIMIT 1", args)
-    return _out(rows[0]) if rows else None
+    rows = _select(f"SELECT * FROM pl_artifacts WHERE project_id=? AND kind=?{more} ORDER BY rowid DESC LIMIT 1", args)
+    return rows[0] if rows else None
 
 
 # --- audit --------------------------------------------------------------------------------------------------------
@@ -60,6 +69,10 @@ def latest(pid: str, kind: str, artifact_id: str | None = None) -> dict | None:
 def emit(pid: str, event_type: str, artifact_type: str, artifact_id: str, version: int | None = None, actor: str = "system",
          run: str | None = None, event_id: str | None = None, **metadata) -> dict:
     """Add one event. Both development tracks use this. Events cannot be changed or removed; the database refuses it."""
+    from engine.guard.policy import SCOPE
+    user = SCOPE.get().get("user")
+    if user and actor != "system":  # who is signed in counts, not the name the page sent
+        actor, metadata = user["login"], {**metadata, "identity": f"signed in, {user['role']}"}
     e = AuditEvent(event_id=event_id or uuid.uuid4().hex, project_id=pid, pipeline_run_id=run, event_type=event_type, actor_id=actor, artifact_type=artifact_type,
                    artifact_id=artifact_id, artifact_version=version, timestamp=now(), metadata=metadata)
     db.execute("INSERT INTO pl_events (event_id, project_id, pipeline_run_id, event_type, actor_id, artifact_type, artifact_id, artifact_version,"

@@ -11,6 +11,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from engine import config, db, ollama_client, openai_client
+from engine.guard import detect, policy
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "cache"
@@ -26,6 +27,10 @@ sleep = time.sleep  # patched in tests
 
 class GeminiUnavailable(Exception):
     pass
+
+
+class PolicyBlocked(GeminiUnavailable):
+    """The privacy settings keep this request here. Callers treat it as a model that does not answer."""
 
 
 class ReplayMiss(Exception):
@@ -53,6 +58,15 @@ def provider(task: str = "") -> str:
     if config.OPENAI_BACKEND and task == "generate":
         return "OpenAI"
     return "Gemini"
+
+
+def destination(task: str = "") -> str:
+    """Where a request goes, for engine/guard/policy.py. Only an address on a private network counts as local."""
+    if config.LOCAL:
+        return "local" if ollama_client.is_private(ollama_client.url()) else "ollama"
+    if config.OPENAI_BACKEND and task == "generate":
+        return "openai"
+    return "vertex" if use_vertex() else "gemini"
 
 
 def backend_problem() -> str | None:
@@ -178,6 +192,13 @@ def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None, m
     for one answer) replace MAX_RETRIES and GEMINI_TIMEOUT where somebody is waiting."""
     most, extra = MAX_RETRIES if most_retries is None else most_retries, {"timeout": timeout} if timeout else {}
     emit = on_event or (lambda m: None)
+    try:
+        prompt, masked, shared = policy.gate(task, prompt, destination(task), provider(task), model)
+    except policy.Blocked as e:
+        _log(task, model, 0, 0, 0, False, 0, "kept here by the privacy settings", None)
+        raise PolicyBlocked(str(e)) from None
+    if masked:
+        emit(f"Masked before sending: {len(masked)} secrets or personal values.")
     sha = hashlib.sha256((model + prompt).encode()).hexdigest()
     path = CACHE / f"{sha}.json"
     simulate = os.getenv("LG_SIMULATE_429", "0") == "1"
@@ -185,9 +206,9 @@ def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None, m
     def from_cache(reason: str):
         data = json.loads(path.read_text())
         _log(task, model, data.get("tokens_in", 0), data.get("tokens_out", 0), 0, True, 0, reason, sha)
-        return data["reply"]
+        return detect.unmask(data["reply"], masked)
 
-    if path.exists() and not simulate:
+    if path.exists() and shared and not simulate:
         return from_cache(None)
     if replay_mode() and not simulate:
         _log(task, model, 0, 0, 0, False, 0, "replay_miss", sha)
@@ -204,7 +225,7 @@ def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None, m
             last = f"HTTP {e.code}: {e}"
             if retries >= (0 if "per day" in last else min(most, 1) if e.code in ONE_RETRY else most):  # a used-up day does not come back
                 _log(task, model, 0, 0, int((time.perf_counter() - t0) * 1000), False, retries, last, sha)
-                if path.exists():
+                if path.exists() and shared:
                     emit("Gemini quota reached - using saved replies")
                     return from_cache("fallback_after_retries")
                 raise GeminiUnavailable(
@@ -218,11 +239,12 @@ def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None, m
             _log(task, model, 0, 0, int((time.perf_counter() - t0) * 1000), False, retries, str(e), sha)
             raise
     latency = int((time.perf_counter() - t0) * 1000)
-    CACHE.mkdir(exist_ok=True)
-    path.write_text(json.dumps({"task": task, "model": model, "reply": reply,
-                                "tokens_in": tin, "tokens_out": tout}))
+    if shared:  # the reply of a private project is never written to the cache that every project reads
+        CACHE.mkdir(exist_ok=True)
+        path.write_text(json.dumps({"task": task, "model": model, "reply": reply,
+                                    "tokens_in": tin, "tokens_out": tout}))
     _log(task, model, tin, tout, latency, False, retries, None, sha)
-    return reply
+    return detect.unmask(reply, masked)
 
 
 def calls_today() -> int:
