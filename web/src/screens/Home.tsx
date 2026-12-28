@@ -1,9 +1,12 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { api, type ModuleInfo } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { ApiError, api, moduleRef, type ModuleInfo, type TranslateOptions } from '../api'
 import { useStore } from '../store'
 import CobolBot from '../CobolBot'
-import PunchCard from '../PunchCard'
+import Mascot, { type Mood } from '../Mascot'
+import FactsPanel from '../FactsPanel'
+import ProgramCard from '../ProgramCard'
+import { DOES, planFor, readFiles, toFiles, type Upload } from '../recognised'
 import { Chip, ErrorPanel, SCOPE_LINE } from '../ui'
 
 const TONE = { ready: 'pass', subroutine: 'neutral', unsupported: 'warn', failed: 'fail' } as const
@@ -11,138 +14,188 @@ const ORDER = { ready: 0, subroutine: 1, unsupported: 2, failed: 3 }
 /** Programs that run here first, then the subroutine, then those that need CICS, DB2, IMS or MQ. */
 export const sortModules = (ms: ModuleInfo[]) => [...ms].sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.id.localeCompare(b.id))
 
-/** What each program that runs here does, in a few words. */
-export const DOES: Record<string, string> = {
-  CBACT01C: 'Reads accounts and writes three extract files', CBACT02C: 'Lists every card', CBACT03C: 'Lists card to account links',
-  CBACT04C: 'Calculates monthly interest', CBCUS01C: 'Lists every customer', CBTRN01C: 'Checks the day\'s transactions',
-  CBTRN02C: 'Posts the day\'s transactions', CBTRN03C: 'Prints the transaction report', CBSTM03A: 'Prints account statements',
-  CBEXPORT: 'Exports customers, accounts and cards', CBIMPORT: 'Imports the export file', COBSWAIT: 'Waits for a set time', CSUTLDTC: 'Checks that a date is valid',
-  COSGN00C: 'Sign-on screen', COMEN01C: 'Main menu', COADM01C: 'Administrator menu', COACTVWC: 'Shows an account', COACTUPC: 'Changes an account',
-  COBIL00C: 'Pays an account\'s balance', COCRDLIC: 'Lists credit cards', COCRDSLC: 'Shows a credit card', COCRDUPC: 'Changes a credit card',
-  CORPT00C: 'Asks for a transaction report', COTRN00C: 'Lists transactions', COTRN01C: 'Shows a transaction', COTRN02C: 'Adds a transaction',
-  COUSR00C: 'Lists users', COUSR01C: 'Adds a user', COUSR02C: 'Changes a user', COUSR03C: 'Deletes a user',
-  COTRTLIC: 'Lists transaction types (DB2)', COTRTUPC: 'Changes transaction types (DB2)', COBTUPDT: 'Updates transaction types from a file (DB2)',
-  COPAUA0C: 'Approves or declines card payments (MQ, IMS)', COPAUS0C: 'Lists pending authorisations (IMS)', COPAUS1C: 'Shows an authorisation (IMS)',
-  COPAUS2C: 'Reports a payment as fraud (DB2)', CBPAUP0C: 'Deletes expired authorisations (IMS)', DBUNLDGS: 'Unloads the authorisations (IMS)',
-  PAUDBUNL: 'Unloads the authorisations to files (IMS)', PAUDBLOD: 'Loads the authorisations (IMS)', COACCT01: 'Answers account requests (MQ)',
-  CODATE01: 'Answers date requests (MQ)',
-}
+/** The CardDemo files as AWS published them. The server shows some with a compatibility change, and a conversion starts from the original. */
+const ORIGINALS = import.meta.glob<string>('../../../samples/*.cbl', { query: '?raw', import: 'default' })
 
 export default function Home() {
   const s = useStore()
   const nav = useNavigate()
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<unknown>(null)
+  const [busy, setBusy] = useState<'' | 'reading' | 'loading'>('')
+  const [err, setErr] = useState<{ at: 'file' | 'list'; error: unknown; retry?: () => void } | null>(null)
   const [find, setFind] = useState('')
+  const [over, setOver] = useState(false)
+  const [opt, setOpt] = useState<TranslateOptions | null>(null)
+  const [hand, setHand] = useState<Upload | null>(null)
+  const input = useRef<HTMLInputElement>(null), list = useRef<HTMLUListElement>(null)
   const current = s.modules.find((m) => m.id === s.currentId)
   const q = find.trim().toLowerCase()
-  const mods = sortModules(s.modules).filter((m) => `${m.name} ${m.status} ${DOES[m.id] ?? ''} ${m.reason}`.toLowerCase().includes(q))
+  const all = sortModules(s.modules)
+  const mods = all.filter((m) => `${m.name} ${m.status} ${DOES[m.id] ?? ''} ${m.reason}`.toLowerCase().includes(q))
   const count = (st: ModuleInfo['status']) => s.modules.filter((m) => m.status === st).length
-  const ready = count('ready')
   const standIn = s.modules.filter((m) => m.status === 'ready' && m.reason.includes('stand-in')).length
 
-  const load = async (m: ModuleInfo, to = '/analysis') => {
-    setBusy(true); setErr(null)
-    try {
-      await api.loadSample(m.id)
-      s.setLoaded((await api.source()).source)
-      nav(to)
-    } catch (e) { setErr(e) } finally { setBusy(false) }
+  const options = () => api.translateOptions().then(setOpt)
+  useEffect(() => { options().catch(() => {}) }, [])
+  // The chosen program is always in view in the list. Only the list scrolls, not the page.
+  useEffect(() => {
+    const row = list.current?.querySelector<HTMLElement>('[aria-pressed=true]')
+    if (row && list.current) list.current.scrollTop = Math.max(0, row.offsetTop - list.current.clientHeight / 2)
+  }, [s.currentId, s.modules.length])
+
+  /** Compile a program and show it as loaded. The screen stays; nothing here asks the AI model. */
+  const bring = async (id: string, compile: () => Promise<unknown>, byItself: boolean) => {
+    setBusy('loading')
+    await compile()
+    s.selectModule(id)
+    const { source } = await api.source()
+    if (moduleRef.id === id) s.setLoaded(source, byItself)
   }
 
-  const upload = async (files: File[]) => {
-    setBusy(true); setErr(null)
+  const load = async (id: string, to = '') => {
+    setErr(null)
     try {
-      const r = await api.upload(files)
-      s.refreshModules(); s.selectModule(r.module_id)
-      s.setLoaded((await api.source()).source)
-      nav('/analysis')
-    } catch (e) {
-      setErr(e); s.refreshModules()
-      // Same PROGRAM-ID as a bundled CardDemo program: select that one, ready to load.
-      const id = /^([\w-]+) is a bundled CardDemo program/.exec(e instanceof Error ? e.message : '')?.[1]
-      if (id) s.selectModule(id)
-    } finally { setBusy(false) }
+      await bring(id, () => api.loadSample(id), false)
+      if (to) nav(to)
+    } catch (error) { setErr({ at: 'list', error, retry: () => load(id, to) }) } finally { setBusy('') }
   }
+
+  const open = async (files: File[]) => {
+    if (!files.length || busy) return
+    setBusy('reading'); setErr(null); setHand(null)
+    try {
+      const got = await readFiles(files, s.upload)
+      const what = await api.recognise(got.name, got.source, got.copybooks)
+      const plan = planFor(what), id = what.module ?? ''
+      const up: Upload = { ...got, what, before: s.upload?.before ?? s.currentId, wasLoaded: localStorage.getItem('lg.module.' + id) === '1' }
+      s.setUpload(up)
+      if (plan === 'load' && (s.modules.find((m) => m.id === id)?.status ?? 'ready') === 'ready') await bring(id, () => api.loadSample(id), true)
+      else if (plan === 'load') s.selectModule(id)
+      else if (plan === 'upload') await bring(id, () => api.upload(toFiles(got)), true)
+      if (!what.module || plan === 'upload') s.refreshModules()
+    } catch (error) { setErr({ at: 'file', error, retry: () => open(files) }) } finally { setBusy('') }
+  }
+  const undo = () => {
+    const u = s.upload!
+    if (u.wasLoaded) s.selectModule(u.before)
+    else s.unload(u.before)
+    s.setUpload(null); setErr(null)
+  }
+  const pick = (id: string) => { s.setUpload(null); setHand(null); setErr(null); s.selectModule(id) }
+
+  /** A program picked by hand goes to Convert code too, so its file is read and recognised like an upload. */
+  const askConvert = async () => {
+    setErr(null)
+    const id = s.currentId
+    try {
+      if (!opt) await options()
+      const own = ORIGINALS[`../../../samples/${id}.cbl`]
+      const source = own ? await own() : (await api.source()).source
+      const what = await api.recognise(`${id}.cbl`, source, {})
+      if (moduleRef.id === id) setHand({ name: `${id}.cbl`, source, copybooks: {}, what, before: id, wasLoaded: true })
+    } catch (error) { setErr({ at: 'file', error, retry: askConvert }) }
+  }
+  const convert = (to: string) => {
+    const p = s.upload ?? hand
+    if (!p) return
+    s.setHandover({ name: p.name, source: p.source, copybooks: p.copybooks, what: p.what, to })
+    nav('/translate')
+  }
+
+  // The answer to an upload comes into view on a small screen.
+  const answer = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (s.upload && !busy) answer.current?.querySelector('[data-answer]')?.scrollIntoView({ block: 'nearest' }) }, [s.upload, busy])
+  const drop = useRef<HTMLElement>(null)
+  useEffect(() => { if (err?.at === 'file') drop.current?.scrollIntoView({ block: 'nearest' }) }, [err])
+
+  const plan = s.upload && planFor(s.upload.what)
+  const mood: Mood = busy ? 'reading' : err || plan === 'stuck' || plan === 'language' ? 'worried' : s.upload || s.moduleLoaded ? 'happy' : 'idle'
+  const refusedFile = err?.at === 'file' && err.error instanceof ApiError && err.error.code === 'invalid_input' ? err.error.message : ''
 
   return (
-    <div className="px-4 lg:px-10 py-8 max-w-[1500px]">
-      <h1 className="text-4xl lg:text-5xl font-semibold leading-[1.08] max-w-[18ch]">Test the COBOL before you change it</h1>
-      <p className="text-lg mt-3 max-w-[62ch]">
-        {s.ai} suggests inputs. The original program, run on GnuCOBOL, decides every expected output.
-      </p>
-      <p className="text-sm text-muted mt-2 max-w-[80ch]">{SCOPE_LINE}</p>
+    <div className="px-4 lg:px-8 pt-6 pb-10 max-w-[1900px]">
+      <h1 className="text-3xl lg:text-[2.6rem] font-semibold leading-[1.1]">Test the COBOL before you change it</h1>
+      <p className="text-lg mt-2 max-w-[80ch]">{s.ai} suggests inputs. The original program, run on GnuCOBOL, decides every expected output.</p>
+      <p className="text-sm text-muted mt-1">{SCOPE_LINE}</p>
 
-      <div className="mt-8 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-8 items-start">
-        <div className="xl:order-2">
-          <PunchCard text={`       PROGRAM-ID.    ${s.currentId}.`} />
-          <div className="mt-5 flex items-center gap-5 flex-wrap">
-            <button onClick={() => current && load(current)} disabled={busy || current?.status !== 'ready'}
-              className="h-14 px-8 rounded-[3px] bg-accent text-surface text-lg font-display font-semibold hover:bg-ink disabled:opacity-40 disabled:cursor-not-allowed">
-              {busy ? 'Loading and compiling...' : s.moduleLoaded ? `Reload ${s.currentId}` : `Load ${s.currentId}`}
-            </button>
-            <span className={`text-base ${s.moduleLoaded ? 'text-pass font-semibold' : 'text-muted'}`}>
-              {s.moduleLoaded ? `${s.currentId} is loaded and compiled` : current?.status === 'ready' ? DOES[s.currentId] : ''}
-            </span>
-          </div>
-          {current && current.status !== 'ready' && (
-            <div className={`mt-4 border-l-4 px-4 py-3 text-sm bg-surface ${current.status === 'failed' ? 'border-fail' : 'border-warn'}`} role="status">
-              <div className="font-semibold">{current.status === 'subroutine' ? `${current.name} is tested through the program that calls it` : `${current.name} cannot run here`}</div>
-              <pre className="whitespace-pre-wrap font-mono text-[13px] mt-1">{current.reason}</pre>
-            </div>
-          )}
-          {current?.status === 'ready' && current.reason && <p className="mt-3 text-sm text-muted max-w-prose">{current.reason}</p>}
-          <div className="mt-4"><ErrorPanel error={err} onRetry={() => current && load(current)} /></div>
-          <CobolBot load={current?.status === 'ready' && !busy ? (to) => load(current, to) : null} />
+      <div className="mt-5 flex flex-col gap-5 xl:grid xl:grid-cols-2 xl:gap-6">
+        <div className="contents xl:flex xl:flex-col xl:gap-6 xl:min-w-0">
+          <section ref={drop} aria-label="Upload a program" className="scroll-my-3 border border-rule bg-surface">
+            <label onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+              onDrop={(e) => { e.preventDefault(); setOver(false); open(Array.from(e.dataTransfer.files)) }}
+              className={`m-3 px-4 py-5 flex items-center gap-5 border-2 border-dashed rounded-[4px] focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-2 ${busy ? 'opacity-70' : 'cursor-pointer hover:bg-tint'} ${over ? 'border-accent bg-tint' : 'border-rule'}`}>
+              <Mascot mood={mood} className="w-24 h-24 sm:w-32 sm:h-32 shrink-0" />
+              <span className="min-w-0">
+                <span className="block font-display text-2xl font-semibold leading-7">Upload your program</span>
+                <span className="block text-[15px] mt-1">Drop it here with its copybooks. LegacyGuard says which program it is.</span>
+                <span className="mt-3 inline-flex h-10 px-5 items-center rounded-[4px] bg-accent text-surface font-semibold">{busy === 'reading' ? 'Recognising the program…' : busy ? 'Loading and compiling…' : 'Choose files'}</span>
+                <input ref={input} type="file" multiple className="sr-only" disabled={!!busy} aria-label="Choose a program and its copybooks" onChange={(e) => { open(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+              </span>
+            </label>
+            {refusedFile ? <div className="mx-3 mb-3 border-l-4 border-l-fail bg-fail-bg px-3 py-2 text-sm" role="alert"><b className="text-fail">This file cannot be used.</b> {refusedFile}</div>
+              : err?.at === 'file' && <div className="mx-3 mb-3"><ErrorPanel error={err.error} onRetry={err.retry} /></div>}
+            <p className="mx-3 mb-3 text-sm border-l-4 border-warn pl-3">
+              {s.ai === 'Ollama'
+                ? `Analysis and test ideas use ${s.health?.models?.generation ?? 'a local model'} through Ollama on this machine or its private network. The source is not sent to a cloud service.`
+                : 'Uploading does not use Gemini. Analysis, test ideas and conversion send the source to Google Gemini on a free tier, so upload only code you are allowed to share.'}
+            </p>
+          </section>
+
+          <div ref={answer}><ProgramCard key={s.upload ? `${s.upload.name} ${s.upload.source.length} ${s.upload.what.match}` : s.currentId} upload={s.upload} id={s.currentId} loaded={s.moduleLoaded} busy={busy} opt={opt}
+            info={s.modules.find((m) => m.id === (s.upload ? s.upload.what.module : s.currentId))} hand={hand && { what: hand.what, length: hand.source.length }}
+            onTest={() => s.moduleLoaded ? nav('/analysis') : load(s.currentId, '/analysis')} onConvert={convert} onAskConvert={askConvert}
+            onOriginal={() => { const id = s.upload!.what.module!; s.setUpload(null); load(id) }} onUndo={undo} onAnother={() => input.current?.click()} /></div>
+          <div className="order-4 xl:order-none xl:flex-1"><CobolBot load={current?.status === 'ready' && !busy ? (to) => load(current.id, to) : null} /></div>
         </div>
 
-        <div className="min-w-0">
-          <div className="flex items-end gap-4 flex-wrap">
-            <h2 className="text-2xl font-semibold flex-1">CardDemo programs</h2>
-            <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a program" aria-label="Find a program"
-              className="h-9 w-52 px-3 border border-rule rounded-[3px] bg-surface text-sm" />
-          </div>
-          {s.modules.length > 0 && <p className="text-sm text-muted mt-1 mb-3">{ready} run here on GnuCOBOL. {count('subroutine')} is a subroutine, tested through the program that calls it. {standIn > 0 && `${standIn} need CICS, DB2, IMS or MQ and run on LegacyGuard's stand-in for those, not on a mainframe.`}{count('unsupported') > 0 && ` ${count('unsupported')} cannot run here.`}</p>}
-          <ErrorPanel error={s.modulesError} onRetry={s.refreshModules} />
-          <ul className="greenbar border border-rule bg-surface overflow-y-auto max-h-[30rem]">
-            {mods.map((m) => {
-              const sel = m.id === s.currentId
-              return (
-                <li key={m.id}>
-                  <button onClick={() => s.selectModule(m.id)} aria-pressed={sel}
-                    className={`w-full text-left flex items-center gap-4 px-4 py-2 ${sel ? 'bg-ink text-page' : 'hover:bg-tint'}`}>
-                    <span className="font-mono font-semibold w-24 shrink-0">{m.name}</span>
-                    <span className={`text-sm truncate flex-1 ${sel || m.status === 'ready' ? '' : 'text-muted'}`}>{m.status === 'ready' ? DOES[m.id] ?? 'Your upload' : m.reason.split('\n')[0]}</span>
-                    <Chip tone={TONE[m.status]}>{m.status}</Chip>
-                  </button>
-                </li>
-              )
-            })}
-            {s.modules.length === 0 && !s.modulesError && <li className="px-5 py-4 text-muted">Loading programs...</li>}
-            {s.modules.length > 0 && mods.length === 0 && <li className="px-5 py-4 text-muted">No program matches “{find}”.</li>}
-          </ul>
+        <div className="contents xl:flex xl:flex-col xl:gap-6 xl:min-w-0">
+          <section aria-label="Pick a program by hand" className="order-3 xl:order-none border border-rule bg-surface flex flex-col xl:flex-1 min-w-0">
+            <header className="px-4 pt-3 pb-3 border-b border-line">
+              <div className="flex items-center gap-x-4 gap-y-2 flex-wrap">
+                <h2 className="text-2xl font-semibold flex-1 whitespace-nowrap">Or pick a CardDemo program</h2>
+                <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a program" aria-label="Find a program"
+                  className="h-9 w-full sm:w-52 px-3 border border-rule rounded-[3px] bg-surface text-sm" />
+              </div>
+              {s.modules.length > 0 && <p className="text-sm text-muted mt-1.5">{count('ready')} run here on GnuCOBOL. {count('subroutine')} is a subroutine, tested through the program that calls it. {standIn > 0 && `${standIn} need CICS, DB2, IMS or MQ and run on LegacyGuard's stand-in for those, not on a mainframe.`}{count('unsupported') + count('failed') > 0 && ` ${count('unsupported') + count('failed')} cannot run here.`}</p>}
+            </header>
+            {s.modulesError && <div className="p-3"><ErrorPanel error={s.modulesError} onRetry={s.refreshModules} /></div>}
+            <div className="relative h-80 xl:h-auto xl:flex-1 xl:min-h-52">
+              <ul ref={list} className="greenbar absolute inset-0 overflow-y-auto">
+                {q && mods.length === 0 && s.modules.length > 0 && <li className="px-4 py-2.5 text-sm"><b>No program matches “{find}”.</b> These are all of them:</li>}
+                {(mods.length ? mods : all).map((m) => <Row key={m.id} m={m} sel={m.id === s.currentId} busy={!!busy} onPick={() => pick(m.id)} />)}
+                {q && mods.length > 0 && mods.length < all.length && <li className="px-4 py-2.5 text-sm"><b>{mods.length} {mods.length > 1 ? 'match' : 'matches'} “{find}”.</b> The others:</li>}
+                {q && mods.length > 0 && all.filter((m) => !mods.includes(m)).map((m) => <Row key={m.id} m={m} sel={m.id === s.currentId} busy={!!busy} onPick={() => pick(m.id)} />)}
+                {s.modules.length === 0 && !s.modulesError && <li className="px-4 py-4 text-muted">Loading programs…</li>}
+              </ul>
+            </div>
+            <footer className="px-4 py-3 border-t border-line space-y-3">
+              <div className="flex items-center gap-x-4 gap-y-2 flex-wrap">
+                <button onClick={() => { s.setUpload(null); load(s.currentId, '/analysis') }} disabled={!!busy || current?.status !== 'ready'}
+                  className="h-12 px-6 rounded-[3px] bg-accent text-surface text-lg font-display font-semibold hover:bg-ink disabled:opacity-40 disabled:cursor-not-allowed">
+                  {busy === 'loading' ? 'Loading and compiling…' : s.moduleLoaded ? `Reload ${s.currentId}` : `Load ${s.currentId}`}
+                </button>
+                <span className={s.moduleLoaded ? 'text-pass font-semibold' : 'text-sm text-muted'}>{s.moduleLoaded ? `${s.currentId} is loaded and compiled` : 'Compiles it and opens Analysis, which asks ' + s.ai}</span>
+              </div>
+              {err?.at === 'list' && <ErrorPanel error={err.error} onRetry={err.retry} />}
+            </footer>
+          </section>
+          <div className="order-5 xl:order-none"><FactsPanel /></div>
         </div>
       </div>
-      <h2 className="text-2xl font-semibold mt-10 mb-1">Your own batch program</h2>
-      <p className="text-sm text-muted max-w-2xl">
-        Select the program and the copybooks it uses together. LegacyGuard reads its files from its own SELECT and FD entries,
-        compiles it, and says exactly what is missing if it cannot run it.
-      </p>
-      <p className="text-sm max-w-2xl mt-1.5 border-l-4 border-warn pl-3">
-        {s.ai === 'Ollama'
-          ? `Analysis and test ideas use ${s.health?.models?.generation ?? 'a local model'} through Ollama on this machine or its private network. The source is not sent to a cloud service.`
-          : 'Analysis and test ideas send the source to Google Gemini on a free tier. Upload only code you are allowed to share.'}
-      </p>
-      <label className="mt-3 flex items-center gap-3 text-sm text-muted">
-        <span>Program and copybooks</span>
-        <input type="file" multiple accept=".cbl,.cob,.cpy,.txt" disabled={busy}
-          onChange={(e) => e.target.files?.length && upload(Array.from(e.target.files))}
-          className="text-sm file:mr-3 file:h-8 file:px-3 file:rounded-[4px] file:border file:border-rule file:bg-surface file:text-ink file:font-medium hover:file:bg-page" />
-      </label>
-      <p className="mt-3 text-sm">To turn old code into another language, use <Link className="text-accent underline font-semibold" to="/translate">Convert code</Link>.</p>
-      <p className="mt-10 text-sm text-muted max-w-xl">
+      <p className="mt-5 text-sm text-muted">
         The programs are from <a className="text-accent underline" href="https://github.com/aws-samples/aws-mainframe-modernization-carddemo" target="_blank" rel="noreferrer">AWS CardDemo</a>, Apache-2.0.
       </p>
     </div>
+  )
+}
+
+function Row({ m, sel, busy, onPick }: { m: ModuleInfo; sel: boolean; busy: boolean; onPick: () => void }) {
+  return (
+    <li>
+      <button onClick={onPick} disabled={busy} aria-pressed={sel} className={`w-full text-left flex items-center gap-4 px-4 py-2 ${sel ? 'bg-ink text-page' : 'hover:bg-tint'}`}>
+        <span className="font-mono font-semibold w-24 shrink-0">{m.name}</span>
+        <span className={`text-sm min-w-0 flex-1 ${sel || m.status === 'ready' ? '' : 'text-muted'}`}>{m.status === 'ready' ? DOES[m.id] ?? 'Your upload' : m.reason.split('\n')[0]}</span>
+        <Chip tone={TONE[m.status]}>{m.status}</Chip>
+      </button>
+    </li>
   )
 }

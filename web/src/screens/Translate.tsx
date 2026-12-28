@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ApiError, api, type AnyLanguage, type AnyTest, type Recognised, type TranslateJob, type TranslateOptions } from '../api'
+import { ApiError, api, type AnyTest, type Recognised, type TranslateJob, type TranslateOptions } from '../api'
 import { useStore } from '../store'
-import { DOES } from './Home'
+import { Lang, ReadsWrites, describe, notHere, readFiles, type Handover } from '../recognised'
 import { Button, Chip, Empty, ErrorPanel, Panel } from '../ui'
 
 const FIELD = 'h-9 px-2 rounded-[4px] border border-rule bg-surface text-sm'
@@ -21,32 +21,27 @@ export function verdict(job: TranslateJob, target: string): { tone: 'pass' | 'fa
   return { tone: r.match ? 'pass' : 'fail', text: `${r.passed} of ${r.tests.length} tests match the original${fresh}` }
 }
 
-/** What the upload is, in plain words. */
-export function describe(w: Recognised, name: string): string {
-  if (!w.module || !w.match) return w.language === 'cobol' && w.program_id ? `${w.program_id}, a ${w.kind} of your own` : `A ${name} program`
-  const job = w.job ? `, run by the batch job ${w.job}` : ''
-  const how = w.match === 'same' ? '' : w.match === 'renamed' ? ` It has another name here${w.changed_lines ? ` and differs in ${w.changed_lines} line${w.changed_lines > 1 ? 's' : ''}` : ''}.`
-    : ` It is a changed copy: ${w.changed_lines} line${w.changed_lines > 1 ? 's differ' : ' differs'}.`
-  return `${w.module}, a ${w.kind} of AWS CardDemo${job}. ${DOES[w.module] ?? ''}${DOES[w.module] ? '.' : ''}${how}`
-}
+/** How the screen starts: empty, or with the program and the language chosen on Home. */
+export const startWith = (h: Handover | null) => ({ file: h?.name ?? '', books: h?.copybooks ?? {}, source: h?.source ?? '', what: h?.what ?? null, from: h?.what.language ?? 'cobol', to: h?.to ?? '' })
 
 /** Old code in, new code out: the program is recognised, and the original decides every expected output. */
 export default function Translate() {
-  const { ai } = useStore()
+  const { ai, handover, setHandover } = useStore()
+  const [first] = useState(() => startWith(handover))
   const [opt, setOpt] = useState<TranslateOptions | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [example, setExample] = useState('')
-  const [file, setFile] = useState('')
-  const [books, setBooks] = useState<Record<string, string>>({})
-  const [source, setSource] = useState('')
-  const [what, setWhat] = useState<Recognised | null>(null)
+  const [file, setFile] = useState(first.file)
+  const [books, setBooks] = useState<Record<string, string>>(first.books)
+  const [source, setSource] = useState(first.source)
+  const [what, setWhat] = useState<Recognised | null>(first.what)
   const [looking, setLooking] = useState(false)
-  const [from, setFrom] = useState('cobol')
-  const [to, setTo] = useState('')
+  const [from, setFrom] = useState(first.from)
+  const [to, setTo] = useState(first.to)
   const [mine, setMine] = useState<boolean | null>(null)
   const [target, setTarget] = useState('')
   const [inputs, setInputs] = useState('')
-  const [id, setId] = useState<string | null>(() => sessionStorage.getItem(LAST))
+  const [id, setId] = useState<string | null>(() => handover ? null : sessionStorage.getItem(LAST))
   const [job, setJob] = useState<TranslateJob | null>(null)
 
   const load = () => { setErr(null); api.translateOptions().then(setOpt).catch(setErr) }
@@ -70,7 +65,7 @@ export default function Translate() {
   }, [id])
 
   const running = job?.status === 'running' || (!!id && !job)
-  const fresh = () => { setErr(null); setTo(''); setMine(null); setTarget(''); setJob(null); setId(null); sessionStorage.removeItem(LAST) }
+  const fresh = () => { setErr(null); setTo(''); setMine(null); setTarget(''); setJob(null); setId(null); setHandover(null); sessionStorage.removeItem(LAST) }
 
   const recognise = async (name: string, text: string, copybooks: Record<string, string>) => {
     setLooking(true); setErr(null)
@@ -80,17 +75,14 @@ export default function Translate() {
       if (w.language) setFrom(w.language)
     } catch (e) { setErr(e); setWhat(null) } finally { setLooking(false) }
   }
-  const openOld = async (list: FileList | null) => {
-    const all = Array.from(list ?? [])
-    const main = all.find((f) => !/\.cpy$/i.test(f.name))
-    const added = Object.fromEntries(await Promise.all(all.filter((f) => f !== main).map(async (f) => [f.name, await f.text()])))
-    const copybooks = main ? added : { ...books, ...added }
-    setBooks(copybooks)
-    if (main) {
-      const text = await main.text()
-      fresh(); setExample(''); setFile(main.name); setSource(text)
-      await recognise(main.name, text, copybooks)
-    } else if (source) await recognise(file || 'program.cbl', source, copybooks)
+  const openOld = async (files: File[]) => {
+    if (!files.length) return
+    try {
+      const got = await readFiles(files, source && !example ? { name: file || 'program.cbl', source, copybooks: books } : null)
+      if (got.source !== source || example) { fresh(); setExample('') }
+      setFile(got.name); setBooks(got.copybooks); setSource(got.source)
+      await recognise(got.name, got.source, got.copybooks)
+    } catch (e) { setErr(e) }
   }
   const pick = (key: string) => {
     const e = opt?.examples.find((x) => x.id === key)
@@ -105,7 +97,7 @@ export default function Translate() {
         ...(example ? { example } : { source, source_language: from }), target_language: to,
         ...(mine ? { target_source: target } : {}), ...(tests.length && what?.check !== 'records' ? { tests } : {}),
       })
-      sessionStorage.setItem(LAST, r.job_id); setId(r.job_id)
+      sessionStorage.setItem(LAST, r.job_id); setId(r.job_id); setHandover(null)
     } catch (e) { setErr(e) }
   }
 
@@ -114,7 +106,7 @@ export default function Translate() {
   const langName = (l: string) => opt.languages.find((x) => x.id === l)?.name ?? l
   const ex = opt.examples.find((e) => e.id === example)
   const known = !!ex || !!what?.check || (!!what && what.language === null)
-  const allowed = own || !!ex || (what?.match === 'same')
+  const refused = ex || !what ? '' : notHere(opt, what, source.length)
   const done = job && job.status !== 'running' ? job.result : null
   const oldText = source || job?.source || ''
 
@@ -126,7 +118,7 @@ export default function Translate() {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
         <Panel title="Old code" actions={
           <label className={`h-9 px-4 rounded-[4px] border border-accent bg-accent text-surface text-sm font-semibold inline-flex items-center whitespace-nowrap focus-within:outline-2 ${running ? 'opacity-40' : 'cursor-pointer hover:bg-ink'}`}>Upload a file
-            <input type="file" multiple className="sr-only" disabled={running} onChange={(e) => { openOld(e.target.files); e.target.value = '' }} />
+            <input type="file" multiple className="sr-only" disabled={running} onChange={(e) => { openOld(Array.from(e.target.files ?? [])); e.target.value = '' }} />
           </label>}>
           <div className="flex items-center gap-4 flex-wrap px-4 py-3 border-b border-line">
             <label className="flex items-center gap-2 text-sm font-medium">Or an example
@@ -167,8 +159,8 @@ export default function Translate() {
                       <textarea wrap="off" className={`${CODE} mt-1 border border-line`} rows={5} value={inputs} disabled={running} spellCheck={false} onChange={(e) => setInputs(e.target.value)} /></label>
                   </details>
                 )}
-                {!allowed && <p className="text-sm text-warn">This server converts only the examples and unchanged CardDemo programs. To convert your own code, run LegacyGuard on your computer with LG_OWN_CODE=1.</p>}
-                {to && mine !== null && <Button onClick={start} disabled={running || !allowed || (mine && !target.trim())}>{running ? 'Working…' : mine ? `Check the ${langName(to)} code` : `Write the ${langName(to)} code and check it`}</Button>}
+                {refused && <p className="text-sm text-warn">{refused}</p>}
+                {to && mine !== null && <Button onClick={start} disabled={running || !!refused || (mine && !target.trim())}>{running ? 'Working…' : mine ? `Check the ${langName(to)} code` : `Write the ${langName(to)} code and check it`}</Button>}
               </div>}
               {mine && !done && (
                 <>
@@ -193,22 +185,11 @@ export default function Translate() {
   )
 }
 
-function Lang({ label, value, onChange, languages, disabled, choose }: { label: string; value: string; onChange: (v: string) => void; languages: AnyLanguage[]; disabled: boolean; choose?: boolean }) {
-  return (
-    <label className="block"><span className="font-semibold block mb-1.5">{label}</span>
-      <select className={`${FIELD} min-w-48`} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
-        {choose && <option value="" disabled>Choose a language</option>}
-        {languages.map((l) => <option key={l.id} value={l.id} disabled={!l.ready} title={l.reason}>{l.name}{l.ready ? '' : ' (not on this server)'}</option>)}
-      </select>
-    </label>
-  )
-}
-
 function Known({ what, name }: { what: Recognised; name: string }) {
   return (
     <div className="px-4 py-3 border-b border-line text-sm space-y-1.5">
       {what.language ? <p><Chip tone="accent">Recognised</Chip> <b>{describe(what, name)}</b></p> : <p className="text-warn font-semibold">{what.reason}</p>}
-      {(what.reads.length > 0 || what.writes.length > 0) && <p className="text-muted">Reads <span className="font-mono">{what.reads.join(', ') || 'no files'}</span>. Writes <span className="font-mono">{what.writes.join(', ') || 'no files, it prints'}</span>.</p>}
+      <ReadsWrites what={what} />
       {what.language && what.reason && <p className="text-warn font-semibold whitespace-pre-wrap">{what.reason}</p>}
     </div>
   )

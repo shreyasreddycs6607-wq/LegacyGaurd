@@ -3,13 +3,18 @@ import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { ApiError, type ModuleInfo, type Trace, type Recognised, type TranslateJob } from './api'
-import { BotAnswer, Mascot, STARTERS, needsProgram } from './CobolBot'
+import { ApiError, type ModuleInfo, type Trace, type Recognised, type TranslateJob, type TranslateOptions } from './api'
+import { BotAnswer, STARTERS, needsProgram } from './CobolBot'
 import { Answer, pieces, promptsFor, screenOf } from './Copilot'
 import { sortModules } from './screens/Home'
 import { firstValueDiff, traceUrl } from './screens/Parity'
 import { nearest, parseSpan, span, testsAt } from './screens/Trace'
-import { describe as describeUpload, splitInputs, verdict } from './screens/Translate'
+import FactsPanel from './FactsPanel'
+import { TOPICS } from './facts'
+import Mascot from './Mascot'
+import ProgramCard, { Convert } from './ProgramCard'
+import { describe as describeUpload, nextStep, notHere, planFor, readFiles, toFiles, type Upload } from './recognised'
+import { splitInputs, startWith, verdict } from './screens/Translate'
 import { Button, Chip, ErrorPanel, Meter } from './ui'
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el)
@@ -273,9 +278,143 @@ describe('CobolBot', () => {
     expect(show({ source: 'model', model: 'small' }, true)).toContain('Written by small')
   })
 
-  it('has a mascot that shows when it is thinking', () => {
-    expect(html(<Mascot thinking />)).toContain('bot-thinking')
-    expect(html(<Mascot />)).not.toContain('bot-thinking')
+  it('has a mascot with four moods, hidden from screen readers and still when motion is not wanted', () => {
+    const faces = (['idle', 'reading', 'happy', 'worried'] as const).map((mood) => html(<Mascot mood={mood} />))
+    expect(new Set(faces).size).toBe(4)
+    for (const f of faces) { expect(f).toContain('aria-hidden="true"'); expect(f).not.toMatch(/<image|href=/) }
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) { \.bot \* { animation: none !important; } }/)
+  })
+})
+
+describe('Home: an uploaded program', () => {
+  const what = (r: Partial<Recognised>): Recognised => ({ language: 'cobol', module: 'CBACT04C', match: 'same', changed_lines: 0, program_id: 'CBACT04C', kind: 'batch program', job: 'INTCALC',
+    reads: ['TCATBALF'], writes: ['TRANSACT'], check: 'records', reason: '', contract: null, ...r })
+  const RENAMED = { match: 'renamed', program_id: 'MYINT01' } as const, OWN = { match: null, program_id: 'MYBATCH', module: 'MYBATCH', job: null } as const
+  const CICS = { module: null, match: null, program_id: 'MYSCR', kind: 'online program (CICS)', check: null, reason: 'It works with screens and CICS.' } as const
+  const opt: TranslateOptions = { examples: [], own_code: true, max_source: 60000, languages: [{ id: 'rust', name: 'Rust', ext: '.rs', ready: true, reason: '' }, { id: 'csharp', name: 'C#', ext: '.cs', ready: false, reason: 'the .NET SDK is not installed on this server.' }] }
+  const no = () => {}
+  const card = (r: Partial<Recognised> | null, more: object = {}) => {
+    const upload: Upload | null = r && { name: 'my.cbl', source: 'x', copybooks: {}, what: what(r), before: 'CBACT01C', wasLoaded: false }
+    const id = r?.module ?? 'CBACT04C'
+    return html(<ProgramCard upload={upload} id={id} info={{ id, name: id, status: 'ready', reason: '' }} loaded busy="" opt={opt} hand={null}
+      onTest={no} onConvert={no} onAskConvert={no} onOriginal={no} onUndo={no} onAnother={no} {...more} />)
+  }
+
+  it('is loaded by itself only when it is the bundled program or a batch program of their own', () => {
+    expect(planFor(what({}))).toBe('load')
+    expect(planFor(what(RENAMED))).toBe('load')
+    expect(planFor(what({ ...RENAMED, changed_lines: 3 }))).toBe('ask')
+    expect(planFor(what({ match: 'changed', changed_lines: 1 }))).toBe('ask')
+    expect(planFor(what(OWN))).toBe('upload')
+    expect(planFor(what(CICS))).toBe('stuck')
+    expect(planFor(what({ language: 'python', module: null, match: null, check: 'console' }))).toBe('convert')
+    expect(planFor(what({ language: null, module: null, match: null, check: null }))).toBe('language')
+  })
+
+  it('same: says what it is, what it reads and writes, how it matched, and offers Undo', () => {
+    const out = card({})
+    for (const t of ['Recognised CBACT04C', 'Calculates monthly interest', 'TCATBALF', 'TRANSACT', 'Matched by its code', 'loaded and compiled', 'Undo', 'Choose another', 'What do you want to do?', 'Test this program', 'Convert it to another language']) expect(out).toContain(t)
+    expect(card({}, { loaded: false })).not.toContain('loaded and compiled')
+  })
+
+  it('changed, or renamed with changed lines: counts them, loads nothing and asks', () => {
+    for (const r of [{ match: 'changed', changed_lines: 1 }, { ...RENAMED, changed_lines: 1 }] as const) {
+      const out = card(r)
+      expect(out).toMatch(/1 line/)
+      for (const t of ['did not load the original', 'Use the original CardDemo version', 'Convert my version']) expect(out).toContain(t)
+      for (const t of ['loaded and compiled', 'Test this program', 'Undo']) expect(out).not.toContain(t)
+    }
+  })
+
+  it('a batch program of their own is loaded as an upload', () => {
+    const out = card(OWN)
+    for (const t of ['Recognised MYBATCH', 'A batch program of your own.', 'not one of the CardDemo programs', 'MYBATCH is loaded and compiled', 'Test this program']) expect(out).toContain(t)
+  })
+
+  it('CICS, DB2, IMS or MQ: the server says why, and conversion is not offered', () => {
+    const own = card(CICS)
+    expect(own).toContain('An online program (CICS) of your own.')
+    expect(own).toContain('It works with screens and CICS.')
+    expect(own).not.toContain('What do you want to do?')
+    const known = card({ module: 'COSGN00C', check: null, kind: 'online program (CICS)', reason: 'Not converted here yet.' })
+    expect(known).toContain('Test this program')
+    expect(known).toContain('Not converted here yet.')
+    expect(known).not.toContain('Convert it to')
+  })
+
+  it('not COBOL: goes straight to the language question. Unknown: says what to do', () => {
+    const py = card({ language: 'python', module: null, match: null, program_id: null, check: 'console' })
+    expect(py).toContain('Which language do you want to convert it to?')
+    expect(py).not.toContain('Test this program')
+    expect(card({ language: null, module: null, match: null, program_id: null, check: null })).toContain('Use the usual ending')
+  })
+
+  it('names the missing copybook', () => {
+    expect(nextStep('cobc could not compile a.cbl:\nA.cbl:10: error: CUSTREC: No such file or directory')).toContain('CUSTREC.cpy')
+    expect(nextStep('A copybook is missing: AA, BB. Upload it with the program.')).toContain('AA.cpy, BB.cpy')
+    expect(nextStep('cobc could not compile a.cbl:\nsyntax error')).toContain('Correct the lines')
+  })
+
+  it('reads the program with its copybooks, and refuses files it cannot use', async () => {
+    const f = (n: string, t: string) => new File([t], n)
+    const got = await readFiles([f('REC.cpy', 'c'), f('a.cbl', 'p')])
+    expect(got).toEqual({ name: 'a.cbl', source: 'p', copybooks: { 'REC.cpy': 'c' } })
+    expect((await readFiles([f('B.cpy', 'b')], got)).copybooks).toEqual({ 'REC.cpy': 'c', 'B.cpy': 'b' })
+    expect(toFiles({ ...got, name: 'old.txt' }).map((x) => x.name)).toEqual(['old.txt.cbl', 'REC.cpy'])
+    await expect(readFiles([f('e.cbl', '')])).rejects.toThrow('e.cbl is empty')
+    await expect(readFiles([f('big.cbl', 'x'.repeat(1_000_001))])).rejects.toThrow('larger than 1 MB')
+    await expect(readFiles([f('a.cbl', 'x'), f('b.cbl', 'x')])).rejects.toThrow('one program at a time')
+    await expect(readFiles([f('only.cpy', 'x')])).rejects.toThrow('only a copybook')
+    await expect(readFiles([f('a.out', 'a\0b')])).rejects.toThrow('not a text file')
+  })
+
+  it('a program picked by hand can be loaded and tested; one that cannot run says why', () => {
+    const out = card(null, { loaded: false })
+    for (const t of ['Not loaded yet', 'Test this program', 'Convert it to another language']) expect(out).toContain(t)
+    const sub = card(null, { loaded: false, info: { id: 'CBSTM03B', name: 'CBSTM03B', status: 'subroutine', reason: 'Called by CBSTM03A.' } })
+    expect(sub).toContain('Called by CBSTM03A.')
+    expect(sub).not.toContain('Test this program')
+  })
+
+  it('the language list comes from the server, and one it cannot run is disabled with the reason', () => {
+    const out = html(<Convert languages={opt.languages} ready refused="" disabled={false} onConvert={no} />)
+    expect(out).toMatch(/<option value="rust">Rust<\/option>/)
+    expect(out).toMatch(/<option value="csharp" disabled="">C#: the \.NET SDK is not installed/)
+    expect(html(<Convert languages={opt.languages} ready refused="Not here." disabled={false} onConvert={no} />)).not.toContain('<select')
+  })
+
+  it('a server that takes no own code converts unchanged CardDemo programs only', () => {
+    const closed = { ...opt, own_code: false }
+    expect(notHere(closed, what({}))).toBe('')
+    expect(notHere(closed, what({ match: 'changed', changed_lines: 1 }))).toContain('only the examples and unchanged CardDemo programs')
+    expect(notHere(opt, what(CICS))).toBe(CICS.reason)
+    expect(notHere(opt, what({}), 100_000)).toBe('')
+    expect(notHere(opt, what({ check: 'console' }), 100_000)).toContain('60,000')
+  })
+
+  it('Convert code starts with the file, copybooks, program and language from Home', () => {
+    const w = what({ language: 'python', check: 'console' })
+    expect(startWith({ name: 'a.py', source: 'print(1)', copybooks: { X: 'y' }, what: w, to: 'rust' })).toEqual({ file: 'a.py', source: 'print(1)', books: { X: 'y' }, what: w, from: 'python', to: 'rust' })
+    expect(startWith(null)).toEqual({ file: '', source: '', books: {}, what: null, from: 'cobol', to: '' })
+  })
+})
+
+describe('Small change, big cost', () => {
+  it('every item has a year or date and a source link', () => {
+    for (const { items } of TOPICS) for (const f of items) {
+      expect(f.title && f.year && f.text && f.source).toBeTruthy()
+      for (const u of [f.url, f.more?.url ?? f.url]) expect(new URL(u).protocol).toBe('https:')
+    }
+    expect(TOPICS.map((t) => t.items.length)).toEqual([7, 3, 6])
+    for (const f of TOPICS[1].items) expect(f.year).toMatch(/^\d{1,2} \w+ 20\d\d$/)
+  })
+
+  it('shows all items of a topic at once, with a button for each topic', () => {
+    TOPICS.forEach((t, i) => {
+      const out = html(<FactsPanel start={i} />)
+      expect(out.match(/<li/g)).toHaveLength(t.items.length)
+      expect(out.match(/aria-pressed/g)).toHaveLength(3)
+    })
   })
 })
 

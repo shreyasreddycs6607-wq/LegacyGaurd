@@ -215,3 +215,11 @@ def test_an_empty_model_answer_is_not_shown(client):
     gc._client = says("  ")
     d = ask(client, "hello").json()
     assert d["answer"] == bot.TOPICS["about"][2] and "empty" in d["problem"]
+
+
+def test_what_it_says_about_home_is_on_the_screen():
+    """The upload once moved and the bot kept sending people to its old place."""
+    home = (ROOT / "web/src/screens/Home.tsx").read_text(encoding="utf8")
+    said = bot.TOPICS["own"][2] + bot.DEFLECT["code"][0]
+    assert said.count("**Upload your program** at the top of this page") == 2 and "Your own batch program" not in said
+    assert home.index("Upload your program") < home.index("Or pick a CardDemo program")

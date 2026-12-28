@@ -20,7 +20,7 @@ SCREENS = {"analysis": ("Analysis", "/analysis"), "generate": ("Generate tests",
 # The figures are checked against the parser, the program list and eval/results.md in tests/test_cobolbot.py.
 TOPICS = {
     "how": ("How do I test a program?", r"\bhow (?:do|can|should|would) (?:i|we|you)\b.*\b(?:test|start|use|begin)|get(?:ting)? started|where (?:do|should) i (?:start|begin)|next step|workflow",
-            "- Pick a program in the list and click **Load**.\n"
+            "- Upload a program, or pick one in the list and click **Load**.\n"
             "- **Analysis** explains its paragraphs and decisions.\n"
             "- **Generate tests** proposes inputs. The original program, run on GnuCOBOL, gives every expected output.\n"
             "- **Review** is where you accept or reject each test.\n"
@@ -36,7 +36,7 @@ TOPICS = {
               "When Gemini is busy, the app tries again and tells you why it failed. Tests you already have are kept. In **Replay mode** the app uses only saved replies, and says so at the top.",
               ["generate"], ["limits", "who", "how"]),
     "own": ("Can I use my own code?", r"\bmy own\b|\bown (?:code|program|file)|upload|\bmy (?:cobol|program|code|file)|lg_own_code|confidential|private",
-            "Yes, for COBOL batch programs. Use **Your own batch program** at the bottom of this page and add its copybooks. The source goes to Gemini's free tier, so upload only code you may share.\n"
+            "Yes, for COBOL batch programs. Use **Upload your program** at the top of this page and add its copybooks in the same upload. LegacyGuard says which program it is; that step does not use Gemini. Analysis and test ideas do: the source goes to Gemini's free tier, so upload only code you may share.\n"
             "**Convert code** on the live site takes only the examples and unchanged CardDemo batch programs. To convert your own code, run LegacyGuard yourself with `LG_OWN_CODE=1`.",
             ["translate"], ["how", "limits", "convert"]),
     "rounding": ("Show the rounding bug example", r"round|truncat|12\.5|1000\.40|planted|\bbug",
@@ -53,7 +53,7 @@ TOPICS = {
                  ["portfolio"], ["limits", "own", "cbact04c"]),
     "cbact04c": ("What does CBACT04C do?", r"cbact04c|interest calc",
                  "**CBACT04C** is the interest calculator, and our main example. It reads each account's balances, looks up the interest rate, and writes one interest transaction for each balance.\n"
-                 "It has 652 lines, 22 paragraphs, 46 decisions and 92 branch arms. Click **Load CBACT04C** above, then open **Analysis** to read what each part does.",
+                 "It has 652 lines, 22 paragraphs, 46 decisions and 92 branch arms. Click **Load CBACT04C** on this page, then open **Analysis** to read what each part does.",
                  ["analysis", "generate"], ["rounding", "how", "results"]),
     "results": ("What are the measured results?", r"result|coverage|how (?:good|well|accurate|long|fast)|percent|\bscore|evaluation|benchmark",
                 "- **13 batch programs, 22 December, one run each:** the tests ran 99.0% of the lines and 94.6% of the branches. They caught 11 of 13 planted bugs.\n"
@@ -99,7 +99,7 @@ PROMISE = re.compile(r"\bguar[a]nt|\bequival[e]n|\bprove\b.*\bcorrect", re.I)
 DEFLECT = {
     "write": ("I do not write or change code here. **Convert code** turns a program into another language and checks it by running both versions.", ["translate"], ["convert", "own", "how"]),
     "run": ("I cannot run anything for you. Load a program, and **Generate tests** runs it on GnuCOBOL.", ["generate"], ["how", "programs", "screens"]),
-    "code": ("Please do not paste code here. Use **Your own batch program** below to upload COBOL, or open **Convert code**. Nothing you pasted was sent to an AI model.", ["translate"], ["own", "convert", "how"]),
+    "code": ("Please do not paste code here. Use **Upload your program** at the top of this page, or open **Convert code**. Nothing you pasted was sent to an AI model.", ["translate"], ["own", "convert", "how"]),
     "off": ("I only know the LegacyGuard website. Ask me what a screen does, which programs work, or what to click next.", ["portfolio"], START[:3]),
 }
 

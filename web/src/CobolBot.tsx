@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, api, type BotReply } from './api'
 import { Answer } from './Copilot'
+import Mascot from './Mascot'
 import { useStore } from './store'
 
 type Turn = { role: 'user'; text: string } | { role: 'cobolbot'; text: string; reply: BotReply }
@@ -47,9 +48,9 @@ export default function CobolBot({ load }: { load: ((to: string) => void) | null
   const chips = last?.role === 'cobolbot' ? last.reply.chips : STARTERS
   const pill = 'px-3 py-1.5 rounded-full border border-accent text-accent text-sm font-medium text-left hover:bg-tint disabled:opacity-40'
   return (
-    <section ref={panel} aria-label="CobolBot" className="mt-6 border border-rule bg-surface scroll-mt-4 scroll-mb-20">
+    <section ref={panel} aria-label="CobolBot" className="h-full flex flex-col border border-rule bg-surface scroll-mt-4 scroll-mb-20">
       <header className="flex items-center gap-3 px-4 py-2 border-b border-line">
-        <Mascot thinking={busy} className="w-12 h-12 shrink-0" />
+        <Mascot mood={busy ? 'reading' : err ? 'worried' : 'idle'} className="w-12 h-12 shrink-0" />
         <div className="flex-1 min-w-0">
           <h2 className="text-xl font-semibold leading-6">CobolBot</h2>
           <p className="text-sm text-muted">Your guide to this website</p>
@@ -57,7 +58,7 @@ export default function CobolBot({ load }: { load: ((to: string) => void) | null
         {(talk.length > 0 || err) && <button onClick={clear} className="text-sm text-accent underline">Clear chat</button>}
       </header>
 
-      <div ref={log} aria-live="polite" className="relative px-4 py-4 space-y-4 overflow-y-auto max-h-96">
+      <div ref={log} aria-live="polite" className="relative px-4 py-4 space-y-4 overflow-y-auto max-h-96 flex-1">
         <Said><p className="text-[15px] leading-6">Hi, I'm CobolBot. I can show you what LegacyGuard does and which screen to open next.</p></Said>
         {talk.map((t, i) => t.role === 'user'
           ? <p key={i} ref={i >= talk.length - 2 ? asked : undefined} className="ml-auto w-fit max-w-[80%] px-3 py-2 rounded-[4px] bg-tint text-[15px] break-words">{t.text}</p>
@@ -88,7 +89,7 @@ export default function CobolBot({ load }: { load: ((to: string) => void) | null
 }
 
 function Said({ children, thinking = false }: { children: React.ReactNode; thinking?: boolean }) {
-  return <div className="flex items-start gap-3"><Mascot thinking={thinking} className="w-8 h-8 shrink-0" /><div className="min-w-0 flex-1 pt-1">{children}</div></div>
+  return <div className="flex items-start gap-3"><Mascot mood={thinking ? 'reading' : 'idle'} className="w-9 h-9 shrink-0" /><div className="min-w-0 flex-1 pt-1">{children}</div></div>
 }
 
 /** One answer with the screens it names. A screen that needs a program loads the chosen one on the way. */
@@ -107,23 +108,5 @@ export function BotAnswer({ reply, loaded, program, load }: { reply: BotReply; l
       )}
       {reply.source === 'model' && <p className="mt-2 text-xs text-muted">Written by {reply.model} from LegacyGuard's own facts.</p>}
     </>
-  )
-}
-
-/** A coding agent built from the things this site is about: a terminal visor for a face, a punch card for a body. */
-export function Mascot({ thinking = false, className }: { thinking?: boolean; className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" aria-hidden="true" className={`bot ${thinking ? 'bot-thinking' : ''} ${className ?? ''}`}>
-      <path d="M24 9V4.5" stroke="var(--color-ink)" strokeWidth="2" strokeLinecap="round" />
-      <circle className="bot-lamp" cx="24" cy="4" r="2.5" fill="var(--color-accent)" />
-      <path d="M4.5 17v6M43.5 17v6" stroke="var(--color-accent)" strokeWidth="3" strokeLinecap="round" />
-      <rect x="7" y="9" width="34" height="22" rx="6" fill="var(--color-ink)" />
-      <rect x="10.5" y="12.5" width="27" height="15" rx="3.5" fill="#0c1812" stroke="var(--color-map-hit)" strokeWidth="1" />
-      <g className="bot-eyes" fill="#7fe0a3"><rect x="16" y="16" width="4" height="6" rx="1.5" /><rect x="28" y="16" width="4" height="6" rx="1.5" /></g>
-      <path className="bot-mouth" d="M21.5 24.7h5" stroke="#7fe0a3" strokeWidth="1.5" strokeLinecap="round" />
-      <g className="bot-dots" fill="#7fe0a3"><circle cx="17" cy="20" r="2" /><circle cx="24" cy="20" r="2" /><circle cx="31" cy="20" r="2" /></g>
-      <path d="M14.5 33H35v12.5H11v-9z" fill="var(--color-card)" stroke="var(--color-card-edge)" strokeWidth="1" />
-      <path d="m18.5 36.5-3 2.8 3 2.8M29.5 36.5l3 2.8-3 2.8M25.4 35.8l-2.8 7" fill="none" stroke="var(--color-ink)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   )
 }

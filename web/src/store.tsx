@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, moduleRef, type Analysis, type Coverage, type Health, type Job, type ModuleInfo, type ParityReport } from './api'
+import type { Handover, Upload } from './recognised'
 
 type Snap = { source: string | null; moduleLoaded: boolean; analysis: Analysis | null; jobId: string | null
   job: Job | null; accepted: number; parity: ParityReport | null; reportReady: boolean }
@@ -17,7 +18,15 @@ type Store = {
   refreshHealth: () => void
   source: string | null
   moduleLoaded: boolean
-  setLoaded: (source: string) => void
+  /** `quiet`: the app loaded it by itself, so nothing that could reach the AI model may follow until the person asks. */
+  setLoaded: (source: string, quiet?: boolean) => void
+  /** Take back a load: the program is not loaded any more, and the one chosen before is chosen again. */
+  unload: (before: string) => void
+  /** The file opened on Home, and the one on its way to Convert code. Both stay in this browser's memory. */
+  upload: Upload | null
+  setUpload: (u: Upload | null) => void
+  handover: Handover | null
+  setHandover: (h: Handover | null) => void
   analysis: Analysis | null
   setAnalysis: (a: Analysis) => void
   job: Job | null
@@ -61,6 +70,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [coverage, setCoverage] = useState<Coverage | null>(null)
   const [parity, setParity] = useState<ParityReport | null>(null)
   const [reportReady, setReportReady] = useState(false)
+  const [upload, setUpload] = useState<Upload | null>(null)
+  const [handover, setHandover] = useState<Handover | null>(null)
+  const quiet = useRef('')
 
   const refreshHealth = useCallback(() => {
     api.health().then((h) => { setHealth(h); setHealthError(null) }).catch((e) => setHealthError(asApiError(e)))
@@ -85,6 +97,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setAccepted(snap?.accepted ?? 0)
     setParity(snap?.parity ?? null)
     setReportReady(snap?.reportReady ?? false)
+  }
+
+  const unload = (before: string) => {
+    localStorage.removeItem('lg.module.' + currentId)
+    setSource(null); setModuleLoaded(false); setAnalysis(null); setJobId(null); setJob(null); setAccepted(0); setParity(null); setReportReady(false)
+    selectModule(before)
+    delete saved.current[currentId]
   }
 
   useEffect(() => { refreshHealth(); const t = setInterval(refreshHealth, 10_000); return () => clearInterval(t) }, [refreshHealth])
@@ -112,7 +131,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // After a reload, rebuild the sidebar's progress from the server. A job means analysis already ran,
   // so analyze() returns the saved analysis without calling Gemini.
   useEffect(() => {
-    if (!moduleLoaded || !jobId) return
+    if (!moduleLoaded || !jobId || quiet.current === currentId) return
     let live = true
     api.analyze().then((a) => { if (live) setAnalysis((cur) => cur ?? a) }).catch(() => {})
     return () => { live = false }
@@ -165,7 +184,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value: Store = {
     modules, modulesError, refreshModules, currentId, selectModule,
     health, ai: health?.backend ?? 'Gemini', healthError, refreshHealth, source, moduleLoaded,
-    setLoaded: (s) => { setSource(s); setModuleLoaded(true); localStorage.setItem('lg.module.' + currentId, '1') },
+    // moduleRef, not currentId: the module may have been chosen a moment ago, in the same step
+    setLoaded: (s, byItself = false) => { quiet.current = byItself ? moduleRef.id : ''; setSource(s); setModuleLoaded(true); localStorage.setItem('lg.module.' + moduleRef.id, '1') },
+    unload, upload, setUpload, handover, setHandover,
     analysis, setAnalysis,
     job, jobId, jobError,
     startJob: (id) => { setJob(null); setJobId(id); localStorage.setItem('lg.job.' + currentId, id) },
