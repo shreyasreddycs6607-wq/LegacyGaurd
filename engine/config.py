@@ -16,8 +16,12 @@ LOCAL = _BACKEND == "ollama"
 # LG_BACKEND=openai uses OpenAI for one feature only, generating test inputs (engine/openai_client.py).
 # Analysis, baseline and suggested fixes stay on Gemini either way; see generation_model() below.
 OPENAI_BACKEND = _BACKEND == "openai"
+# Converting code (engine/translate.py). The lighter GENERATION_MODEL is asked when this one gives no answer.
+CONVERT_MODEL = os.getenv("LG_CONVERT_MODEL", "gemini-3.5-flash")
+# The Copilot. When this model cannot answer, GENERATION_MODEL is asked.
+CHAT_MODEL = os.getenv("LG_CHAT_MODEL", "gemini-3.5-flash")
 if LOCAL:
-    ANALYSIS_MODEL = GENERATION_MODEL = os.getenv("LG_OLLAMA_MODEL", "qwen2.5-coder:7b")
+    CONVERT_MODEL = CHAT_MODEL = ANALYSIS_MODEL = GENERATION_MODEL = os.getenv("LG_OLLAMA_MODEL", "qwen2.5-coder:7b")
 BASELINE_MODEL = GENERATION_MODEL
 OPENAI_MODEL = os.getenv("LG_OPENAI_MODEL", "gpt-5-nano")
 
@@ -29,6 +33,8 @@ def generation_model() -> str:
 
 # USD per 1M tokens (input, output). Fill from docs/models.md; free tier costs 0 in practice.
 PRICES = {
+    CHAT_MODEL: (0.30, 2.50),
+    CONVERT_MODEL: (0.30, 2.50),
     ANALYSIS_MODEL: (0.30, 2.50),
     GENERATION_MODEL: (0.10, 0.40),
     OPENAI_MODEL: (0.05, 0.40),  # placeholder; fill from OpenAI's pricing page

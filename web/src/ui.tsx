@@ -60,7 +60,7 @@ export function Empty({ children }: { children: ReactNode }) {
 const ERROR_TITLE: Record<ErrorCode, string> = {
   invalid_input: 'The request was rejected as invalid input',
   compile_error: 'GnuCOBOL could not compile the program',
-  gemini_unavailable: 'The AI model is unavailable (missing API key, quota reached, local model not running, or network error)',
+  gemini_unavailable: 'The AI model did not answer',
   replay_miss: 'Replay mode has no saved reply for this request',
   not_found: 'Not found',
   network: 'The LegacyGuard API is not reachable',

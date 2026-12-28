@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type ModuleInfo } from '../api'
 import { useStore } from '../store'
+import CobolBot from '../CobolBot'
 import PunchCard from '../PunchCard'
 import { Chip, ErrorPanel, SCOPE_LINE } from '../ui'
 
@@ -40,12 +41,12 @@ export default function Home() {
   const ready = count('ready')
   const standIn = s.modules.filter((m) => m.status === 'ready' && m.reason.includes('stand-in')).length
 
-  const load = async (m: ModuleInfo) => {
+  const load = async (m: ModuleInfo, to = '/analysis') => {
     setBusy(true); setErr(null)
     try {
       await api.loadSample(m.id)
       s.setLoaded((await api.source()).source)
-      nav('/analysis')
+      nav(to)
     } catch (e) { setErr(e) } finally { setBusy(false) }
   }
 
@@ -92,6 +93,7 @@ export default function Home() {
           )}
           {current?.status === 'ready' && current.reason && <p className="mt-3 text-sm text-muted max-w-prose">{current.reason}</p>}
           <div className="mt-4"><ErrorPanel error={err} onRetry={() => current && load(current)} /></div>
+          <CobolBot load={current?.status === 'ready' && !busy ? (to) => load(current, to) : null} />
         </div>
 
         <div className="min-w-0">

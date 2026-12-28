@@ -1,9 +1,14 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { ApiError, type ModuleInfo, type Recognised, type TranslateJob } from './api'
+import { ApiError, type ModuleInfo, type Trace, type Recognised, type TranslateJob } from './api'
+import { BotAnswer, Mascot, STARTERS, needsProgram } from './CobolBot'
+import { Answer, pieces, promptsFor, screenOf } from './Copilot'
 import { sortModules } from './screens/Home'
+import { firstValueDiff, traceUrl } from './screens/Parity'
+import { nearest, parseSpan, span, testsAt } from './screens/Trace'
 import { describe as describeUpload, splitInputs, verdict } from './screens/Translate'
 import { Button, Chip, ErrorPanel, Meter } from './ui'
 
@@ -203,4 +208,106 @@ describe('translate any program', () => {
     expect(verdict(job({ match: true, new_inputs: null }), 'Go')).toEqual({ tone: 'pass', text: '2 of 2 tests match the original' })
     expect(verdict(job({ build_error: 'x' }), 'Go').text).toBe('The Go program does not compile')
   })
+})
+
+describe('line by line', () => {
+  const map = (c: [number, number], p: [number, number]) => ({ cobol_lines: c, python_lines: p, paragraph: 'X', covered_by_tests: [] })
+  const maps = [map([188, 222], [80, 120]), map([464, 465], [23, 25]), map([462, 470], [111, 113])]
+
+  it('picks the narrowest counterpart, from either side', () => {
+    expect(nearest(maps, [464, 464])?.python_lines).toEqual([23, 25])
+    expect(nearest(maps, [467, 467])?.python_lines).toEqual([111, 113])
+    expect(nearest(maps, [112, 112], 'python_lines')?.cobol_lines).toEqual([462, 470])
+    expect(nearest(maps, [600, 600])).toBeNull()
+  })
+
+  it('reads and writes line ranges', () => {
+    expect(parseSpan('464-465')).toEqual([464, 465])
+    expect(parseSpan('12')).toEqual([12, 12])
+    for (const bad of [null, '', 'x', '1-2-3']) expect(parseSpan(bad)).toBeNull()
+    expect([span([3, 3]), span([3, 9])]).toEqual(['L3', 'L3-9'])
+  })
+
+  it('lists the tests on a line, those that found a wrong value first', () => {
+    const test = (id: string, lines_hit: number[]) => ({ id, lines_hit })
+    const t = { tests: [test('T001', [464]), test('T002', [464, 465]), test('T003', [9])],
+      failing: [{ test_id: 'T002', cobol_lines: [464, 465], steps: [] }] } as unknown as Trace
+    expect(testsAt(t, [464, 464]).map((x) => [x.id, x.wrong])).toEqual([['T002', true], ['T001', false]])
+  })
+
+  it('a difference on Parity links to its lines', () => {
+    const d = { test_id: 'T011', file: 'TRANSACT', record: 0, field: 'TRAN-AMT', expected: '12.50', actual: '12.51' }
+    expect(traceUrl(firstValueDiff([d])!, 'bug')).toBe('/trace?t=bug&lang=python&test=T011&file=TRANSACT&field=TRAN-AMT')
+  })
+})
+
+/** WCAG contrast of two #rrggbb colours. */
+function contrast(a: string, b: string) {
+  const lum = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    .reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0)
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p)
+  return (x + 0.05) / (y + 0.05)
+}
+
+describe('CobolBot', () => {
+  const reply = { answer: 'COBOL gives **12.50**.', links: [{ label: 'Parity check', to: '/parity' }, { label: 'All programs', to: '/portfolio' }], chips: [], source: 'facts' as const, model: null, problem: null }
+  const show = (r: Partial<typeof reply> | object, loaded: boolean) => html(<MemoryRouter><BotAnswer reply={{ ...reply, ...r }} loaded={loaded} program="CBACT04C" load={() => {}} /></MemoryRouter>)
+
+  it('offers first questions the server answers without a model', () => {
+    const server = readFileSync(join(__dirname, '../../engine/cobolbot.py'), 'utf8')
+    for (const q of STARTERS) expect(server).toContain(`("${q}"`)
+  })
+
+  it('links to a screen, and loads the program first where the screen needs one', () => {
+    expect(show({}, true)).toContain('href="/parity"')
+    const cold = show({}, false)
+    expect(cold).toContain('Load CBACT04C and open Parity check')
+    expect(cold).not.toContain('href="/parity"')
+    expect(cold).toContain('href="/portfolio"')
+    expect(needsProgram('/translate')).toBe(false)
+  })
+
+  it('says why no model answered, and which model wrote an answer', () => {
+    expect(show({ problem: 'No Gemini credentials' }, true)).toContain('No Gemini credentials')
+    expect(show({}, true)).not.toContain('saved facts')
+    expect(show({ source: 'model', model: 'small' }, true)).toContain('Written by small')
+  })
+
+  it('has a mascot that shows when it is thinking', () => {
+    expect(html(<Mascot thinking />)).toContain('bot-thinking')
+    expect(html(<Mascot />)).not.toContain('bot-thinking')
+  })
+})
+
+describe('Copilot', () => {
+  it('splits an answer into text, bold, code and cited lines', () => {
+    expect(pieces('Open **Review**: `A = 1` at [Lines 4–9, A-B] or [Line 7]. [note]').map((p) => p.kind)).toEqual(
+      ['text', 'bold', 'text', 'code', 'text', 'cite', 'text', 'cite', 'text'])
+  })
+
+  it('offers the question that fits the screen first, and always all four', () => {
+    expect(promptsFor('parity')[0]).toBe('Why did the parity test fail?')
+    expect(promptsFor(screenOf('/generate'))[0]).toBe('Which lines are still uncovered?')
+    for (const s of ['home', 'review', 'nowhere']) expect(new Set(promptsFor(s)).size).toBe(4)
+    expect([screenOf('/'), screenOf('/trace')]).toEqual(['home', 'trace'])
+  })
+
+  const c = (text: string, ok: boolean) => ({ text, start: 4, end: 9, paragraph: 'A-B', ok, problem: ok ? null : 'there is no paragraph X' })
+  it('makes a confirmed range clickable and crosses out a wrong one', () => {
+    const out = html(<Answer text="See [Lines 4-9, A-B] and [Lines 4-9, X]." show={() => {}} reply={{ answer: '', model: 'm', source: 'model', problem: null, citations: [c('[Lines 4-9, A-B]', true), c('[Lines 4-9, X]', false)] }} />)
+    expect(out).toMatch(/<button[^>]*>Lines 4-9, A-B<\/button>/)
+    expect(out).toContain('line-through')
+    expect(out).toContain('1 cited range is wrong')
+  })
+
+  it('says why when no model answered, and never escapes into HTML', () => {
+    const out = html(<Answer text="<img src=x>" show={() => {}} reply={{ answer: '', model: null, source: 'facts', problem: 'No API key.', citations: [] }} />)
+    expect(out).toContain('No API key.')
+    expect(out).not.toContain('<img')
+  })
+})
+
+it('text on a status background is readable (4.5 to 1), as on the Parity result', () => {
+  const colour = (name: string) => css.match(new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6})`))![1]
+  for (const s of ['pass', 'fail', 'warn']) for (const text of [s, 'ink']) expect(contrast(colour(text), colour(`${s}-bg`))).toBeGreaterThan(4.5)
 })

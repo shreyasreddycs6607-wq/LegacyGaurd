@@ -1,4 +1,5 @@
 """Generate -> run on GnuCOBOL -> measure -> send uncovered arms back. Up to MAX_ROUNDS."""
+import json
 import re
 import time
 from datetime import datetime, timezone
@@ -82,10 +83,41 @@ def record_run(test_id: str | None, source: str, result: dict, error: str | None
     return {"run_id": run_id, "outputs": outputs}
 
 
+def executable_of(mid: str) -> set[int]:
+    """The lines GnuCOBOL can run in a program, as its runs have shown them. Empty before the first run."""
+    row = db.query("SELECT lines FROM executable_lines WHERE module=?", (mid,))
+    if row:
+        return set(json.loads(row[0]["lines"]))
+    old = db.query("SELECT snapshot FROM jobs WHERE module=? AND snapshot IS NOT NULL ORDER BY job_id DESC LIMIT 1", (mid,))
+    return set(json.loads(old[0]["snapshot"]).get("executable") or []) if old else set()  # a database from before this table
+
+
+def remember_executable(mid: str, lines) -> None:
+    known = executable_of(mid)
+    if not set(lines) <= known:
+        db.execute("INSERT OR REPLACE INTO executable_lines (module, lines) VALUES (?,?)", (mid, db.dumps(sorted(known | set(lines)))))
+
+
+def suite_coverage(mid: str) -> dict:
+    """What the module's tests reach together: every test that was not rejected, generated or written by hand, each
+    by its latest run. The job's own figures leave out tests added after it finished."""
+    rows = db.query("SELECT t.id, t.provenance, r.lines_hit, r.arms_hit FROM tests t JOIN runs r ON r.test_id = t.id"
+                    " WHERE t.module=? AND t.decision != 'rejected' AND r.run_id ="
+                    " (SELECT MAX(run_id) FROM runs WHERE test_id = t.id)", (mid,))
+    hit = {n for r in rows for n in json.loads(r["lines_hit"] or "[]")}
+    covered = {a for r in rows for a in json.loads(r["arms_hit"] or "[]")}
+    executable = executable_of(mid)
+    s = coverage.summary(hit, covered, executable, coverage.module_arms(mid))
+    return {"tests": len(rows), "by_hand": sum(json.loads(r["provenance"] or "{}").get("source") == "engineer" for r in rows),
+            "line_pct": s["line_pct"] if rows else None, "arm_pct": s["arm_pct"] if rows else None,
+            "lines_hit": sorted(hit & executable), "executable": sorted(executable), "arms_covered": sorted(covered)}
+
+
 def execute_test(test_id: str, inputs: dict, target_arm: str, mid: str = "CBACT04C", result: dict | None = None) -> dict:
     """Encode, run on GnuCOBOL (unless it just ran: result), store the run, set Verified/Unverified."""
     result = result or run_test(encode_inputs(inputs, mid), module=mid)
     record_run(test_id, "legacyguard", result, mid=mid)
+    remember_executable(mid, result.get("executable", []))
     status = "verified" if target_arm in result["arms_hit"] else "unverified"
     db.execute("UPDATE tests SET status=? WHERE id=?", (status, test_id))
     return result
@@ -298,6 +330,7 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
         for a in arms:
             if a.get("dead"):
                 log(f"Dead code, not targeted: {a['id']} (line {a['line']}). {a['dead']}")
+        idle = 0  # rounds in a row that added nothing
         for rnd in range(1, config.MAX_ROUNDS + 1):
             job["round"] = rnd
             targets = [a["id"] for a in arms if a["id"] not in covered | dead][: config.MAX_ARMS_PER_CALL]
@@ -306,7 +339,7 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
                 break
             log(f"Round {rnd}: asking {provider('generate')} ({config.generation_model()}) for tests on {len(targets)} arms: {', '.join(targets)}")
             try:
-                tests, errors, prov = generate(analysis, targets, history, on_event=log, mid=mid)
+                tests, errors, prov = generate(analysis, targets, history, on_event=log, mid=mid, missing=sorted(set(executable_of(mid)) - hit))
             except (GeminiUnavailable, ReplayMiss) as e:
                 log(str(e))
                 stop = "quota" if isinstance(e, GeminiUnavailable) else "replay_miss"
@@ -331,8 +364,13 @@ def run(job: dict | None = None, quiet: bool = False) -> dict:
             s = close(rnd, targets, len(tests), verified, len(errors))
             log(f"Round {rnd} done: {len(tests)} tests, {verified} verified, lines {s['line_pct']}%, arms {arms_text(s)}")
             if len(hit) == before_lines and len(covered) == before_arms and not errors:
-                stop = "plateau"
-                break
+                idle += 1
+                if idle == 2:  # the second one was told what the program said to the first one's inputs
+                    stop = "plateau"
+                    break
+                log("Nothing new. Asking once more, with what the program said to these inputs.")
+            else:
+                idle = 0
         if config.MUTATION_ROUNDS and translations_for(mid) and comparable(cases):
             mutation_step(ask=stop not in ("quota", "replay_miss"))
         final = "done"

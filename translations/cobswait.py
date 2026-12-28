@@ -3,5 +3,6 @@ MVSWAIT with it. Off the mainframe the wait returns at once (runner/harness/MVSW
 whole observable behaviour is: no output, return code 0, whatever SYSIN holds."""
 
 
+# TRACE: COBOL L34-L40 (PROCEDURE DIVISION)
 def run(files: dict) -> dict:
     return {"rc": 0, "stdout": ""}

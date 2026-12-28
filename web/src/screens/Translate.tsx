@@ -232,6 +232,9 @@ function Result({ job, name }: { job: TranslateJob; name: string }) {
         <p className="text-muted">{job.note}</p>
         {r.build_error && <pre className="whitespace-pre-wrap text-fail">{r.build_error}</pre>}
         {job.notes.length > 0 && <div><p className="font-semibold">What was easy to get wrong here, according to the model</p><ul className="list-disc pl-5">{job.notes.map((n, i) => <li key={i}>{n}</li>)}</ul></div>}
+        {!!r.remarks?.length && <div><p className="font-semibold">Worth a look in the new code</p>
+          <p className="text-muted">Found by reading it, without a model. The tests decide whether it is wrong.</p>
+          <ul className="list-disc pl-5">{r.remarks.map((x, i) => <li key={i}>{x.line && <span className="font-mono">Line {x.line}: </span>}{x.text}</li>)}</ul></div>}
       </div>
       {r.tests.length === 0 ? <Empty>No tests.</Empty> : (
         <table className="data"><thead><tr><th>Test</th><th>Old code</th><th>New code</th><th></th></tr></thead>

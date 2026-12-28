@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, ApiError, moduleRef, type Analysis, type Health, type Job, type ModuleInfo, type ParityReport } from './api'
+import { api, ApiError, moduleRef, type Analysis, type Coverage, type Health, type Job, type ModuleInfo, type ParityReport } from './api'
 
 type Snap = { source: string | null; moduleLoaded: boolean; analysis: Analysis | null; jobId: string | null
   job: Job | null; accepted: number; parity: ParityReport | null; reportReady: boolean }
@@ -24,6 +24,9 @@ type Store = {
   jobId: string | null
   startJob: (id: string) => void
   jobError: ApiError | null
+  /** What every test that was not rejected reaches, those written by hand included. */
+  coverage: Coverage | null
+  refreshCoverage: () => void
   accepted: number
   setAccepted: (n: number) => void
   parity: ParityReport | null
@@ -55,6 +58,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [job, setJob] = useState<Job | null>(null)
   const [jobError, setJobError] = useState<ApiError | null>(null)
   const [accepted, setAccepted] = useState(0)
+  const [coverage, setCoverage] = useState<Coverage | null>(null)
   const [parity, setParity] = useState<ParityReport | null>(null)
   const [reportReady, setReportReady] = useState(false)
 
@@ -122,6 +126,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => { live = false }
   }, [moduleLoaded, jobId, currentId])
 
+  // Counted on the server from the tests themselves, so tests added or rejected after a job are in it.
+  const running = job?.status === 'running' || job?.status === 'queued'
+  const refreshCoverage = useCallback(() => {
+    const id = moduleRef.id
+    api.coverage().then((c) => { if (moduleRef.id === id) setCoverage(c) }).catch(() => {})
+  }, [])
+  useEffect(() => {
+    setCoverage(null)
+    if (moduleLoaded && !running) refreshCoverage()
+  }, [moduleLoaded, running, currentId, refreshCoverage])
+
   // Poll the current job every second until it reaches a terminal status.
   const pollGen = useRef(0)
   useEffect(() => {
@@ -154,7 +169,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     analysis, setAnalysis,
     job, jobId, jobError,
     startJob: (id) => { setJob(null); setJobId(id); localStorage.setItem('lg.job.' + currentId, id) },
-    accepted, setAccepted, parity, setParity, reportReady, setReportReady,
+    coverage, refreshCoverage, accepted, setAccepted, parity, setParity, reportReady, setReportReady,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

@@ -3,6 +3,7 @@ is not numeric. The original moves whatever it gets and carries on. Only a non-n
 from runner.paths import MISSING
 
 
+# TRACE: COBOL L34-L40 (PROCEDURE DIVISION)
 def run(files: dict) -> dict:
     sysin = (files or {}).get("SYSIN")
     parm = sysin[0][:8].strip() if sysin and sysin != MISSING else ""

@@ -97,11 +97,12 @@ def _real_client():
 
     client = make_client(genai)
 
-    def call(model: str, prompt: str, schema: dict) -> tuple[dict, int, int]:
+    def call(model: str, prompt: str, schema: dict, timeout: int | None = None) -> tuple[dict, int, int]:
+        timeout = timeout or config.GEMINI_TIMEOUT
         try:
             resp = client.models.generate_content(
                 model=model, contents=prompt,
-                config={"http_options": {"timeout": config.GEMINI_TIMEOUT * 1000},
+                config={"http_options": {"timeout": timeout * 1000},
                         "response_mime_type": "application/json", "response_json_schema": schema,
                         "temperature": 0.4, "max_output_tokens": MAX_OUTPUT_TOKENS})
         except errors.APIError as e:
@@ -112,7 +113,7 @@ def _real_client():
             if not type(e).__module__.startswith("http"):  # httpx, httpx2 or httpcore: whichever the SDK uses
                 raise
             slow = "Timeout" in type(e).__name__
-            raise RetryableError(504 if slow else 503, f"no answer within {config.GEMINI_TIMEOUT} s" if slow
+            raise RetryableError(504 if slow else 503, f"no answer within {timeout} s" if slow
                                  else f"the connection failed ({type(e).__name__})") from None
         try:
             reply = json.loads(resp.text)
@@ -125,7 +126,7 @@ def _real_client():
     return call
 
 
-def _local_client(model: str, prompt: str, schema: dict) -> tuple[dict, int, int]:
+def _local_client(model: str, prompt: str, schema: dict, timeout: int | None = None) -> tuple[dict, int, int]:
     try:
         return ollama_client.call(model, prompt, schema)
     except ollama_client.LocalModelError as e:
@@ -163,8 +164,19 @@ def _log(task, model, tin, tout, latency, hit, retries, error, sha):
                (task, model, tin, tout, latency, int(hit), retries, error, sha))
 
 
-def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None) -> dict:
-    """Return Gemini's JSON reply. on_event(str) receives retry / fallback messages."""
+def _what_now(code: int, last: str) -> str:
+    """Advice that fits the failure: only a 429 is about the quota."""
+    if code != 429:
+        return "This is a fault or an overload on the model's side, not your quota. Try again in a minute."
+    if "per day" in last:
+        return "Today's free quota for this model is used up. It resets at midnight Pacific time."
+    return "The model's rate limit is reached. Try again in a minute, or turn on replay mode."
+
+
+def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None, most_retries: int | None = None, timeout: int | None = None) -> dict:
+    """Return Gemini's JSON reply. on_event(str) receives retry / fallback messages. most_retries and timeout (seconds
+    for one answer) replace MAX_RETRIES and GEMINI_TIMEOUT where somebody is waiting."""
+    most, extra = MAX_RETRIES if most_retries is None else most_retries, {"timeout": timeout} if timeout else {}
     emit = on_event or (lambda m: None)
     sha = hashlib.sha256((model + prompt).encode()).hexdigest()
     path = CACHE / f"{sha}.json"
@@ -186,21 +198,21 @@ def call_json(task: str, prompt: str, schema: dict, model: str, on_event=None) -
         try:
             if simulate:
                 raise RetryableError(429, "simulated quota exhausted (LG_SIMULATE_429=1)")
-            reply, tin, tout = _get_client(task)(model, prompt, schema)
+            reply, tin, tout = _get_client(task)(model, prompt, schema, **extra)
             break
         except RetryableError as e:
             last = f"HTTP {e.code}: {e}"
-            if retries >= (0 if "per day" in last else 1 if e.code in ONE_RETRY else MAX_RETRIES):  # a used-up day does not come back
+            if retries >= (0 if "per day" in last else min(most, 1) if e.code in ONE_RETRY else most):  # a used-up day does not come back
                 _log(task, model, 0, 0, int((time.perf_counter() - t0) * 1000), False, retries, last, sha)
                 if path.exists():
                     emit("Gemini quota reached - using saved replies")
                     return from_cache("fallback_after_retries")
                 raise GeminiUnavailable(
                     f"{provider(task)} gave no usable answer after {retries} retries ({last}). "
-                    "The free-tier quota may be used up; try again later or turn on replay mode.")
+                    + _what_now(e.code, last))
             delay = max(min(2 ** retries + random.uniform(0, 0.5), 20), _asked_wait(str(e)))
             retries += 1
-            emit(f"{provider(task)} returned {e.code}; retry {retries}/{MAX_RETRIES} in {delay:.1f}s")
+            emit(f"{provider(task)} returned {e.code}; retry {retries}/{most} in {delay:.1f}s")
             sleep(delay)
         except GeminiUnavailable as e:
             _log(task, model, 0, 0, int((time.perf_counter() - t0) * 1000), False, retries, str(e), sha)

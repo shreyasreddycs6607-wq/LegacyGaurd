@@ -55,6 +55,33 @@ export type ParityReport = { translation: 'correct' | 'bug'; language?: string; 
 export type Drift = { tests: number; settings: { name: string; what: string; flag: string; tests: string[]; example: Diff | null; problem: string | null }[] }
 /** The translation on random new inputs that no accepted test holds. */
 export type FreshResult = { tests_run: number; tests_passed: number; seed: number; diffs: Diff[]; smallest: SmallestInput | null }
+/** What every test that was not rejected reaches together. */
+export type Coverage = { tests: number; by_hand: number; line_pct: number | null; arm_pct: number | null; lines_hit: number[]; executable: number[]; arms_covered: string[] }
+export type ChatReply = {
+  answer: string; model: string | null; source: 'model' | 'facts'; problem: string | null
+  citations: { text: string; start: number; end: number; paragraph: string | null; ok: boolean; problem: string | null }[]
+}
+/** CobolBot's answer: `links` are screens of this app, `chips` questions to offer next. */
+export type BotReply = { answer: string; links: { label: string; to: string }[]; chips: string[]; source: 'model' | 'facts'; model: string | null; problem: string | null }
+export type Range = [number, number]
+export type TraceStep = { cobol_lines: Range; paragraph: string | null; code: string }
+/** Which COBOL lines a piece of the translation, a test and a wrong value come from. Built by the parser and the runs. */
+export type Trace = {
+  module: string; program_id: string; source: string
+  sections: { name: string; start: number; end: number }[]; paragraphs: { name: string; start: number; end: number }[]
+  copies: { name: string; line: number; found: boolean }[]
+  fields: { name: string; level: number; line: number; copybook: string | null; pic: string | null; groups: string[] }[]
+  coverage: Pick<Coverage, 'tests' | 'by_hand' | 'line_pct' | 'arm_pct'>
+  line_status: Record<string, 'covered' | 'uncovered' | 'partial'>
+  /** Lines no input can reach, and why. */
+  dead: { start: number; end: number; why: string }[]
+  tests: { id: string; target_arm: string; decision: string; status: string; by_hand: boolean; lines_hit: number[]; arms_hit: string[] }[]
+  translation: { translation: 'correct' | 'bug'; language: string; file: string; source: string
+    mappings: { cobol_lines: Range; paragraph: string; python_lines: Range; covered_by_tests: string[] }[] } | null
+  parity: { tests_run: number; tests_passed: number } | null
+  failing: (Diff & { count: number; cobol_lines: Range | null; paragraph: string | null; python_lines: Range | null; steps: TraceStep[]; hint: string | null })[]
+  note: string
+}
 export type FixSuggestion = {
   needed: boolean; message?: string; file?: string; cause?: string; cobol_lines?: number[]
   original?: string; replacement?: string; verified?: boolean; problem?: string
@@ -130,7 +157,9 @@ export type TranslateJob = {
   job_id: string; status: 'running' | 'done' | 'failed'; source_language: string; target_language: string; source: string; own_translation: boolean; module: string | null
   log: string[]; rounds: { round: number; compiled: boolean; passed: number; run: number; new_inputs: { run: number; passed: number } | null }[]
   notes: string[]; error: string | null; seconds: number; note: string
-  result: { code: string; round: number; build_error: string | null; tests: AnyTest[]; passed: number; new_inputs: { run: number; passed: number } | null; match: boolean } | null
+  result: { code: string; round: number; build_error: string | null; tests: AnyTest[]; passed: number; new_inputs: { run: number; passed: number } | null; match: boolean
+    /** What reading the new code showed, without running it. */
+    remarks?: { line: number | null; rule: string; text: string }[] } | null
 }
 /** What an uploaded file is. check: how a conversion of it is tested, or null with the reason why it cannot be. */
 export type Recognised = {
@@ -179,6 +208,10 @@ export const api = {
   drift: () => call<Drift>('POST', `/api/modules/${moduleRef.id}/drift`),
   fresh: (translation: 'correct' | 'bug', language = 'python') => call<FreshResult>('POST', `/api/modules/${moduleRef.id}/parity/fresh`, { translation, language }),
   suggestFix: (translation: 'correct' | 'bug') => call<FixSuggestion>('POST', `/api/modules/${moduleRef.id}/parity/suggest-fix`, { translation }),
+  chat: (body: { module: string; screen: string; question: string; translation: 'correct' | 'bug'; history: { role: string; text: string }[] }) => call<ChatReply>('POST', '/api/chat', body),
+  cobolbot: (body: { question: string; history: { role: string; text: string }[] }) => call<BotReply>('POST', '/api/cobolbot', body),
+  coverage: () => call<Coverage>('GET', `/api/modules/${moduleRef.id}/coverage`),
+  trace: (translation: 'correct' | 'bug', language = 'python') => call<Trace>('GET', `/api/modules/${moduleRef.id}/trace?translation=${translation}&language=${language}`),
   report: () => call<Report>('GET', `/api/modules/${moduleRef.id}/report`),
   reportPdfUrl: () => `${API_BASE}/api/modules/${moduleRef.id}/report?format=pdf`,
   testPackUrl: () => `${API_BASE}/api/modules/${moduleRef.id}/test-pack`,
@@ -256,5 +289,20 @@ async function fixture<T>(method: string, path: string, body?: any): Promise<T> 
     return out(body.translation === 'bug' ? parityBugFx : parityOkFx)
   }
   if (p.endsWith('/report')) return out(reportFx)
+  if (p === '/api/cobolbot') return out({ answer: 'Sample data, no model asked. Open **All programs** to see the 44 programs.', links: [{ label: 'All programs', to: '/portfolio' }],
+    chips: ['How do I test a program?', 'What can LegacyGuard not do?'], source: 'facts', model: null, problem: 'The app runs on saved sample data.' })
+  if (p === '/api/chat') {
+    const x = analysisFx.paragraphs[0], text = `[Lines ${x.start}-${x.end}, ${x.name}]`
+    return out({ answer: `Sample data, no model asked. The program starts with ${text}.`, model: null, source: 'facts', problem: 'The app runs on saved sample data.',
+      citations: [{ text, start: x.start, end: x.end, paragraph: x.name, ok: true, problem: null }] })
+  }
+  if (p.endsWith('/trace')) return out({ module: moduleRef.id, program_id: moduleRef.id, source: sourceFx.replace(/\r\n/g, '\n'), sections: [], copies: [], fields: [], dead: [], tests: [], failing: [],
+    paragraphs: analysisFx.paragraphs.map(({ name, start, end }) => ({ name, start, end })), coverage: { tests: 0, by_hand: 0, line_pct: null, arm_pct: null }, line_status: {},
+    translation: null, parity: null, note: 'Sample data. Evidence within the tested inputs.' })
+  if (p.endsWith('/coverage')) {
+    const ran = testsFor().filter((t) => t.run && t.decision !== 'rejected'), full = jobFx as unknown as Job
+    return out({ tests: ran.length, by_hand: 0, line_pct: ran.length ? full.line_pct : null, arm_pct: ran.length ? full.arm_pct : null,
+      lines_hit: full.lines_hit ?? [], executable: full.executable ?? [], arms_covered: full.arms_covered ?? [] })
+  }
   throw new ApiError('not_found', `No fixture for ${method} ${path}`)
 }

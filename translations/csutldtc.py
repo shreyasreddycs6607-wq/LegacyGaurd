@@ -65,6 +65,7 @@ def ceedays(date: str, pic: str) -> int:
     return 0
 
 
+# TRACE: COBOL L103-L151 (A000-MAIN), L88-L102 (PROCEDURE DIVISION)
 def run(files: dict) -> dict:
     calls = records("CSUTLDTC", "CALLS", files, 20)
     if calls == MISSING:

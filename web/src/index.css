@@ -53,9 +53,28 @@ table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }
 /* Fan-fold listing paper: two rows pale green, two rows white */
 .greenbar > li:nth-child(4n+1), .greenbar > li:nth-child(4n+2) { background: #e9f2e7; }
 
+/* The Copilot slides in from the right when it is opened */
+@keyframes slide-in { from { transform: translateX(24px); opacity: 0 } to { transform: none; opacity: 1 } }
+.copilot { animation: slide-in .18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .copilot { animation: none; } }
+
+/* CobolBot blinks now and then; its eyes turn into three dots while it looks something up */
+@keyframes blink { 0%, 95%, 100% { transform: scaleY(1) } 97.5% { transform: scaleY(.1) } }
+@keyframes think { 0%, 60%, 100% { opacity: .25 } 30% { opacity: 1 } }
+.bot-eyes { animation: blink 6s infinite; transform-origin: 24px 19px; }
+.bot-dots, .bot-thinking .bot-eyes, .bot-thinking .bot-mouth { display: none; }
+.bot-thinking .bot-dots { display: inline; }
+.bot-thinking .bot-dots circle { animation: think 1.1s infinite; }
+.bot-thinking .bot-dots circle:nth-child(2) { animation-delay: .18s; }
+.bot-thinking .bot-dots circle:nth-child(3) { animation-delay: .36s; }
+@media (prefers-reduced-motion: reduce) { .bot-eyes, .bot-thinking .bot-dots circle { animation: none; } }
+
 /* Monaco decorations */
 .lg-hit { background: rgba(44, 148, 85, 0.17); }
 .lg-miss { background: rgba(216, 87, 75, 0.17); }
+.lg-part { background: rgba(201, 138, 18, 0.24); }
+.lg-part-glyph { background: #c98a12; width: 4px !important; margin-left: 3px; }
+.lg-wrong { text-decoration: underline wavy var(--color-fail); text-underline-offset: 3px; }
 .lg-focus { background: rgba(58, 55, 166, 0.22); }
 .lg-hit-glyph { background: #2c9455; width: 4px !important; margin-left: 3px; }
 .lg-miss-glyph { background: #d8574b; width: 4px !important; margin-left: 3px; }

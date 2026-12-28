@@ -13,12 +13,13 @@ import time
 import uuid
 import zipfile
 
-from engine import config, db
+from engine import code_checks, config, db
 from engine.cobol_module import CobolModule, contract, prompt_part
 from engine.gemini_client import GeminiUnavailable, ReplayMiss, call_json
 from engine.generate import encode_inputs
 from runner.anylang import FILE_NAME, LANGS, MAX_FILES, BuildError, Program, difference
 from runner.build import CompileError
+from runner.coverage import module_arms
 from runner.paths import IO_FAULT, ROOT, SAMPLES
 
 NOTE = "Evidence within the tested inputs. Inputs outside them were not checked."
@@ -76,12 +77,41 @@ Return JSON with tests: a list of
 - files: files that must exist before it starts, each with name (no folders) and content. Usually an empty list."""
 
 
+def _numbered(lang: str, source: str) -> str:
+    """COBOL with its line numbers, for the TRACE comments. Other languages as they are."""
+    return source if lang != "cobol" else "\n".join(f"{n:4d} {l}" for n, l in enumerate(source.replace("\r", "").split("\n"), 1))
+
+
+def _cobol_rules(old: str, new: str) -> str:
+    """What is easy to get wrong when COBOL is rewritten, and how to say where each part comes from."""
+    if old != "cobol" or new == "cobol":
+        return ""
+    how = {"python": "decimal.Decimal, with quantize(..., rounding=ROUND_DOWN); ROUND_HALF_UP only where the COBOL says ROUNDED",
+           "java": "BigDecimal, with RoundingMode.DOWN; HALF_UP only where the COBOL says ROUNDED",
+           "csharp": "decimal, with decimal.Truncate; MidpointRounding.AwayFromZero only where the COBOL says ROUNDED"}.get(
+        new, "whole numbers of the smallest unit (cents), with integer division; round halves up only where the COBOL says ROUNDED")
+    mark = "#" if new == "python" else "//"
+    return f"""
+The numbers in front of the COBOL lines are line numbers, not part of the program.
+How COBOL differs, and what the new program must do:
+- Amounts are exact decimals (S9(7)V99, COMP-3 or not). Never use binary floating point for them. Use {how}.
+- Every store cuts the value to the field's PIC: extra decimals are cut off, towards zero, and without ON SIZE ERROR the leading
+  digits that do not fit are dropped. This holds for each intermediate field too, not only for the result.
+- Text is cut off or filled with spaces to the length of its PIC. A numeric field shows its leading zeros.
+- At end of file: do exactly what the loop does, in the same order. If the original leaves the last group or record out, leave it out too.
+  Think of an empty file and a file of one record.
+- Above every function, and above every block that stands for a paragraph, put a comment that names the COBOL lines it comes from, written
+  exactly like this: {mark} TRACE: COBOL L<start>-L<end> (<PARAGRAPH>)
+  For the statements before the first paragraph the name is PROCEDURE DIVISION.
+"""
+
+
 def translate_prompt(old: str, new: str, source: str, more: str = "") -> str:
     return f"""Translate this {LANGS[old].name} program to {LANGS[new].name}. For every input the new program must print the same text, write
 the same files and end with the same exit code. Keep what the original really does, even where it looks like a mistake:
 how it rounds or cuts off numbers, what happens when a number does not fit, spaces in the output, the order of results.
-
-{source}
+{_cobol_rules(old, new)}
+{_numbered(old, source)}
 
 {more}
 
@@ -98,8 +128,9 @@ def repair_prompt(old: str, new: str, source: str, code: str, problem: str, more
     return f"""This {LANGS[new].name} program is a translation of a {LANGS[old].name} program, but it does not do the same thing. The original is always
 right. Correct the translation.
 
+{_cobol_rules(old, new)}
 Original in {LANGS[old].name}:
-{source}
+{_numbered(old, source)}
 
 {more}
 
@@ -248,11 +279,11 @@ def _attempt(job: dict, old, code: str, tests: list[dict], seed: int) -> dict:
 def _ask_code(task: str, prompt: str, log) -> dict:
     """The new program from the stronger model, or from the lighter one when that gives no answer (its free quota is small)."""
     try:
-        return call_json(task, prompt, CODE_SCHEMA, config.ANALYSIS_MODEL, on_event=log)
+        return call_json(task, prompt, CODE_SCHEMA, config.CONVERT_MODEL, on_event=log)
     except GeminiUnavailable:
-        if config.GENERATION_MODEL == config.ANALYSIS_MODEL:
+        if config.GENERATION_MODEL == config.CONVERT_MODEL:
             raise
-        log(f"{config.ANALYSIS_MODEL} gives no answer now. Asking {config.GENERATION_MODEL} instead.")
+        log(f"{config.CONVERT_MODEL} gives no answer now. Asking {config.GENERATION_MODEL} instead.")
         return call_json(task, prompt, CODE_SCHEMA, config.GENERATION_MODEL, on_event=log)
 
 
@@ -279,11 +310,12 @@ def _work(job: dict, source: str, target_source: str | None, given: list[dict]) 
     with old:
         tests = given
         if mid:
-            more = prompt_part(mid)
+            never = code_checks.dead_notes(module_arms(mid)) if own_source is None else []
+            more = prompt_part(mid) + ("\n\nWhat the original never does, so the new program must not do it either:\n" + "\n".join(never) if never else "")
             tests = old.tests(_accepted(mid) if own_source is None else [], MAX_TESTS)
         elif not tests:
             log("Asking the model for test inputs.")
-            reply = call_json("any_inputs", inputs_prompt(old_lang, source), TESTS_SCHEMA, config.GENERATION_MODEL, on_event=log)
+            reply = call_json("any_inputs", inputs_prompt(old_lang, source), TESTS_SCHEMA, config.GENERATION_MODEL, on_event=log, timeout=60)
             tests = [t for t in map(clean_test, reply.get("tests", [])) if t][:MAX_TESTS]
         proposed = len(tests)
         tests = _answers(old, tests)
@@ -309,6 +341,7 @@ def _work(job: dict, source: str, target_source: str | None, given: list[dict]) 
                 kept = [{**t, "why": "New input on which a version of the translation differed"} for t in found[:4]]
                 got["tests"] += kept
                 tests = tests + [{k: t[k] for k in ("why", "stdin", "files", "expected")} for t in kept]
+            got["remarks"] = code_checks.check(new_lang, code, source, mid if own_source is None else None) if old_lang == "cobol" and new_lang != "cobol" else []
             got["match"] = not got["build_error"] and got["passed"] == len(got["tests"]) and not found
             score = (got["match"], not got["build_error"], got["passed"] / max(len(got["tests"]), 1), fresh is not None)
             if best is None or score > best[0]:  # a repair can make things worse
@@ -319,6 +352,8 @@ def _work(job: dict, source: str, target_source: str | None, given: list[dict]) 
             wrong = [t for t in got["tests"] if t["difference"]]
             log("Asking the model to correct it.")
             problem = f"It does not compile. The compiler says:\n{got['build_error']}" if got["build_error"] else _shown(wrong)
+            if hints := [r for r in got["remarks"] if r["rule"] != "trace"]:
+                problem += "\n\nReading the code also showed (it may or may not be the cause):\n" + "\n".join(f"- {'line ' + str(r['line']) + ': ' if r['line'] else ''}{r['text']}" for r in hints)
             try:
                 reply = _ask_code("translate_repair", repair_prompt(old_lang, new_lang, source, code, problem, more), log)
             except Exception as e:  # keep what was checked so far

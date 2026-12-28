@@ -8,11 +8,11 @@ import ProgramMap from '../ProgramMap'
 import Split from './Split'
 
 const STOP: Record<string, string> = {
-  plateau: 'Coverage plateau: a round added no new coverage',
+  plateau: 'Coverage plateau: two rounds in a row added no new coverage',
   round_limit: 'Round limit reached (4 rounds)',
   all_arms_covered: 'Every branch arm is covered',
   only_dead_code_left: 'Every branch arm that can run is covered; the rest is dead code',
-  quota: 'The AI model is unavailable, or its quota is used up',
+  quota: 'The AI model did not answer',
   replay_miss: 'Replay mode had no saved reply for the next round',
   error: 'The loop failed (see the log)',
 }

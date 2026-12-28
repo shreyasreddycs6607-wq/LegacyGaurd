@@ -23,6 +23,8 @@ OPENS = [("TRANFILE", 350, "ERROR OPENING TRANFILE"), ("TRANREPT", 0, "ERROR OPE
          ("TRANCATG", 60, "ERROR OPENING TRANSACTION CATG FILE"), ("DATEPARM", 80, "ERROR OPENING DATE PARM FILE")]
 
 
+# TRACE: COBOL L293-L304 (1110-WRITE-PAGE-TOTALS), L306-L316 (1120-WRITE-ACCOUNT-TOTALS), L318-L322 (1110-WRITE-GRAND-TOTALS)
+# TRACE: COBOL L361-L374 (1120-WRITE-DETAIL)
 def edited(value: Decimal, sign: str) -> str:
     """PIC -ZZZ,ZZZ,ZZZ.ZZ (sign "-") or +ZZZ,ZZZ,ZZZ.ZZ (sign "+"): 15 characters, all spaces for zero."""
     cents = int(abs(value) * 100) % 10 ** 11
@@ -44,6 +46,7 @@ def total(so_far: Decimal, amount: Decimal) -> Decimal:  # each total is PIC S9(
     return trunc(so_far + amount, 11, 2)
 
 
+# TRACE: COBOL L173-L178 (PROCEDURE DIVISION)
 def in_range(date: str, start: str, end: str) -> bool:
     return start <= date <= end
 
@@ -55,6 +58,8 @@ def line(text: str) -> str:
 def run(files: dict) -> dict:
     out = [f"START OF EXECUTION OF PROGRAM {MID}"]
     got, rep = {}, None
+    # TRACE: COBOL L376-L392 (0000-TRANFILE-OPEN), L394-L410 (0100-REPTFILE-OPEN), L412-L428 (0200-CARDXREF-OPEN)
+    # TRACE: COBOL L430-L446 (0300-TRANTYPE-OPEN), L448-L464 (0400-TRANCATG-OPEN), L466-L482 (0500-DATEPARM-OPEN)
     for key, reclen, msg in OPENS:
         if (files or {}).get(key) == MISSING:
             res = open_abend(MID, msg, "30" if key == "TRANREPT" else "35")
@@ -64,6 +69,7 @@ def run(files: dict) -> dict:
         else:
             got[key] = records(MID, key, files, reclen)
     xref, types, cats = indexed(got["CARDXREF"], 16), indexed(got["TRANTYPE"], 2), indexed(got["TRANCATG"], 6)
+    # TRACE: COBOL L220-L243 (0550-DATEPARM-READ)
     if not got["DATEPARM"]:
         out.append(f"END OF EXECUTION OF PROGRAM {MID}")
         return {"rc": 0, "stdout": "\n".join(out), "TRANREPT": rep}
@@ -73,6 +79,7 @@ def run(files: dict) -> dict:
     xrec, trans = " " * 50, iter(got["TRANFILE"])
     tran = " " * 350
 
+    # TRACE: COBOL L343-L359 (1111-WRITE-REPORT-REC)
     def write(text):
         nonlocal counter
         rep.append(line(text))
@@ -82,6 +89,7 @@ def run(files: dict) -> dict:
         return {"rc": 16, "TRANREPT": rep, "stdout": "\n".join(
             out + [message, f"FILE STATUS IS: NNNN00{status}", "ABENDING PROGRAM", "CEE3ABD: ABEND CODE +000000999"])}
 
+    # TRACE: COBOL L170-L206 (PROCEDURE DIVISION), L248-L272 (1000-TRANFILE-GET-NEXT)
     while True:
         nxt = next(trans, None)
         eof = nxt is None
@@ -90,6 +98,7 @@ def run(files: dict) -> dict:
         if not in_range(tran[304:314], start, end):
             break  # NEXT SENTENCE: past the end of the loop
         amt = num(tran, 132, 11, 2, True) if tran[132:143].strip() else Decimal(0)
+        # TRACE: COBOL L197-L204 (PROCEDURE DIVISION), L318-L322 (1110-WRITE-GRAND-TOTALS)
         if eof:
             out += [f"TRAN-AMT {shown(amt)}", f"WS-PAGE-TOTAL{shown(page)}"]
             page = total(page, amt)
@@ -98,26 +107,33 @@ def run(files: dict) -> dict:
             grand = total(grand, page)
             rep += [DASHES, line("Grand Total".ljust(11) + "." * 86 + edited(grand, "+"))]
             break
+        # TRACE: COBOL L179-L188 (PROCEDURE DIVISION)
         out.append(tran)
         if tran[262:278] != card:
             if not first:
+                # TRACE: COBOL L306-L316 (1120-WRITE-ACCOUNT-TOTALS)
                 write("Account Total".ljust(13) + "." * 84 + edited(account, "+"))
                 write(DASHES)
                 account = Decimal(0)
             card = tran[262:278]
+            # TRACE: COBOL L484-L492 (1500-A-LOOKUP-XREF)
             if card not in xref:
                 return abend(f"INVALID CARD NUMBER : {card}", "23")
             xrec = xref[card]
+        # TRACE: COBOL L494-L502 (1500-B-LOOKUP-TRANTYPE)
         if tran[16:18] not in types:
             return abend(f"INVALID TRANSACTION TYPE : {tran[16:18]}", "23")
+        # TRACE: COBOL L504-L512 (1500-C-LOOKUP-TRANCATG)
         if tran[16:22] not in cats:
             return abend(f"INVALID TRAN CATG KEY : {tran[16:22]}", "23")
+        # TRACE: COBOL L324-L341 (1120-WRITE-HEADERS), L274-L290 (1100-WRITE-TRANSACTION-REPORT)
         if first:
             first = False
             write("DALYREPT".ljust(38) + "Daily Transaction Report".ljust(41) + "Date Range: " + start + " to " + end)
             write("")
             write(HEADER_1)
             write(DASHES)
+        # TRACE: COBOL L293-L304 (1110-WRITE-PAGE-TOTALS), L282-L285 (1100-WRITE-TRANSACTION-REPORT)
         if counter % 20 == 0:
             write("Page Total".ljust(11) + "." * 86 + edited(page, "+"))
             grand = total(grand, page)

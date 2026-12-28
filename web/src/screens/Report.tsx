@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { api, moduleRef, type Report as ReportT, type ReportRow } from '../api'
 import { useStore } from '../store'
 import { Chip, Empty, ErrorPanel, Panel, SCOPE_LINE, SkeletonRows } from '../ui'
@@ -15,25 +16,33 @@ export default function Report() {
   const load = () => { setErr(null); api.report().then((r) => { setRep(r); s.setReportReady(!!r.available && r.rows.length > 0) }).catch(setErr) }
   useEffect(load, [])
 
+  const now = s.coverage?.tests ? s.coverage : null
   const ready = rep && rep.available !== false && rep.rows.length > 0
   return (
     <div className="px-10 py-8 space-y-5 max-w-6xl">
       <div className="flex items-center gap-4 flex-wrap">
         <h1 className="text-3xl font-bold flex-1">Evaluation & Run Report</h1>
         {s.accepted > 0 && <a className="text-sm font-semibold text-accent underline" href={api.testPackUrl()} download title="A zip with the accepted tests. It runs on a build server without this app.">Download the test pack</a>}
+        <Link className="text-sm font-semibold text-accent underline" to="/trace">See coverage line by line</Link>
         <a className="text-sm font-semibold text-accent underline" href={api.reportPdfUrl()} download>Download {moduleRef.id} as PDF</a>
       </div>
       <p className="text-sm text-muted">{SCOPE_LINE}</p>
       <ErrorPanel error={err} onRetry={load} />
       {ready && <Verdict rep={rep} />}
-      <Panel title={<>Evaluation: same module, three sources {rep?.generated_at && <span className="font-mono text-xs text-muted ml-2">{rep.generated_at}, {rep.runs_per_source} run(s) per source</span>}</>}
+      <Panel title={<>{ready ? 'Same module, three ways to get tests' : `Tests of ${moduleRef.id}`} {rep?.generated_at && <span className="font-mono text-xs text-muted ml-2">{rep.generated_at}, {rep.runs_per_source} run(s) per source</span>}</>}
         actions={ready ? <a className="text-sm text-accent underline" href={api.reportHtmlUrl()} target="_blank" rel="noreferrer">Export HTML</a> : undefined}>
-        {!rep ? <SkeletonRows rows={3} cols={8} /> : !ready ? (
-          <Empty>No evaluation of {moduleRef.id} yet (<span className="font-mono">python eval.py --modules {moduleRef.id}</span> writes one). This server's own runs of it are below.</Empty>
+        {!rep ? <SkeletonRows rows={3} cols={8} /> : !ready && !now ? (
+          <Empty>No tests of {moduleRef.id} yet. <Link className="text-accent underline" to="/generate">Generate tests</Link> or <Link className="text-accent underline" to="/review">write one</Link>, and its figures appear here.</Empty>
         ) : (
           <table className="data">
             <thead><tr><th>Source</th><th>Line %</th><th>Arm %</th><th>Wrong expected outputs</th><th>Gemini calls</th><th>Tokens in / out</th><th>Seconds</th><th>Est. cost (USD)</th><th>Failed runs</th></tr></thead>
-            <tbody>{rep.rows.map((r) => (
+            <tbody>{now && (
+              <tr>
+                <td className="font-medium">Tests in the app now <span className="block text-xs font-normal text-muted">{now.tests} tests{now.by_hand ? `, ${now.by_hand} written by hand` : ''}</span></td>
+                <td className="font-mono">{fmt(now.line_pct)}</td><td className="font-mono">{fmt(now.arm_pct)}</td>
+                <td className="text-muted">none: GnuCOBOL decides</td><td className="text-muted" colSpan={5}>{ready ? 'The rows below were measured earlier with eval.py' : 'No eval.py measurement of this program'}</td>
+              </tr>
+            )}{rep.rows.map((r) => (
               <tr key={r.source} className={r.source === 'legacyguard' ? 'bg-tint' : ''}>
                 <td className="font-medium">{LABEL[r.source]}</td>
                 <td className="font-mono">{fmt(r.line_pct)}</td><td className="font-mono">{fmt(r.arm_pct)}</td>

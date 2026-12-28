@@ -69,6 +69,12 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
   compares what the mainframe wrote with what GnuCOBOL wrote (`runner/zos.py`). The JCL follows CardDemo's own. It has
   not run on a mainframe yet: only the conversion and the comparison are tested.
 - **Research.** Which papers this rests on, what we measured, and where they disagree with us: [docs/research.md](docs/research.md).
+- **Line by line.** The COBOL and its Python translation side by side. Click either one to see its counterpart, the tests that
+  ran it, and lines no test ran. From a difference on Parity, "Show the lines" opens the COBOL statement the wrong value comes
+  from: for 12.50 against 12.51 that is the `COMPUTE` on lines 464-465. The parser and the runs find it, not a model.
+- **Copilot.** A button on every screen answers questions about the program, its tests and the next step. Each answer cites COBOL
+  lines you can click; a range the parser does not confirm is crossed out. Without a working model it still answers the four
+  usual questions from the parser and the test runs, and says why the model did not answer.
 - **Dead code.** A branch the parser can prove unreachable is reported with the reason, and no test is asked for it.
   In CBACT04C that is line 220, so the last account's interest is never added to its balance.
 - **Tests that check values, not just lines.** After the branch rounds, LegacyGuard changes the translation one
@@ -153,7 +159,7 @@ uploaded program that uses CICS, DB2, IMS or MQ is still reported as unsupported
 | Execute | Each test runs on GnuCOBOL in its own temp folder. `gcov` gives per-line hit counts, and arm coverage is worked out from them (an empty ELSE inside a loop counts when its IF ran more often than its THEN) | `runner/run.py`, `runner/coverage.py` |
 | Fault injection | Before asking Gemini, LegacyGuard runs one test per file with that file missing, then makes each file operation fail in turn. That reaches the I/O error arms, which no record contents can | `engine/generate.py` (`fault_tests`, `io_fault_tests`), `runner/harness/IOFAULT.c` |
 | Limits | The two neighbouring values at which each `<` or `>` condition changes its answer become tests | `engine/limit_search.py` |
-| Repair loop | Uncovered arms and failed attempts go back to Gemini, up to four rounds. It stops when only dead code is left, on a plateau, at the round limit, or on the quota | `engine/loop.py` |
+| Repair loop | Uncovered arms and failed attempts go back to Gemini, up to four rounds. It stops when only dead code is left, after two rounds in a row that add nothing, at the round limit, or on the quota | `engine/loop.py` |
 | Strengthen | Changes to the translation that no test notices go to Gemini, up to two rounds | `engine/loop.py` (`mutation_step`), `runner/mutate.py` |
 | Review | Accept, reject or edit a test, or write your own inputs (`POST /api/modules/{id}/tests`). Each test shows Verified or Unverified, depending on whether its run hit the arm it was meant for. Tests whose inputs hold card or account numbers get a Sensitive badge | `web/`, Review screen |
 | Parity | The accepted tests run against `translations/cbact04c.py` (correct) and `cbact04c_bug.py` (uses `round()` instead of truncation). The other 12 runnable programs have the same pair. For any of them Gemini can suggest a fix: it sees the code without comments (they can name the bug) and the differences, and the server re-runs the tests on a patched copy, in a separate process, to check it | `runner/parity.py`, `engine/suggest_fix.py` |
@@ -165,9 +171,11 @@ Parity results are **evidence within the tested inputs**. They say nothing about
 
 | Task | Model | What it decides |
 | --- | --- | --- |
-| `analyze` | `LG_ANALYSIS_MODEL`. The demo server uses `gemini-3.5-flash` | Paragraph purposes, business rules, file purposes. Never line numbers |
-| `generate` | `LG_GENERATION_MODEL`. The demo server uses `gemini-3.5-flash` | Test inputs only, never expected outputs |
+| `analyze` | `LG_ANALYSIS_MODEL` | Paragraph purposes, business rules, file purposes. Never line numbers |
+| `chat` | `LG_CHAT_MODEL` (`gemini-3.5-flash`), then `LG_GENERATION_MODEL` | Answers about the program. Cited lines are checked by the parser |
+| `generate` | `LG_GENERATION_MODEL` | Test inputs only, never expected outputs |
 | `baseline` | Same as `generate` | Ten tests with guessed outputs, used only to measure how often a guess is wrong |
+| `translate` | `LG_CONVERT_MODEL` (`gemini-3.5-flash`), then `LG_GENERATION_MODEL` | The converted program. Running it next to the original decides whether it is right |
 | `suggest_fix` | Same as `analyze` | One patch to the Python translation. The server re-runs the accepted tests on it |
 
 **Suggested fixes, measured live on 22 Dec 2026** (one call per program, one failing test each, planted-bug copies with

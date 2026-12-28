@@ -11,6 +11,8 @@ import Parity from './screens/Parity'
 import Report from './screens/Report'
 import Portfolio from './screens/Portfolio'
 import Translate from './screens/Translate'
+import Trace from './screens/Trace'
+import Copilot from './Copilot'
 
 export default function App() {
   const [about, setAbout] = useState(false)
@@ -22,7 +24,7 @@ export default function App() {
     { to: '/generate', label: 'Generate tests', done: job?.status === 'done', proof: job ? job.arm_pct == null ? 'No branches in this program' : `${wholePct(job.arm_pct)} of arms covered` : 'Not started' },
     { to: '/review', label: 'Review', done: s.accepted > 0, proof: s.accepted ? `${s.accepted} tests accepted` : 'No tests accepted' },
     { to: '/parity', label: 'Parity check', done: !!par, proof: par ? `${par.translation === 'bug' ? 'Bug build' : 'Correct build'}: ${par.tests_passed}/${par.tests_run} match` : 'Not run' },
-    { to: '/report', label: 'Report', done: s.reportReady, proof: s.reportReady ? 'Evaluation loaded' : 'Needs eval.py' },
+    { to: '/report', label: 'Report', done: s.reportReady || s.accepted > 0, proof: s.coverage?.tests ? `Covers ${s.coverage.tests} tests` : s.reportReady ? 'Evaluation loaded' : 'No tests yet' },
   ]
   return (
     <div className="h-screen flex flex-col">
@@ -40,8 +42,12 @@ export default function App() {
               </li>
             ))}
           </ol>
-          <NavLink to="/portfolio" className={({ isActive }) =>
+          <NavLink to="/trace" className={({ isActive }) =>
             `md:mt-4 px-4 py-2.5 md:border-t border-page/25 text-[17px] font-display font-semibold whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
+            Line by line
+          </NavLink>
+          <NavLink to="/portfolio" className={({ isActive }) =>
+            `px-4 py-2.5 text-[17px] font-display font-semibold whitespace-nowrap ${isActive ? 'bg-page text-ink' : 'hover:bg-page/10'}`}>
             All programs
           </NavLink>
           <NavLink to="/translate" className={({ isActive }) =>
@@ -59,11 +65,13 @@ export default function App() {
             <Route path="/generate" element={<NeedsModule><Generate /></NeedsModule>} />
             <Route path="/review" element={<NeedsModule><Review /></NeedsModule>} />
             <Route path="/parity" element={<NeedsModule><Parity /></NeedsModule>} />
+            <Route path="/trace" element={<NeedsModule><Trace key={s.currentId} /></NeedsModule>} />
             <Route path="/report" element={<Report />} />
             <Route path="/portfolio" element={<Portfolio />} />
             <Route path="/translate" element={<Translate />} />
           </Routes>
         </main>
+        <Copilot />
       </div>
       {about && <About onClose={() => setAbout(false)} />}
     </div>
@@ -78,9 +86,12 @@ function NeedsModule({ children }: { children: ReactNode }) {
 }
 
 function StatusBar() {
-  const { health, ai, job, moduleLoaded, currentId } = useStore()
+  const { health, ai, job, coverage, moduleLoaded, currentId } = useStore()
+  // While a job runs, its own live figures; otherwise every test there is, those written by hand included.
+  const now = job?.status === 'running' || job?.status === 'queued' || !coverage?.tests ? job : coverage
+  const title = now === coverage && coverage ? `Reached by ${coverage.tests} tests${coverage.by_hand ? `, ${coverage.by_hand} written by hand` : ''}` : undefined
   const Cov = ({ k, pct }: { k: string; pct?: number }) => (
-    <div className="flex items-baseline gap-2 px-5 border-l border-line whitespace-nowrap self-center">
+    <div title={title} className="flex items-baseline gap-2 px-5 border-l border-line whitespace-nowrap self-center">
       <span className={`font-display text-3xl font-bold tnum leading-none ${pct != null ? 'text-pass' : 'text-rule'}`}>{pct != null ? wholePct(pct) : '-'}</span>
       <span className="text-muted text-sm font-medium">{k}</span>
     </div>
@@ -92,8 +103,8 @@ function StatusBar() {
         <span className="font-display font-bold tracking-tight text-[21px]">Legacy Guard</span>
       </div>
       <div className="px-5 flex items-center font-mono text-sm font-semibold whitespace-nowrap">{moduleLoaded ? currentId : 'No module'}</div>
-      <Cov k="lines" pct={job?.line_pct} />
-      <Cov k="branch arms" pct={job?.arm_pct ?? undefined} />
+      <Cov k="lines" pct={now?.line_pct ?? undefined} />
+      <Cov k="branch arms" pct={now?.arm_pct ?? undefined} />
       <div className="flex-1" />
       <div className="px-4 flex items-center gap-2">
         {ai === 'Ollama' && <Chip tone="accent" title={health?.models?.generation}>Local model</Chip>}

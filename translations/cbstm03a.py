@@ -64,6 +64,7 @@ def abend(out, res, what, rc):
 
 def run(files: dict) -> dict:
     # OPEN OUTPUT STMT-FILE HTML-FILE has no FILE STATUS: a failed OPEN stops the run (return code 1)
+    # TRACE: COBOL L293 (PROCEDURE DIVISION)
     if (files or {}).get("STMTFILE") == MISSING:
         return {"rc": 1, "stdout": ""}
     if (files or {}).get("HTMLFILE") == MISSING:
@@ -73,6 +74,7 @@ def run(files: dict) -> dict:
     got = {}
     for key, n in (("TRNXFILE", 350), ("XREFFILE", 50), ("CUSTFILE", 500), ("ACCTFILE", 300)):
         got[key] = records(MID, key, files, n)
+    # TRACE: COBOL L730-L762 (8100-TRNXFILE-OPEN)
     if got["TRNXFILE"] == MISSING:
         return abend(out, res, "OPENING TRNXFILE", "35")
     trnx = list(indexed(got["TRNXFILE"], 32).values())
@@ -86,6 +88,7 @@ def run(files: dict) -> dict:
         if 0 <= at and at + len(text) <= len(mem):  # ponytail: writes past the table are not modelled
             mem[at:at + len(text)] = text
 
+    # TRACE: COBOL L818-L847 (8500-READTRNX-READ)
     cr, tr, save = 1, 0, trnx[0][:16]
     for t in trnx:
         if t[:16] == save:
@@ -99,18 +102,23 @@ def run(files: dict) -> dict:
         save = t[:16]
     if cr <= CARDS:
         counts[cr] = tr
+    # TRACE: COBOL L765-L781 (8200-XREFFILE-OPEN), L783-L799 (8300-CUSTFILE-OPEN), L801-L816 (8400-ACCTFILE-OPEN)
     for key, name in (("XREFFILE", "XREFFILE"), ("CUSTFILE", "CUSTFILE"), ("ACCTFILE", "ACCTFILE")):
         if got[key] == MISSING:
             return abend(out, res, f"OPENING {name}", "35")
     custs, accts = indexed(got["CUSTFILE"], 9), indexed(got["ACCTFILE"], 11)
+    # TRACE: COBOL L316-L339 (1000-MAINLINE), L345-L366 (1000-XREFFILE-GET-NEXT)
     for x in indexed(got["XREFFILE"], 16).values():
+        # TRACE: COBOL L368-L390 (2000-CUSTFILE-GET)
         cust = custs.get(x[16:25])
         if cust is None:
             return abend(out, res, "READING CUSTFILE", "23")
+        # TRACE: COBOL L392-L414 (3000-ACCTFILE-GET)
         acct = accts.get(x[25:36])
         if acct is None:
             return abend(out, res, "READING ACCTFILE", "23")
         # 5000-CREATE-STATEMENT
+        # TRACE: COBOL L458-L504 (5000-CREATE-STATEMENT), L506-L552 (5100-WRITE-HTML-HEADER), L558-L669 (5200-WRITE-HTML-NMADBS)
         stmt.append("*" * 31 + "START OF STATEMENT" + "*" * 31)
         acct_id = acct[:11].ljust(20)
         html += HEAD + [f"<h3>Statement for Account Number: {acct_id}</h3>"] + BANK
@@ -132,6 +140,7 @@ def run(files: dict) -> dict:
                  " " * 30 + "TRANSACTION SUMMARY " + " " * 30, DASH,
                  "Tran ID         " + "Tran Details    ".ljust(51) + "  Tran Amount", DASH]
         # 4000-TRNXFILE-GET
+        # TRACE: COBOL L416-L456 (4000-TRNXFILE-GET)
         total, card = Decimal(0), x[:16]
         for c in range(1, cr + 1):
             base = (c - 1) * SLOT
@@ -140,6 +149,7 @@ def run(files: dict) -> dict:
             if "".join(mem[base:base + CARD]) != card:
                 continue
             for t in range(1, (counts[c] if c <= CARDS else 0) + 1):
+                # TRACE: COBOL L675-L723 (6000-WRITE-TRANS)
                 at = base + CARD + (t - 1) * TRAN
                 rest = "".join(mem[at:at + TRAN])
                 tid, desc, amt = rest[:16], rest[32:81], num(rest, 132, 11, 2, True)

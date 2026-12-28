@@ -22,7 +22,7 @@ export default function Review() {
   const load = () => { setErr(null); api.tests().then((t) => { setTests(t); if (t.length && !sel) setSel(t[0].id) }).catch(setErr) }
   useEffect(load, [])
   useEffect(() => { if (s.analysis == null) api.analyze().then(s.setAnalysis).catch(() => {}) }, [])
-  useEffect(() => { if (tests) s.setAccepted(tests.filter((t) => t.decision === 'accepted').length) }, [tests])
+  useEffect(() => { if (tests) { s.setAccepted(tests.filter((t) => t.decision === 'accepted').length); s.refreshCoverage() } }, [tests])
 
   const arms = useMemo(() => new Map((s.analysis?.branches ?? []).flatMap((b) => b.arms.map((a) => [a.id, { ...a, branch: b }] as const))), [s.analysis])
   const decide = async (id: string, d: 'accept' | 'reject') => {

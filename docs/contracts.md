@@ -34,7 +34,7 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 | GET | /api/translate | `{languages: [{id, name, ext, ready, reason}], examples: [{id, name, language, about, source}], own_code, max_source}`: what the Translate code screen offers. `own_code` is true only with `LG_OWN_CODE=1` (added 26 Dec) |
 | POST | /api/translate/recognise | body `{name, source, copybooks: {file: text}}` → `{language, module, match: same\|changed\|renamed\|null, changed_lines, program_id, kind, job, reads, writes, check: records\|console\|null, reason, contract}`: which program a file is. `check` null means it cannot be converted here, and `reason` says why. A COBOL batch program that is not from CardDemo is registered as an upload (added 26 Dec) |
 | POST | /api/translate | body `{example}` or `{source, source_language}`, with `target_language` and optionally `target_source` (check this translation, no model) and `tests: [{why, stdin, files}]` (up to 40; without them the model proposes inputs) → `{job_id}`. For COBOL that `recognise` checks by `records`, the tests are the program's accepted tests, its sample data and boundary values, and `tests` is ignored. 400 for own code when `own_code` is false; the examples and unchanged CardDemo programs always run (added 26 Dec) |
-| GET | /api/translate/{job_id} | `{job_id, status: running\|done\|failed, source_language, target_language, source, own_translation, log, rounds: [{round, compiled, passed, run, new_inputs}], notes, module, not_compared, result, error, seconds, note}`; `result` is `{code, round, build_error, tests: [{why, stdin, files, expected, actual, difference}], passed, new_inputs: {run, passed} \| null, match}`. The original program's run is `expected`. `difference` is `{where, line, field?, expected, actual}`. While it runs, `result` is null. Jobs are kept in memory (added 26 Dec) |
+| GET | /api/translate/{job_id} | `{job_id, status: running\|done\|failed, source_language, target_language, source, own_translation, log, rounds: [{round, compiled, passed, run, new_inputs}], notes, module, not_compared, result, error, seconds, note}`; `result` also has `remarks: [{line, rule, text}]`, what reading the new code showed for a COBOL program (28 Dec), and is `{code, round, build_error, tests: [{why, stdin, files, expected, actual, difference}], passed, new_inputs: {run, passed} \| null, match}`. The original program's run is `expected`. `difference` is `{where, line, field?, expected, actual}`. While it runs, `result` is null. Jobs are kept in memory (added 26 Dec) |
 | GET | /api/translate/{job_id}/download | zip: `original/`, `translation/`, `tests.json`, `run_tests.py`, `README.txt` (added 26 Dec) |
 | POST | /api/modules/{id}/parity/suggest-fix | FixSuggestion. Body as parity. Gemini proposes one patch to the Python translation; the server re-runs the accepted tests on the patched code, then about 40 new inputs (`fresh: {passed, run}`, 24 Dec), and sets `verified` only when both match (added 9 Dec; for every program with a translation since 22 Dec) |
 | POST | /api/modules/{id}/mutation | MutationScore: `{module, mutants, of, caught, survivors: [{line, change}], tests, note}`. Single-change copies of the correct translation (comparison flipped, + and - swapped, a constant off by one, int/round swapped, leading zeros dropped) run against the accepted tests; a crash or a hang counts as caught. The latest result also appears as `mutation` in the Report (added 22 Dec) |
@@ -49,6 +49,10 @@ rewritten `ACCTFILE`. Field names are the copybook names (for example `TRAN-CAT-
 | GET | /api/portfolio | `{programs: [{id, name, status, reason, line_pct, arm_pct, tests, accepted, parity: {passed, run, bug_passed, bug_caught} or {error} or null, mutation: {caught, mutants} or null, translation, calls, transfers, copies}], note}`: every program at once for the portfolio screen. Coverage is the latest finished job; parity runs live on the accepted tests. `?format=pdf` downloads it as a PDF (added 22 Dec) |
 | GET | /api/modules/{id}/report | Report (from eval/results.json plus the run log). `?format=html` for an HTML export, `?format=pdf` for the verification report as a PDF download (22 Dec) |
 | GET | /api/modules/{id}/source | `{module, source}`: the COBOL text for the code viewer (added 8 Dec) |
+| GET | /api/modules/{id}/coverage | `{tests, by_hand, line_pct, arm_pct, lines_hit, executable, arms_covered}`: what every test that is not rejected reaches together, those written by hand (`by_hand`) included. The percentages are null before the first test (added 28 Dec) |
+| GET | /api/modules/{id}/trace | Trace. `?translation=correct\|bug&language=python`. Which COBOL lines each part of the translation, each test and each wrong value comes from. Read-only; no model is asked (added 28 Dec) |
+| POST | /api/chat | ChatReply. Body: `{"module", "question", "screen"?, "translation"?, "language"?, "history"?: [{"role": "user" or "copilot", "text"}]}`. A question of up to 1,000 characters about the program on screen. 503 `gemini_unavailable` with the true reason (missing key, quota, overload) when no model answers and the question is not one of the usual four, which are then answered from the parser and the runs (added 28 Dec) |
+| POST | /api/cobolbot | BotReply: `{answer, links: [{label, to}], chips: [string], source: "model" or "facts", model, problem}`. Body: `{"question", "history"?: [{"role": "user" or "cobolbot", "text"}]}`. A question of up to 500 characters about the website, from the Home screen; the last 6 turns are used. `links` are screens of the web app, `chips` are questions to offer next. A chip's question is answered from checked facts without a model. When no model answers, `source` is `facts` and `problem` gives the true reason (missing key, quota, overload, replay mode); it is not an error (added 28 Dec) |
 | POST | /api/settings | Health. Body: `{"replay_mode": true}`; the About panel's replay toggle (added 8 Dec). Refused unless the server runs with `LG_DEBUG=1` (23 Dec) |
 
 Every endpoint under `/api/modules/{id}/...` except `/source` returns 400 `invalid_input` or `compile_error` ("cannot run here: <reason>") when the module is not `ready`, and 404 `not_found` when the id is unknown.
@@ -148,6 +152,41 @@ leaves these tests out.
 ```
 `not_compared` (23 Dec) is the number of accepted tests left out because they make a file operation fail.
 A FixSuggestion also has `attempts` (23 Dec): 1, or 2 when the first patch did not pass and the model was shown why.
+
+### Trace
+```json
+{
+  "module": "CBACT04C", "program_id": "CBACT04C", "source": "...",
+  "sections": [{"name": "INPUT-OUTPUT", "start": 26, "end": 59}],
+  "paragraphs": [{"name": "1300-COMPUTE-INTEREST", "start": 462, "end": 470}],
+  "copies": [{"name": "CVTRA01Y", "line": 97, "found": true}],
+  "fields": [{"name": "WS-MONTHLY-INT", "level": 5, "line": 168, "copybook": null, "pic": "S9(09)V99", "groups": ["WS-MISC-VARS"]}],
+  "coverage": {"tests": 25, "by_hand": 1, "line_pct": 99.7, "arm_pct": 96.7},
+  "line_status": {"464": "covered", "220": "uncovered", "189": "partial"},
+  "dead": [{"start": 220, "end": 220, "why": "..."}],
+  "tests": [{"id": "T011", "target_arm": "B23.then", "decision": "accepted", "status": "verified", "by_hand": false, "lines_hit": [464], "arms_hit": ["B23.then"]}],
+  "translation": {"translation": "bug", "language": "python", "file": "translations/cbact04c_bug.py", "source": "...",
+    "mappings": [{"cobol_lines": [464, 465], "paragraph": "1300-COMPUTE-INTEREST", "python_lines": [23, 25], "covered_by_tests": ["T011"]}]},
+  "parity": {"tests_run": 13, "tests_passed": 10},
+  "failing": [{"test_id": "T011", "file": "TRANSACT", "record": 0, "field": "TRAN-AMT", "expected": "12.50", "actual": "12.51", "count": 1,
+    "cobol_lines": [464, 465], "paragraph": "1300-COMPUTE-INTEREST", "python_lines": [23, 25], "hint": "The COBOL statement has no ROUNDED...",
+    "steps": [{"cobol_lines": [490, 490], "paragraph": "1300-B-WRITE-TX", "code": "MOVE WS-MONTHLY-INT TO TRAN-AMT"}]}],
+  "note": "Evidence within the tested inputs. ..."
+}
+```
+`line_status` has the lines GnuCOBOL can run; `partial` is a decision that ran, with an outcome no test took. `dead` lists lines no input can
+reach. `mappings` come from the `# TRACE: COBOL L464-L465 (1300-COMPUTE-INTEREST)` comments in the translation, each checked against the
+parser. `failing` has each different field of a test once (`count` times), with the statements behind it, read backwards from the field
+through the statements that test ran; `cobol_lines` is where to look first, null when nothing can be said. `translation` is null for a
+program without one, `parity` before a test is accepted.
+
+### ChatReply
+```json
+{"answer": "It cuts off ... [Lines 464-465, 1300-COMPUTE-INTEREST].", "model": "gemini-3.5-flash", "source": "model", "problem": null,
+ "citations": [{"text": "[Lines 464-465, 1300-COMPUTE-INTEREST]", "start": 464, "end": 465, "paragraph": "1300-COMPUTE-INTEREST", "ok": true, "problem": null}]}
+```
+Every cited range is checked against the parser: `ok` is false, and `problem` says why, when the lines or the paragraph do not fit.
+`source` is `facts` when no model answered; `problem` then gives the reason.
 
 ### Report
 ```json

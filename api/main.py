@@ -16,16 +16,16 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from api import report_html, report_pdf
-from engine import config, db, gemini_client, loop, translate
+from engine import chat, cobolbot, config, db, gemini_client, loop, translate
 from engine.analyze import analyze, out_path
 from engine.generate import encode_inputs
 from engine.cobol_module import recognise
-from runner import anylang, coverage, genrun, languages, programs
+from runner import anylang, coverage, genrun, languages, programs, trace
 from runner.build import CompileError, build, cobc_version
 from runner.paths import CPY, ROOT, SOURCE
 from runner.mutate import NOTE as MUTATION_NOTE
 from runner.parity import check, comparable, translations_for
-from engine.suggest_fix import suggest_fix
+from engine.suggest_fix import suggest_fix, translation_source as translation_text
 from engine import modules as registry
 
 app = FastAPI(title="LegacyGuard API")
@@ -202,6 +202,13 @@ JOB_KEYS = ("job_id", "status", "round", "max_rounds", "line_pct", "arm_pct", "s
             "rounds", "model", "error", "lines_hit", "executable", "arms_covered", "gemini_calls", "mutation")
 
 
+def _cut_short(row: dict) -> dict:
+    """What to say of a job the table still calls running although this server is not running it."""
+    if row["status"] not in ("queued", "running"):
+        return {}
+    return {"status": "failed", "stop_reason": "error", "error": "The server restarted while this job ran. The tests it had made are kept; start it again to go on."}
+
+
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id: str):
     job = JOBS.get(job_id)
@@ -212,7 +219,7 @@ def get_job(job_id: str):
         r = row[0]
         if r.get("snapshot"):
             return {k: json.loads(r["snapshot"]).get(k) for k in JOB_KEYS}
-        return {**r, "round": r["rounds"], "max_rounds": config.MAX_ROUNDS, "log": [], "rounds": []}
+        return {**r, "round": r["rounds"], "max_rounds": config.MAX_ROUNDS, "log": [], "rounds": [], **_cut_short(r)}
     return {k: job.get(k) for k in JOB_KEYS}
 
 
@@ -223,7 +230,8 @@ def module_jobs(mid: str):
     rows = db.query("SELECT job_id, status, stop_reason, line_pct, arm_pct, created_at FROM jobs"
                     " WHERE module=? ORDER BY job_id DESC LIMIT 20", (mid,))
     live = ("status", "stop_reason", "line_pct", "arm_pct")
-    return {"jobs": [{**r, **{k: JOBS[r["job_id"]].get(k) for k in live}} if r["job_id"] in JOBS else r
+    return {"jobs": [{**r, **{k: JOBS[r["job_id"]].get(k) for k in live}} if r["job_id"] in JOBS
+                      else {**r, **{k: v for k, v in _cut_short(r).items() if k != "error"}}
                      for r in rows]}
 
 
@@ -307,6 +315,83 @@ def patch_test(test_id: str, body: dict):
     else:
         raise ApiError(400, "invalid_input", 'Body must be {"decision": ...} or {"inputs": {...}}.')
     return _test_out(db.query("SELECT * FROM tests WHERE id=?", (test_id,))[0])
+
+
+@app.get("/api/modules/{mid}/coverage")
+def module_coverage(mid: str):
+    """Coverage of every test that was not rejected, those written by hand included."""
+    _module(mid)
+    return loop.suite_coverage(mid)
+
+
+@app.get("/api/modules/{mid}/trace")
+def module_trace(mid: str, translation: str = "correct", language: str = "python"):
+    """The COBOL outline, the lines of the translation that belong to each COBOL range, the status of every line, which
+    lines each test ran, and the COBOL statements behind each difference parity finds. Read-only."""
+    _module(mid)
+    source, outline, cov = programs.patched_source(mid), trace.index(mid), loop.suite_coverage(mid)
+    tests = [{"id": t["id"], "target_arm": t["target_arm"], "decision": t["decision"], "status": t["status"], "by_hand": t["by_hand"],
+              "lines_hit": json.loads(t["lines_hit"] or "[]"), "arms_hit": json.loads(t["arms_hit"] or "[]")}
+             for t in db.query("SELECT t.id, t.target_arm, t.decision, t.status, r.lines_hit, r.arms_hit,"
+                               " json_extract(t.provenance, '$.source') = 'engineer' AS by_hand FROM tests t JOIN runs r ON r.test_id = t.id"
+                               " WHERE t.module=? AND t.decision != 'rejected' AND r.run_id = (SELECT MAX(run_id) FROM runs WHERE test_id = t.id)"
+                               " ORDER BY t.id", (mid,))]
+    for t in tests:
+        t["by_hand"] = bool(t["by_hand"])
+    arms = coverage.module_arms(mid)
+    status = trace.line_status(source, set(cov["lines_hit"]), set(cov["executable"]), set(cov["arms_covered"]), arms)
+    code, failing, run = None, [], None
+    if translations_for(mid):
+        which = _translation({"translation": translation, "language": language}, mid)
+        if language == "python":
+            file, text = translation_text(mid, translation)
+        else:
+            file, text = f"translations/{languages.LANGS[language].source}", languages.source_of(language, translation)
+        found = trace.anchors(text)
+        code = {"translation": translation, "language": language, "file": file, "source": text, "mappings": [
+            {**a, "covered_by_tests": [t["id"] for t in tests if any(a["cobol_lines"][0] <= n <= a["cobol_lines"][1] for n in t["lines_hit"])]}
+            for a in found]}
+        try:
+            cases = _parity_cases(mid)
+        except ApiError:  # nothing accepted yet: the map is still worth reading
+            cases = []
+        if cases:
+            res = check(which, cases, mod=mid)
+            run = {"tests_run": res["tests_run"], "tests_passed": res["tests_passed"]}
+            failing = trace.failures(mid, res["diffs"], {c["test_id"]: set(c["lines_hit"]) for c in cases}, found)
+    return {"module": mid, "source": source, **{k: outline[k] for k in ("program_id", "sections", "paragraphs", "copies", "fields")},
+            "coverage": {k: cov[k] for k in ("tests", "by_hand", "line_pct", "arm_pct")}, "line_status": status, "tests": tests,
+            "dead": [{"start": a["start"], "end": a["end"], "why": a["dead"]} for a in arms if a.get("dead") and a["start"]],
+            "translation": code, "parity": run, "failing": failing,
+            "note": "Evidence within the tested inputs. Lines come from the parser and from GnuCOBOL runs, not from an AI model."}
+
+
+@app.post("/api/chat")
+def copilot(body: dict):
+    """A question about the program on screen, answered with COBOL lines that are checked against the parser."""
+    mid, question = str(body.get("module") or ""), body.get("question")
+    _module(mid)
+    if not isinstance(question, str) or not question.strip() or len(question) > chat.MAX_QUESTION:
+        raise ApiError(400, "invalid_input", f"question must be 1 to {chat.MAX_QUESTION} characters.")
+    try:
+        history = chat.clean_history(body.get("history") or [])
+    except ValueError as e:
+        raise ApiError(400, "invalid_input", str(e))
+    t = module_trace(mid, body.get("translation") or "correct", body.get("language") or "python")
+    return chat.ask(mid, str(body.get("screen") or "home"), question.strip(), history, t)
+
+
+@app.post("/api/cobolbot")
+def cobolbot_answer(body: dict):
+    """A question about the website itself, from the Home screen. No program's source is read or sent."""
+    question = body.get("question")
+    if not isinstance(question, str) or not question.strip() or len(question) > cobolbot.MAX_QUESTION:
+        raise ApiError(400, "invalid_input", f"question must be 1 to {cobolbot.MAX_QUESTION} characters.")
+    try:
+        history = chat.clean_history(body.get("history") or [], "cobolbot")
+    except ValueError as e:
+        raise ApiError(400, "invalid_input", str(e))
+    return cobolbot.ask(question.strip(), history)
 
 
 def _accepted_cases(mid: str) -> list[dict]:

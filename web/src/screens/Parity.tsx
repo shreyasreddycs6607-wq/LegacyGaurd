@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api, moduleRef, type Diff, type Drift, type FixSuggestion, type FreshResult, type Language, type LostDigits, type MutationScore, type SmallestInput, type TranslationSource, type TryResult } from '../api'
 import { useStore } from '../store'
 import { Button, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
@@ -118,32 +118,34 @@ export default function Parity() {
           <div className={`px-5 py-4 flex items-center gap-5 border-b border-line border-l-4 ${res.tests_passed === res.tests_run ? 'border-l-pass bg-pass-bg' : 'border-l-fail bg-fail-bg'}`}>
             <span className={`font-mono text-4xl font-semibold tnum ${res.tests_passed === res.tests_run ? 'text-pass' : 'text-fail'}`}>{res.tests_passed}/{res.tests_run}</span>
             <div>
-              <div className="font-semibold text-[17px]">{res.tests_passed === res.tests_run ? 'Every accepted test matches GnuCOBOL' : `${res.tests_run - res.tests_passed} accepted test${res.tests_run - res.tests_passed === 1 ? '' : 's'} found a difference`}</div>
-              <div className="text-sm text-muted mt-0.5">{res.diffs.length} field differences. Clock fields such as TRAN-PROC-TS are masked.{res.not_compared ? ` ${res.not_compared} accepted tests that make a file operation fail are not compared: the translation has no file operations.` : ''}</div>
+              <div className={`font-semibold text-[17px] ${res.tests_passed === res.tests_run ? 'text-pass' : 'text-fail'}`}>{res.tests_passed === res.tests_run ? 'Every accepted test matches GnuCOBOL' : `${res.tests_run - res.tests_passed} accepted test${res.tests_run - res.tests_passed === 1 ? '' : 's'} found a difference`}</div>
+              <div className="text-sm text-ink mt-0.5">{res.diffs.length} field differences. Clock fields such as TRAN-PROC-TS are masked.{res.not_compared ? ` ${res.not_compared} accepted tests that make a file operation fail are not compared: the translation has no file operations.` : ''}</div>
             </div>
           </div>
           {firstValueDiff(res.diffs) && <BigDiff d={firstValueDiff(res.diffs)!} name={name} />}
           {res.diffs.length === 0 ? <Empty>No differences on any accepted test.</Empty> : (
             <>
             <table className="data">
-              <thead><tr><th>What differs</th><th>How</th><th>Values</th><th>Tests</th><th>COBOL, for example</th><th>{name}</th></tr></thead>
+              <thead><tr><th>What differs</th><th>How</th><th>Values</th><th>Tests</th><th>COBOL, for example</th><th>{name}</th><th>Where it comes from</th></tr></thead>
               <tbody>{groupDiffs(res.diffs).map((g) => (
                 <tr key={g.key}>
                   <td className="font-mono">{g.first.file} {g.first.field}</td><td>{g.how}</td>
                   <td className="font-mono tnum">{g.count}</td><td className="font-mono tnum" title={g.tests.join(', ')}>{g.tests.length}</td>
                   <td className="font-mono text-[15px]">{g.first.expected}</td>
                   <td className="font-mono text-[15px] bg-fail-bg text-fail font-semibold border-l-2 border-fail">{g.first.actual}</td>
+                  <td><Link className="text-accent underline whitespace-nowrap" to={traceUrl(g.first, tr, lang)}>Show the lines</Link></td>
                 </tr>
               ))}</tbody>
             </table>
             <details className="border-t border-line"><summary className="cursor-pointer px-5 py-3 text-sm font-medium">Show {res.diffs.length === 1 ? 'the difference' : `all ${res.diffs.length} differences one by one`}</summary>
             <table className="data">
-              <thead><tr><th>Test</th><th>File</th><th>Record</th><th>Field</th><th>Expected (GnuCOBOL)</th><th>Actual ({name})</th></tr></thead>
+              <thead><tr><th>Test</th><th>File</th><th>Record</th><th>Field</th><th>Expected (GnuCOBOL)</th><th>Actual ({name})</th><th>Where it comes from</th></tr></thead>
               <tbody>{res.diffs.map((d, i) => (
                 <tr key={i}>
                   <td className="font-mono">{d.test_id}</td><td className="font-mono">{d.file}</td><td className="font-mono">{d.record ?? '-'}</td><td className="font-mono">{d.field}</td>
                   <td className="font-mono text-[15px]">{d.expected}</td>
                   <td className="font-mono text-[15px] bg-fail-bg text-fail font-semibold border-l-2 border-fail">{d.actual}</td>
+                  <td><Link className="text-accent underline whitespace-nowrap" to={traceUrl(d, tr, lang)}>Show the lines</Link></td>
                 </tr>
               ))}</tbody>
             </table>
@@ -202,6 +204,10 @@ export default function Parity() {
   )
 }
 
+/** The Line by line screen, opened at one difference. */
+export const traceUrl = (d: Diff, translation: string, language = 'python') =>
+  `/trace?${new URLSearchParams({ t: translation, lang: language, test: d.test_id, file: d.file, field: d.field })}`
+
 /** The first difference in one field's value, as opposed to a missing record or a crash. */
 export const firstValueDiff = (diffs: Diff[]) => diffs.find((d) => !d.field.startsWith('(') && d.field !== 'return code' && String(d.expected).length <= 24 && String(d.actual).length <= 24)
 
@@ -242,6 +248,7 @@ export function groupDiffs(diffs: Diff[]) {
 
 /** What new random inputs showed. A difference can be kept, so that it is tested from then on. */
 export function Fresh({ f, name = 'Python' }: { f: FreshResult; name?: string }) {
+  const store = useStore()
   const [kept, setKept] = useState<string | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const s = f.smallest
@@ -249,7 +256,7 @@ export function Fresh({ f, name = 'Python' }: { f: FreshResult; name?: string })
     try {
       const t = await api.addTest({ ...s!.inputs, ...Object.fromEntries((s!.absent ?? []).map((k) => [k, 'missing'])) } as Parameters<typeof api.addTest>[0], '',
         `New input on which a translation differed: ${s!.diff.file} ${s!.diff.field}`)
-      setKept(t.id)
+      setKept(t.id); store?.refreshCoverage()
     } catch (e) { setErr(e) }
   }
   const bad = f.tests_run - f.tests_passed

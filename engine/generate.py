@@ -13,6 +13,7 @@ from runner import programs
 from runner.genrun import parse_fault
 from runner.mutate import source_of
 from runner.paths import FAULT_KEYS, INPUT_KEYS, IO_FAULT, MISSING, SOURCE, sample_records
+from runner.trace import ranges, statements
 
 
 def _field_schema(f):
@@ -79,7 +80,40 @@ def arm_text(analysis: dict, arm_id: str) -> str:
     return arm_id
 
 
-def build_prompt(analysis: dict, target_arms: list[str], history: list[dict]) -> str:
+def way_to(analysis: dict, source: str, arm_id: str) -> str:
+    """The decisions a run must pass on the way to an arm: those around it, and those around the PERFORM of its paragraph."""
+    branch = next((b for b in analysis["branches"] for a in b["arms"] if a["id"] == arm_id), None)
+    paras, line, out = analysis.get("paragraphs", []), branch and branch["line"], []
+    for _ in range(3):
+        if not line:
+            break
+        around = [(b, a) for b in analysis["branches"] for a in b["arms"] if a["start"] and b["line"] < line and a["start"] <= line <= a["end"]]
+        out = [f"{a['id']} (line {b['line']} `{b['condition']}`)" for b, a in sorted(around, key=lambda x: x[0]["line"])] + out
+        here = next((p["name"] for p in paras if p["start"] <= line <= p["end"]), None)
+        callers = [s["start"] for s in statements(source) if s["verb"] == "PERFORM" and s["text"].upper().split()[1:2] == [here]] if here else []
+        line = callers[0] if len(callers) == 1 else None  # performed from several places: no one way there
+    return ", then ".join(dict.fromkeys(out))
+
+
+def _targets(analysis: dict, source: str, target_arms: list[str]) -> str:
+    return "\n".join(arm_text(analysis, a) + (f" To get there the run must take: {way}." if (way := way_to(analysis, source, a)) else "") for a in target_arms)
+
+
+def _not_run(lines: list[int] | None) -> str:
+    """The COBOL lines no test has run yet, as ranges: what this round is for."""
+    return ", ".join(f"{a}" if a == b else f"{a}-{b}" for a, b in ranges(lines)[:40]) if lines else "not measured yet"
+
+
+TRAPS = """Where a rewritten program goes wrong without anybody noticing. Beside reaching its arm, let each test also carry one of these:
+- cents: amounts in S9(n)V99 fields (COMP-3 or not) whose CALCULATED result has a third decimal, once positive and once negative.
+- size: the largest value a field can hold, and several that add up to more than the total field can hold.
+- limits: a value exactly on the limit of a comparison, one unit below it and one unit above it.
+- end of file: a file with a single record, and a last group whose key differs from the one before, so that work done after the last record shows.
+- odd records: a zero amount, a blank text field, a key that exists in one file and not in the other.
+In the rationale name the values you chose for this."""
+
+
+def build_prompt(analysis: dict, target_arms: list[str], history: list[dict], missing: list[int] | None = None) -> str:
     discgrp = "\n".join(sample_records("DISCGRP"))
     hist = "\n".join(f"- {h['target_arm']}: {h['problem']}" for h in history[-20:]) or "none"
     return f"""You generate test INPUT data for the COBOL batch program CBACT04C (interest calculator).
@@ -92,6 +126,7 @@ Each test is one small, self-consistent data set given as JSON field values (cop
   The shipped XREFFILE only covers accounts 1-50. If TCATBALF uses any other account, you MUST give XREFFILE
   with one row for every such account, or the program abends with ACCOUNT NOT FOUND / ERROR READING XREF FILE
   before any interest is computed. Leave an account out of XREFFILE only when the target arm is that error path.
+  So use accounts 1 to 50, and types and categories from the DISCGRP list below, unless the target arm needs others.
 - DISCGRP: interest rate per (DIS-ACCT-GROUP-ID, DIS-TRAN-TYPE-CD, DIS-TRAN-CAT-CD). Rate is annual percent.
 A file you leave out is replaced by the shipped sample file. Account/group IDs must line up across files.
 Missing keys make the program abend (that is allowed when the target arm is an error path).
@@ -99,12 +134,16 @@ Balances may be zero, positive or negative, with at most 2 decimals. Text fields
 Use boundary values, not only round numbers: include balances where balance * rate / 1200 has a third
 decimal place (for example 1000.40 at 15%), so rounding and truncation behaviour is exercised.
 
+{TRAPS}
+
 Shipped DISCGRP (used if you omit DISCGRP; 10-char group, 2-char type, 4-digit category, rate S9(4)V99 overpunch):
 {discgrp}
 
 Target these branch arms, at least one test per arm (one target_arm and a one-line rationale per test).
 If an arm can only be reached by an I/O failure that input data cannot cause, still try your best test.
-{chr(10).join(arm_text(analysis, a) for a in target_arms)}
+{_targets(analysis, SOURCE.read_text(), target_arms)}
+
+COBOL lines no test has run yet: {_not_run(missing)}
 
 Earlier failed attempts (fix these):
 {hist}
@@ -249,7 +288,7 @@ def generate_for_mutants(analysis: dict, survivors: dict[int, dict], history: li
     return _ask(build_mutation_prompt(mid, analysis, survivors, history), schema, mid, on_event)
 
 
-def build_prompt_for(mid: str, analysis: dict, target_arms: list[str], history: list[dict]) -> str:
+def build_prompt_for(mid: str, analysis: dict, target_arms: list[str], history: list[dict], missing: list[int] | None = None) -> str:
     """Any program: its files, layouts and keys come from its own SELECT and FD entries."""
     p = programs.spec(mid)
     purpose = {f["key"]: f.get("purpose", "") for f in analysis.get("files", [])}
@@ -265,9 +304,13 @@ Keys and IDs must line up across files (an account in one file must exist in the
 program looks it up), unless the target arm is the not-found path. Text fields must fit their PIC size,
 numbers their digits and decimals. Use boundary values, not only round numbers.
 
+{TRAPS}
+
 Target these branch arms, at least one test per arm (one target_arm and a one-line rationale per test).
 If an arm can only be reached by an I/O failure that input data cannot cause, still try your best test.
-{chr(10).join(arm_text(analysis, a) for a in target_arms)}
+{_targets(analysis, programs.patched_source(mid), target_arms)}
+
+COBOL lines no test has run yet: {_not_run(missing)}
 
 Earlier failed attempts (fix these):
 {hist}
@@ -278,11 +321,11 @@ NUMBERED SOURCE
 
 
 def generate(analysis: dict, target_arms: list[str], history: list[dict], on_event=None,
-             mid: str = "CBACT04C") -> tuple[list[dict], list[dict], dict]:
-    """Returns (tests with encoded files, encode errors for history, provenance)."""
+             mid: str = "CBACT04C", missing: list[int] | None = None) -> tuple[list[dict], list[dict], dict]:
+    """missing: the lines no test has run yet. Returns (tests with encoded files, encode errors for history, provenance)."""
     target_arms = target_arms[: config.MAX_ARMS_PER_CALL]
-    prompt = (build_prompt(analysis, target_arms, history) if mid == "CBACT04C"
-              else build_prompt_for(mid, analysis, target_arms, history))
+    prompt = (build_prompt(analysis, target_arms, history, missing) if mid == "CBACT04C"
+              else build_prompt_for(mid, analysis, target_arms, history, missing))
     schema = pin_ids(schema_for(mid), "tests", "target_arm", target_arms) if config.LOCAL else schema_for(mid)
     return _ask(prompt, schema, mid, on_event)
 

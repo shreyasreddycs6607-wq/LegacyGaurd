@@ -16,7 +16,7 @@ from engine import config
 from engine.analyze import numbered_source
 from engine.fresh import fresh_cases
 from engine.gemini_client import GeminiUnavailable, ReplayMiss, call_json, provider
-from runner import programs
+from runner import programs, trace
 from runner.mutate import try_code
 from runner.parity import TRANSLATIONS, check
 from runner.shrink import as_text, smallest
@@ -43,11 +43,12 @@ def translation_source(mid: str, translation: str) -> tuple[str, str]:
 def without_comments(py: str) -> str:
     """The code without comments and docstrings. They can name the bug (the planted ones do), and a cause that
     Gemini read in a comment is not one it found."""
-    lines = py.splitlines()
+    lines, drop = py.splitlines(), set()
     for t in tokenize.generate_tokens(io.StringIO(py).readline):
         if t.type == tokenize.COMMENT:
             lines[t.start[0] - 1] = lines[t.start[0] - 1][:t.start[1]].rstrip()
-    drop = set()
+            if not lines[t.start[0] - 1]:  # a line that was only a comment goes, so that no gap marks the place
+                drop.add(t.start[0])
     for node in ast.walk(ast.parse(py)):
         if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and ast.get_docstring(node) and len(node.body) > 1:
             drop.update(range(node.body[0].lineno, node.body[0].end_lineno + 1))
@@ -59,7 +60,7 @@ def _rows(diffs: list[dict]) -> str:
                      f"COBOL gave {str(d['expected'])[:300]!r}, Python gave {str(d['actual'])[:300]!r}" for d in diffs[:MAX_DIFFS])
 
 
-def build_prompt(cobol: str, py: str, diffs: list[dict], failed: str = "") -> str:
+def build_prompt(cobol: str, py: str, diffs: list[dict], failed: str = "", behind: str = "") -> str:
     rows = _rows(diffs)
     helpers = "" if "translations._cobol" not in py else f"""
 Shared helpers it imports from translations/_cobol.py. They are correct; do not change them:
@@ -75,7 +76,7 @@ Python translation:
 
 Differences (expected = COBOL):
 {rows}
-{failed}
+{behind}{failed}
 Return JSON with:
 - cause: one or two plain sentences saying what the Python does differently from the COBOL.
 - cobol_lines: the COBOL line numbers that define the correct behaviour.
@@ -103,6 +104,16 @@ def _schema(py: str) -> dict:
     return s
 
 
+def statements_behind(mid: str, diffs: list[dict], cases: list[dict]) -> str:
+    """The COBOL statements the first different fields come from, found by reading the program backwards (runner.trace)."""
+    out, seen = [], set()
+    for f in trace.failures(mid, diffs, {c["test_id"]: set(c.get("lines_hit") or []) for c in cases}, []):
+        if f["cobol_lines"] and tuple(f["cobol_lines"]) not in seen and len(seen) < 4:
+            seen.add(tuple(f["cobol_lines"]))
+            out.append(f"- {f['file']} {f['field']}: " + "; ".join(f"line {s['cobol_lines'][0]} {s['code']}" for s in f["steps"][:4]) + (f" {f['hint']}" if f["hint"] else ""))
+    return "\nCOBOL statements these values come from, the last store first:\n" + "\n".join(out) + "\n" if out else ""
+
+
 def suggest_fix(translation: str, cases: list[dict], mid: str = "CBACT04C") -> dict:
     base = check(translation, cases, mod=mid)
     if not base["diffs"]:
@@ -111,10 +122,10 @@ def suggest_fix(translation: str, cases: list[dict], mid: str = "CBACT04C") -> d
     path, py = translation_source(mid, translation)
     py = without_comments(py)
     before = {"passed": base["tests_passed"], "run": base["tests_run"]}
-    failed, out = "", {}
+    failed, out, behind = "", {}, statements_behind(mid, base["diffs"], cases)
     for attempt in range(1, ATTEMPTS + 1):
         try:
-            r = call_json("suggest_fix", build_prompt(cobol, py, base["diffs"], failed), _schema(py), config.ANALYSIS_MODEL)
+            r = call_json("suggest_fix", build_prompt(cobol, py, base["diffs"], failed, behind), _schema(py), config.ANALYSIS_MODEL)
         except (GeminiUnavailable, ReplayMiss):
             if attempt == 1:
                 raise

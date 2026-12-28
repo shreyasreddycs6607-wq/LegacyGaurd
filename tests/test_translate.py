@@ -22,7 +22,7 @@ def model(monkeypatch, tmp_path):
     """Answers in turn with the given programs; keeps what it was asked."""
     asked, codes = [], []
 
-    def answer(name, prompt, schema):
+    def answer(name, prompt, schema, timeout=None):
         asked.append(prompt)
         return ({"tests": TESTS} if "tests" in schema["properties"] else {"code": codes.pop(0), "notes": ["a note"]}), 10, 10
     monkeypatch.setattr(gemini_client, "_client", answer)
@@ -86,7 +86,7 @@ def test_the_lighter_model_takes_over_when_the_stronger_one_gives_no_answer(mode
     model[1].append(RIGHT)
     usual = gemini_client._client
 
-    def answer(name, prompt, schema):
+    def answer(name, prompt, schema, timeout=None):
         if name == translate.config.ANALYSIS_MODEL:
             raise gemini_client.GeminiUnavailable("quota used up")
         return usual(name, prompt, schema)
