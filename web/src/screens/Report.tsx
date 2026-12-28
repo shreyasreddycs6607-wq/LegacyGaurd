@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { api, moduleRef, type Report as ReportT, type ReportRow } from '../api'
 import { useStore } from '../store'
 import { Chip, Empty, ErrorPanel, Panel, SCOPE_LINE, SkeletonRows } from '../ui'
-import { LostResult, MutationResult } from './Parity'
+import { BUGS, LostResult, MutationResult } from './Parity'
 
 const LABEL: Record<string, string> = { sample_data: 'Shipped sample data', baseline: 'One-shot Gemini baseline', legacyguard: 'LegacyGuard loop' }
 const DEFAULT_ASSUMPTIONS = ['Batch programs only (no CICS or DB2)', 'ASCII sample data', 'TRAN-ORIG-TS and TRAN-PROC-TS masked', 'GnuCOBOL is not the mainframe runtime']
@@ -129,11 +129,12 @@ function Verdict({ rep }: { rep: ReportT }) {
   const lg = row('legacyguard'), base = row('baseline'), sample = row('sample_data')
   const par = rep.runs.find((r) => r.source === 'legacyguard' && r.parity)?.parity
   if (!lg) return null
+  const bug = BUGS[moduleRef.id]?.[0] ?? 'bug'
   return (
     <p className="text-lg leading-relaxed max-w-4xl border-l-4 border-accent pl-4">
       LegacyGuard took branch-arm coverage{sample ? <> from <b className="font-mono">{fmt(sample.arm_pct, '%')}</b> (shipped data)</> : ''} to{' '}
       <b className="font-mono">{fmt(lg.arm_pct, '%')}</b>, with every expected output produced by GnuCOBOL
-      {par && <>, and its tests {par.bug_caught ? <b className="text-pass">caught the planted rounding bug</b> : <b className="text-fail">missed the planted rounding bug</b>}</>}.
+      {par && <>, and its tests {par.bug_caught ? <b className="text-pass">caught the planted {bug}</b> : <b className="text-fail">missed the planted {bug}</b>}</>}.
       {base?.wrong_expected != null && <> The one-shot baseline reached <b className="font-mono">{fmt(base.arm_pct, '%')}</b>, but <b className="text-fail">{base.wrong_expected}% of the outputs it guessed were wrong</b>, so its tests cannot be used as they are.</>}
     </p>
   )

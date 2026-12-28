@@ -45,12 +45,13 @@ export default function Review() {
 
   return (
     <Split focus={focus} hit={t?.run?.lines_hit} executable={t?.run ? t.run.lines_hit : undefined}>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button onClick={acceptAllThatRan} disabled={!tests?.length || busy} title="Accepts every pending test that has a GnuCOBOL run. Expected outputs always come from GnuCOBOL; Unverified only means the run missed the arm its author named.">Accept all that ran</Button>
         <span className="text-sm flex gap-4"><span><b className="font-mono text-pass">{n('accepted')}</b> accepted</span><span><b className="font-mono text-fail">{n('rejected')}</b> rejected</span><span><b className="font-mono">{n('pending')}</b> pending</span></span>
         <div className="flex-1" />
         <Button variant="secondary" onClick={() => setMode('new')} disabled={!tests}>Write a test</Button>
         <Button variant="secondary" onClick={() => nav('/parity')} disabled={!n('accepted')}>Next: Parity</Button>
+        {!!tests?.length && !n('accepted') && <span className="basis-full text-sm text-muted">Accept at least one test to go on to Parity.</span>}
       </div>
       <ErrorPanel error={err} onRetry={load} />
       {mode === 'new' && (

@@ -84,7 +84,11 @@ def fault_env(mid: str, files: dict) -> dict[str, str]:
     if not files.get(IO_FAULT) or spec(mid).file(files[IO_FAULT].split()[0]).org in region.ORGS:
         return {}
     _build_stubs()
-    return {"LG_IO_FAULT": ":".join(parse_fault(mid, files[IO_FAULT])), "LD_PRELOAD": str(BUILD / "IOFAULT.so")}
+    # The loader splits LD_PRELOAD at spaces, and only warns, so a folder with a space in its name would switch
+    # the failures off. Preload by name and give the folder in LD_LIBRARY_PATH, which is split at colons only.
+    path = ":".join(filter(None, [str(BUILD), os.environ.get("LD_LIBRARY_PATH")]))
+    return {"LG_IO_FAULT": ":".join(parse_fault(mid, files[IO_FAULT])), "LD_PRELOAD": "IOFAULT.so",
+            "LD_LIBRARY_PATH": path}
 
 
 @one_at_a_time

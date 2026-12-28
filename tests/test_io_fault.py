@@ -1,8 +1,12 @@
 """File operations made to fail on GnuCOBOL (runner/harness/IOFAULT.c), without changing the COBOL."""
+import os
+import shutil
+import subprocess
+
 import pytest
 
 from engine.generate import encode_inputs, io_fault_tests
-from runner import parity, programs
+from runner import genrun, parity, programs
 from runner.genrun import parse_fault
 from runner.run import run_test
 
@@ -16,6 +20,18 @@ def test_a_failed_operation_takes_the_programs_own_error_path(mid, fault, says):
     ok, bad = run_test({}, module=mid), run_test(encode_inputs({"IO_FAULT": fault}, mid), module=mid)
     assert bad["fault_fired"] and says in bad["stdout"] and bad["rc"] != 0
     assert ok["fault_fired"] is False and says not in ok["stdout"] and set(bad["arms_hit"]) - set(ok["arms_hit"])
+
+
+def test_failures_still_load_from_a_folder_with_a_space_in_its_name(tmp_path, monkeypatch):
+    run_test({"IO_FAULT": "CARDFILE READ 30"}, module="CBACT02C")  # builds IOFAULT.so
+    folder = tmp_path / "with space"
+    folder.mkdir()
+    shutil.copy(genrun.BUILD / "IOFAULT.so", folder)
+    monkeypatch.setattr(genrun, "BUILD", folder)
+    monkeypatch.setattr(genrun, "_build_stubs", lambda: None)
+    env = genrun.fault_env("CBACT02C", {"IO_FAULT": "CARDFILE READ 30"})
+    r = subprocess.run(["/bin/true"], env={**os.environ, **env}, capture_output=True, text=True)
+    assert r.returncode == 0 and "cannot be preloaded" not in r.stderr
 
 
 def test_only_the_nth_statement_fails():
