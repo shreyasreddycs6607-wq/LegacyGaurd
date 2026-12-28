@@ -33,10 +33,11 @@ def paragraphs(text: str) -> list[dict]:
     for idx in range(start + 1, len(lines)):
         n, c = lines[idx]
         # Area A (column 8) name ending in a period, single word.
-        if not c.startswith(" ") and re.fullmatch(r"[\w-]+\.", c.strip()):
+        alone = re.fullmatch(r"[\w-]+", c.strip()) and idx + 1 < len(lines) and lines[idx + 1][1].strip() == "."  # its period is a line below
+        if not c.startswith(" ") and (alone or re.fullmatch(r"[\w-]+\.", c.strip())):
             if paras:
                 paras[-1]["end"] = lines[idx - 1][0]
-            paras.append({"name": c.strip()[:-1].upper(), "start": n, "end": None})
+            paras.append({"name": c.strip().rstrip(".").upper(), "start": n, "end": None})
     if paras:
         paras[-1]["end"] = lines[-1][0]
     return paras
