@@ -2,15 +2,16 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type ModuleInfo, type Trace, type Recognised, type TranslateJob, type TranslateOptions } from './api'
 import { BotAnswer, STARTERS, needsProgram } from './CobolBot'
 import { Answer, pieces, promptsFor, screenOf } from './Copilot'
 import { sortModules } from './screens/Home'
 import { firstValueDiff, traceUrl } from './screens/Parity'
 import { nearest, parseSpan, span, testsAt } from './screens/Trace'
-import FactsPanel from './FactsPanel'
-import { TOPICS } from './facts'
+import FactsPanel, { rowsAt } from './FactsPanel'
+import { FACTS, INCIDENTS, UPDATES } from './facts'
+import { headlines, loadNews, mix } from './news'
 import Mascot from './Mascot'
 import ProgramCard, { Convert } from './ProgramCard'
 import { describe as describeUpload, nextStep, notHere, planFor, readFiles, toFiles, type Upload } from './recognised'
@@ -401,20 +402,55 @@ describe('Home: an uploaded program', () => {
 
 describe('Small change, big cost', () => {
   it('every item has a year or date and a source link', () => {
-    for (const { items } of TOPICS) for (const f of items) {
+    for (const f of [...INCIDENTS, ...UPDATES, ...FACTS]) {
       expect(f.title && f.year && f.text && f.source).toBeTruthy()
       for (const u of [f.url, f.more?.url ?? f.url]) expect(new URL(u).protocol).toBe('https:')
     }
-    expect(TOPICS.map((t) => t.items.length)).toEqual([7, 3, 6])
-    for (const f of TOPICS[1].items) expect(f.year).toMatch(/^\d{1,2} \w+ 20\d\d$/)
+    expect([INCIDENTS, UPDATES, FACTS].map((x) => x.length)).toEqual([7, 3, 6])
+    for (const f of UPDATES) expect(f.year).toMatch(/^\d{1,2} \w+ 20\d\d$/)
   })
 
-  it('shows all items of a topic at once, with a button for each topic', () => {
-    TOPICS.forEach((t, i) => {
-      const out = html(<FactsPanel start={i} />)
-      expect(out.match(/<li/g)).toHaveLength(t.items.length)
-      expect(out.match(/aria-pressed/g)).toHaveLength(3)
+  it('a step changes one row, and every item gets its turn', () => {
+    expect([0, 1, 2, 3, 4].map((s) => rowsAt(s, [7, 3, 6]))).toEqual([[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 1], [2, 1, 1]])
+    const seen = [new Set<number>(), new Set<number>(), new Set<number>()]
+    for (let s = -21; s < 21; s++) {
+      const now = rowsAt(s, [7, 3, 6]), next = rowsAt(s + 1, [7, 3, 6])
+      expect(now.filter((x, i) => x !== next[i])).toHaveLength(1)
+      now.forEach((x, i) => seen[i].add(x))
+    }
+    expect(seen.map((x) => x.size)).toEqual([7, 3, 6])
+  })
+
+  it('shows one incident, one update and one fact, each linking to its source, and can be paused', () => {
+    const out = html(<FactsPanel />)
+    const shown = out.split('<li').slice(1).map((li) => li.split('[grid-area:1/1]').filter((x) => x.includes('fact-in')))
+    expect(shown.map((x) => x.length)).toEqual([1, 1, 1])
+    ;[INCIDENTS[0], UPDATES[0], FACTS[0]].forEach((f, i) => {
+      expect(shown[i][0]).toContain(['Incident', 'Update', 'Fact'][i])
+      expect(shown[i][0]).toContain(`href="${f.url}"`)
     })
+    expect(out).toContain('>Pause<')
+    expect(out).toContain('Saved items, checked by hand')
+  })
+
+  const story = (title: string, url: string | null = 'https://www.example.com/a') => ({ title, url, created_at: '2026-12-13T10:00:00Z' })
+
+  it('takes only headlines with the word and a safe link, and says nobody checked them', () => {
+    const got = headlines([story('Global Azure Outage'), story('An outrageous return'), story('Ask HN: outage?', null), story('Bad outage', 'javascript:alert(1)'), story('Global Azure Outage')], /\boutages?\b/i)
+    expect(got).toEqual([{ title: 'Global Azure Outage', url: 'https://www.example.com/a', source: 'example.com', year: '13 Dec 2026', text: 'New headline, not checked by LegacyGuard.' }])
+    expect(headlines(Array.from({ length: 9 }, (_, i) => story(`Outage ${i}`)), /outage/i)).toHaveLength(5)
+    expect(mix(UPDATES, got).map((f) => f.title)).toEqual([UPDATES[0].title, 'Global Azure Outage', UPDATES[1].title, UPDATES[2].title])
+  })
+
+  it('sends only its fixed search words, and gives up when the site does not answer', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return { ok: true, json: async () => ({ hits: [story('Laravel for COBOL'), story('Bank outage')] }) } })
+    const news = await loadNews(new AbortController().signal)
+    expect([news.incidents.map((f) => f.title), news.updates.map((f) => f.title)]).toEqual([['Bank outage'], ['Laravel for COBOL']])
+    expect(asked.map((u) => new URL(u).searchParams.get('query'))).toEqual(['outage', 'cobol', 'mainframe'])
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 503 }))
+    await expect(loadNews(new AbortController().signal)).rejects.toThrow('503')
+    vi.unstubAllGlobals()
   })
 })
 

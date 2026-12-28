@@ -58,6 +58,11 @@ table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }
 .copilot { animation: slide-in .18s ease-out; }
 @media (prefers-reduced-motion: reduce) { .copilot { animation: none; } }
 
+/* A new item in the facts panel fades in */
+@keyframes fact-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+.fact-in { animation: fact-in .45s ease-out; }
+@media (prefers-reduced-motion: reduce) { .fact-in { animation: none; } }
+
 /* The mascot. Idle: it breathes and blinks. Reading: its eyes follow a line. Happy: one hop. Worried: it leans */
 @keyframes blink { 0%, 95%, 100% { transform: scaleY(1) } 97.5% { transform: scaleY(.1) } }
 @keyframes breathe { 50% { transform: translateY(-1.2px) } }

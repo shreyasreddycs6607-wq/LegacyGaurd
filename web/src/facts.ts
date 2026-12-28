@@ -1,4 +1,4 @@
-/** What the panel on Home shows. Written by hand from the sources named here, so it works offline.
+/** What the panel on Home shows. Written by hand from the sources named here, so it works offline. news.ts adds new headlines.
  *  Add an item only after reading its source. Incidents without a cost: the sources disagree, or give none. */
 export type Fact = { title: string; year: string; text: string; cost?: string; source: string; url: string; more?: { source: string; url: string } }
 
@@ -43,9 +43,3 @@ export const FACTS: Fact[] = [
   { title: 'A committee made COBOL', year: '1959', text: 'CODASYL formed that year. COBOL came partly from FLOW-MATIC, a language by Grace Hopper.',
     source: 'IBM', url: 'https://www.ibm.com/think/topics/cobol' },
 ]
-
-export const TOPICS = [
-  { id: 'Incidents', about: 'What it cost when software changed. Not all of these were one-line changes.', items: INCIDENTS },
-  { id: 'Updates', about: 'Releases of COBOL compilers, with their dates.', items: UPDATES },
-  { id: 'Facts', about: 'Why a small difference in arithmetic matters.', items: FACTS },
-] as const
