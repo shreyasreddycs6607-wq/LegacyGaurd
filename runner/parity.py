@@ -96,6 +96,14 @@ TRANSLATIONS = {
         "bug":     "translations.csutldtc_bug",
     },
 }
+# The online, DB2, IMS and MQ programs. runner/cobol2py.py wrote these translations by rule, and they send their commands
+# to the same stand-in the original runs on (runner/region.py): parity checks the program, not the stand-in.
+ONLINE = """
+    CBPAUP0C COACCT01 COACTUPC COACTVWC COADM01C COBIL00C COBTUPDT COCRDLIC COCRDSLC COCRDUPC CODATE01
+    COMEN01C COPAUA0C COPAUS0C COPAUS1C COPAUS2C CORPT00C COSGN00C COTRN00C COTRN01C COTRN02C COTRTLIC
+    COTRTUPC COUSR00C COUSR01C COUSR02C COUSR03C DBUNLDGS PAUDBLOD PAUDBUNL
+""".split()
+TRANSLATIONS |= {m: {"correct": f"translations.{m.lower()}", "bug": f"translations.{m.lower()}_bug"} for m in ONLINE}
 
 
 def translations_for(module: str) -> dict:

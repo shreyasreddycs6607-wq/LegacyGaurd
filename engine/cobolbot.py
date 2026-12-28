@@ -48,7 +48,7 @@ TOPICS = {
     "programs": ("Which of the 44 programs work?", r"\b44\b|which .*programs?|how many programs|\bonline\b|\bcics\b|\bdb2\b|\bims\b|\bmq\b|cbstm03b|subroutine|stand-in|carddemo",
                  "All 44 AWS CardDemo programs can be tested, but not all in the same way.\n"
                  "- **13 batch programs** do everything, with a Python translation to check and a report.\n"
-                 "- **30 online programs** use CICS, DB2, IMS or MQ. They run on a stand-in we wrote, not on the IBM products. They have no translations yet.\n"
+                 "- **30 online programs** use CICS, DB2, IMS or MQ. They run on a stand-in we wrote, not on the IBM products. Each has a Python translation, which a rule-based converter wrote, without AI. It uses the same stand-in, so parity checks the program and not the stand-in.\n"
                  "- **1 subroutine**, `CBSTM03B`, is tested through `CBSTM03A`, which calls it.",
                  ["portfolio"], ["limits", "own", "cbact04c"]),
     "cbact04c": ("What does CBACT04C do?", r"cbact04c|interest calc",
@@ -73,7 +73,7 @@ TOPICS = {
     "limits": ("What can LegacyGuard not do?", r"\bcan(?:'|no)?t\b|\bcannot\b|\bnot do\b|\blimit(?:s|ation)|\bmainframe|weakness|not support",
                f"- Its results are {EVIDENCE}. They say nothing about other inputs.\n"
                "- GnuCOBOL is not a mainframe. No mainframe engineer has reviewed the tool yet.\n"
-               "- The 30 online programs run on our stand-in and have no translations.\n"
+               "- The 30 online programs run on our stand-in, and so do their translations. The stand-in has not been compared with a real mainframe.\n"
                "- Uploaded programs that use CICS, DB2, IMS or MQ do not run.\n"
                "- A restart of the live site clears its saved tests.",
                ["portfolio"], ["quota", "own", "programs"]),

@@ -99,16 +99,24 @@ def _sym(op) -> str:
             ast.Add: "+", ast.Sub: "-"}[type(op)]
 
 
-@functools.lru_cache(maxsize=32)  # half a second for a long program, and asked for several times per job
-def mutants(source: str) -> list[tuple[int, str, str]]:
-    """(line, change, mutated source) for every single-change mutant of the source."""
+@functools.lru_cache(maxsize=32)
+def sites(source: str) -> list[tuple[int, str]]:
+    """(line, change) for every place in the source where one thing can be changed."""
     finder = _Sites()
     finder.visit(ast.parse(source))
-    out = []
-    for i, (line, what) in enumerate(finder.sites):
-        tree = _Sites(i).visit(ast.parse(source))
-        out.append((line, what, ast.unparse(ast.fix_missing_locations(tree))))
-    return out
+    return finder.sites
+
+
+@functools.lru_cache(maxsize=256)
+def mutant(source: str, i: int) -> str:
+    """The source with change number i of sites() made."""
+    return ast.unparse(ast.fix_missing_locations(_Sites(i).visit(ast.parse(source))))
+
+
+def mutants(source: str) -> list[tuple[int, str, str]]:
+    """(line, change, mutated source) for every single-change mutant. A long program has a thousand of them, a minute's
+    work: ask for the ones you need with sites() and mutant()."""
+    return [(line, what, mutant(source, i)) for i, (line, what) in enumerate(sites(source))]
 
 
 def _module_from(name: str, code: str) -> types.ModuleType:
@@ -144,25 +152,30 @@ def _notices(mid: str, mod, case: dict) -> tuple[bool, list[dict]]:
     return r["tests_passed"] < r["tests_run"], r["diffs"]
 
 
-def _child_catchers(conn, mid, code, cases):
+def _child_catchers(conn, mid, source, i, cases):
     """Sends one answer per test, so that a hang is blamed on the test that caused it."""
     try:
-        mod = _module_from("changed", code)
+        mod = _module_from("changed", mutant(source, i))
+        conn.send("ready")
     except Exception:  # it does not even load
         mod = None
+        conn.send("ready")
     for c in cases:
         conn.send(mod is None or _notices(mid, mod, c)[0])
 
 
-def catchers(mid: str, cases: list[dict], ids: list[int] | None = None, limit: int = 150, timeout: float = 2.0) -> dict[int, dict]:
+def catchers(mid: str, cases: list[dict], ids: list[int] | None = None, limit: int = 150, timeout: float = 2.0,
+             first: bool = False) -> dict[int, dict]:
     """{mutant id: {line, change, caught_by: [test ids]}} for the given mutants of the correct translation, or for
     at most `limit` of them, evenly spaced. A test on which a mutant runs far longer than the translation itself
-    (and at least `timeout` seconds) counts as noticing it; the tests after that one are not tried on that mutant."""
-    return _isolated(_catchers, mid, cases, ids, limit, timeout)
+    (and at least `timeout` seconds) counts as noticing it; the tests after that one are not tried on that mutant.
+    first: stop at the first test that notices, for callers that only ask whether one does."""
+    return _isolated(_catchers, mid, cases, ids, limit, timeout, first)
 
 
-def _catchers(mid, cases, ids, limit, timeout) -> dict[int, dict]:
-    all_m, original = mutants(source_of(mid)), importlib.import_module(TRANSLATIONS[mid]["correct"])
+def _catchers(mid, cases, ids, limit, timeout, first=False) -> dict[int, dict]:
+    source = source_of(mid)
+    all_m, original = sites(source), importlib.import_module(TRANSLATIONS[mid]["correct"])
     for c in cases:  # the machine's own speed today decides what "far longer" means
         t0 = time.perf_counter()
         _notices(mid, original, c)
@@ -175,19 +188,27 @@ def _catchers(mid, cases, ids, limit, timeout) -> dict[int, dict]:
         started = []
         for i in ids[k:k + PARALLEL]:
             a, b = ctx.Pipe(duplex=False)
-            p = ctx.Process(target=_child_catchers, args=(b, mid, all_m[i][2], cases))
+            p = ctx.Process(target=_child_catchers, args=(b, mid, source, i, cases))
             p.start()
             b.close()
             started.append((i, a, p))
         for i, a, p in started:
             caught = []
-            for c in cases:
+            try:  # writing and loading the changed copy is not the first test's time
+                ready = a.poll(60) and a.recv()
+            except EOFError:
+                ready = False
+            if not ready:
+                caught = [c["test_id"] for c in cases[:1]]
+            for c in cases if ready else []:
                 if not a.poll(timeout):  # still busy with this test: it hangs here
                     caught.append(c["test_id"])
                     break
                 try:
                     if a.recv():
                         caught.append(c["test_id"])
+                        if first:
+                            break
                 except EOFError:  # the process died on this test
                     caught.append(c["test_id"])
                     break
@@ -199,9 +220,9 @@ def _catchers(mid, cases, ids, limit, timeout) -> dict[int, dict]:
 
 def score(mid: str, cases: list[dict], limit: int = 60, timeout: float = 2.0) -> dict:
     """How many of at most `limit` evenly spaced mutants of the correct translation the cases notice."""
-    found = catchers(mid, cases, None, limit, timeout)
+    found = catchers(mid, cases, None, limit, timeout, first=True)
     survivors = [{"line": m["line"], "change": m["change"]} for m in found.values() if not m["caught_by"]]
-    return {"module": mid, "mutants": len(found), "of": len(mutants(source_of(mid))), "caught": len(found) - len(survivors),
+    return {"module": mid, "mutants": len(found), "of": len(sites(source_of(mid))), "caught": len(found) - len(survivors),
             "survivors": survivors, "tests": len(cases), "note": NOTE}
 
 

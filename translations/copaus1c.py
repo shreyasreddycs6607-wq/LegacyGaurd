@@ -1,0 +1,965 @@
+"""Python translation of COPAUS1C: Detail View of Authorization Message.
+
+Written by rule by runner/cobol2py.py, not by hand and not by an AI: one function per paragraph, one statement per
+statement. translations/_machine.py holds what the statements do. The commands to CICS, DB2, IMS and MQ go to
+LegacyGuard's stand-in for them (runner/region.py), the same one the original runs on."""
+from translations._machine import (
+    current_date, GoBack, initialize, LOW_VALUES, move, play, Program, SPACES, string_into, ZEROS)
+
+DATA = r"""
+WORKING:
+01 DFHEIBLK EXTERNAL
+    05 EIBTIME PIC S9(7) COMP-3
+    05 EIBDATE PIC S9(7) COMP-3
+    05 EIBTRNID PIC X(4)
+    05 EIBCALEN PIC S9(4) COMP
+    05 EIBAID PIC X
+    05 EIBRESP PIC S9(8) COMP
+    05 EIBRESP2 PIC S9(8) COMP
+    05 DIBSTAT PIC X(2)
+    05 LG-ACT PIC S9(9) COMP
+01 WS-VARIABLES
+    05 WS-PGM-AUTH-DTL PIC X(08) VALUE 'COPAUS1C'
+    05 WS-PGM-AUTH-SMRY PIC X(08) VALUE 'COPAUS0C'
+    05 WS-PGM-AUTH-FRAUD PIC X(08) VALUE 'COPAUS2C'
+    05 WS-CICS-TRANID PIC X(04) VALUE 'CPVD'
+    05 WS-MESSAGE PIC X(80) VALUE SPACES
+    05 WS-ERR-FLG PIC X(01) VALUE 'N'
+        88 ERR-FLG-ON VALUE 'Y'
+        88 ERR-FLG-OFF VALUE 'N'
+    05 WS-AUTHS-EOF PIC X(01) VALUE 'N'
+        88 AUTHS-EOF VALUE 'Y'
+        88 AUTHS-NOT-EOF VALUE 'N'
+    05 WS-SEND-ERASE-FLG PIC X(01) VALUE 'Y'
+        88 SEND-ERASE-YES VALUE 'Y'
+        88 SEND-ERASE-NO VALUE 'N'
+    05 WS-RESP-CD PIC S9(09) COMP VALUE ZEROS
+    05 WS-REAS-CD PIC S9(09) COMP VALUE ZEROS
+    05 WS-ACCT-ID PIC 9(11)
+    05 WS-AUTH-KEY PIC X(08)
+    05 WS-AUTH-AMT PIC -zzzzzzz9.99
+    05 WS-AUTH-DATE PIC X(08) VALUE '00/00/00'
+    05 WS-AUTH-TIME PIC X(08) VALUE '00:00:00'
+01 WS-TABLES
+    05 WS-DECLINE-REASON-TABLE
+    10 PIC X(20) VALUE '0000APPROVED'
+    10 PIC X(20) VALUE '3100INVALID CARD'
+    10 PIC X(20) VALUE '4100INSUFFICNT FUND'
+    10 PIC X(20) VALUE '4200CARD NOT ACTIVE'
+    10 PIC X(20) VALUE '4300ACCOUNT CLOSED'
+    10 PIC X(20) VALUE '4400EXCED DAILY LMT'
+    10 PIC X(20) VALUE '5100CARD FRAUD'
+    10 PIC X(20) VALUE '5200MERCHANT FRAUD'
+    10 PIC X(20) VALUE '5300LOST CARD'
+    10 PIC X(20) VALUE '9000UNKNOWN'
+    05 WS-DECLINE-REASON-TAB REDEFINES WS-DECLINE-REASON-TABLE OCCURS 10 ASCENDING KEY IS DECL-CODE INDEXED BY WS-DECL-RSN-IDX
+    10 DECL-CODE PIC X(4)
+    10 DECL-DESC PIC X(16)
+01 WS-IMS-VARIABLES
+    05 PSB-NAME PIC X(8) VALUE 'PSBPAUTB'
+    05 PCB-OFFSET
+    10 PAUT-PCB-NUM PIC S9(4) COMP VALUE +1
+    05 IMS-RETURN-CODE PIC X(02)
+        88 STATUS-OK VALUE '  ' 'FW'
+        88 SEGMENT-NOT-FOUND VALUE 'GE'
+        88 DUPLICATE-SEGMENT-FOUND VALUE 'II'
+        88 WRONG-PARENTAGE VALUE 'GP'
+        88 END-OF-DB VALUE 'GB'
+        88 DATABASE-UNAVAILABLE VALUE 'BA'
+        88 PSB-SCHEDULED-MORE-THAN-ONCE VALUE 'TC'
+        88 COULD-NOT-SCHEDULE-PSB VALUE 'TE'
+        88 RETRY-CONDITION VALUE 'BA' 'FH' 'TE'
+    05 WS-IMS-PSB-SCHD-FLG PIC X(1)
+        88 IMS-PSB-SCHD VALUE 'Y'
+        88 IMS-PSB-NOT-SCHD VALUE 'N'
+01 WS-FRAUD-DATA
+    02 WS-FRD-ACCT-ID PIC 9(11)
+    02 WS-FRD-CUST-ID PIC 9(9)
+    02 WS-FRAUD-AUTH-RECORD PIC X(200)
+    02 WS-FRAUD-STATUS-RECORD
+    05 WS-FRD-ACTION PIC X(01)
+        88 WS-REPORT-FRAUD VALUE 'F'
+        88 WS-REMOVE-FRAUD VALUE 'R'
+    05 WS-FRD-UPDATE-STATUS PIC X(01)
+        88 WS-FRD-UPDT-SUCCESS VALUE 'S'
+        88 WS-FRD-UPDT-FAILED VALUE 'F'
+    05 WS-FRD-ACT-MSG PIC X(50)
+01 CARDDEMO-COMMAREA
+    05 CDEMO-GENERAL-INFO
+    10 CDEMO-FROM-TRANID PIC X(04)
+    10 CDEMO-FROM-PROGRAM PIC X(08)
+    10 CDEMO-TO-TRANID PIC X(04)
+    10 CDEMO-TO-PROGRAM PIC X(08)
+    10 CDEMO-USER-ID PIC X(08)
+    10 CDEMO-USER-TYPE PIC X(01)
+        88 CDEMO-USRTYP-ADMIN VALUE 'A'
+        88 CDEMO-USRTYP-USER VALUE 'U'
+    10 CDEMO-PGM-CONTEXT PIC 9(01)
+        88 CDEMO-PGM-ENTER VALUE 0
+        88 CDEMO-PGM-REENTER VALUE 1
+    05 CDEMO-CUSTOMER-INFO
+    10 CDEMO-CUST-ID PIC 9(09)
+    10 CDEMO-CUST-FNAME PIC X(25)
+    10 CDEMO-CUST-MNAME PIC X(25)
+    10 CDEMO-CUST-LNAME PIC X(25)
+    05 CDEMO-ACCOUNT-INFO
+    10 CDEMO-ACCT-ID PIC 9(11)
+    10 CDEMO-ACCT-STATUS PIC X(01)
+    05 CDEMO-CARD-INFO
+    10 CDEMO-CARD-NUM PIC 9(16)
+    05 CDEMO-MORE-INFO
+    10 CDEMO-LAST-MAP PIC X(7)
+    10 CDEMO-LAST-MAPSET PIC X(7)
+    05 CDEMO-CPVD-INFO
+    10 CDEMO-CPVD-PAU-SEL-FLG PIC X(01)
+    10 CDEMO-CPVD-PAU-SELECTED PIC X(08)
+    10 CDEMO-CPVD-PAUKEY-PREV-PG PIC X(08) OCCURS 20
+    10 CDEMO-CPVD-PAUKEY-LAST PIC X(08)
+    10 CDEMO-CPVD-PAGE-NUM PIC S9(04) COMP
+    10 CDEMO-CPVD-NEXT-PAGE-FLG PIC X(01) VALUE 'N'
+        88 NEXT-PAGE-YES VALUE 'Y'
+        88 NEXT-PAGE-NO VALUE 'N'
+    10 CDEMO-CPVD-AUTH-KEYS PIC X(08) OCCURS 5
+    10 CDEMO-CPVD-FRAUD-DATA PIC X(100)
+01 COPAU1AI
+    02 FILLER PIC X(12)
+    02 TRNNAMEL COMP PIC S9(4)
+    02 TRNNAMEF PIC X
+    02 FILLER REDEFINES TRNNAMEF
+    03 TRNNAMEA PIC X
+    02 FILLER PIC X(4)
+    02 TRNNAMEI PIC X(4)
+    02 TITLE01L COMP PIC S9(4)
+    02 TITLE01F PIC X
+    02 FILLER REDEFINES TITLE01F
+    03 TITLE01A PIC X
+    02 FILLER PIC X(4)
+    02 TITLE01I PIC X(40)
+    02 CURDATEL COMP PIC S9(4)
+    02 CURDATEF PIC X
+    02 FILLER REDEFINES CURDATEF
+    03 CURDATEA PIC X
+    02 FILLER PIC X(4)
+    02 CURDATEI PIC X(8)
+    02 PGMNAMEL COMP PIC S9(4)
+    02 PGMNAMEF PIC X
+    02 FILLER REDEFINES PGMNAMEF
+    03 PGMNAMEA PIC X
+    02 FILLER PIC X(4)
+    02 PGMNAMEI PIC X(8)
+    02 TITLE02L COMP PIC S9(4)
+    02 TITLE02F PIC X
+    02 FILLER REDEFINES TITLE02F
+    03 TITLE02A PIC X
+    02 FILLER PIC X(4)
+    02 TITLE02I PIC X(40)
+    02 CURTIMEL COMP PIC S9(4)
+    02 CURTIMEF PIC X
+    02 FILLER REDEFINES CURTIMEF
+    03 CURTIMEA PIC X
+    02 FILLER PIC X(4)
+    02 CURTIMEI PIC X(8)
+    02 CARDNUML COMP PIC S9(4)
+    02 CARDNUMF PIC X
+    02 FILLER REDEFINES CARDNUMF
+    03 CARDNUMA PIC X
+    02 FILLER PIC X(4)
+    02 CARDNUMI PIC X(16)
+    02 AUTHDTL COMP PIC S9(4)
+    02 AUTHDTF PIC X
+    02 FILLER REDEFINES AUTHDTF
+    03 AUTHDTA PIC X
+    02 FILLER PIC X(4)
+    02 AUTHDTI PIC X(10)
+    02 AUTHTML COMP PIC S9(4)
+    02 AUTHTMF PIC X
+    02 FILLER REDEFINES AUTHTMF
+    03 AUTHTMA PIC X
+    02 FILLER PIC X(4)
+    02 AUTHTMI PIC X(10)
+    02 AUTHRSPL COMP PIC S9(4)
+    02 AUTHRSPF PIC X
+    02 FILLER REDEFINES AUTHRSPF
+    03 AUTHRSPA PIC X
+    02 FILLER PIC X(4)
+    02 AUTHRSPI PIC X(1)
+    02 AUTHRSNL COMP PIC S9(4)
+    02 AUTHRSNF PIC X
+    02 FILLER REDEFINES AUTHRSNF
+    03 AUTHRSNA PIC X
+    02 FILLER PIC X(4)
+    02 AUTHRSNI PIC X(20)
+    02 AUTHCDL COMP PIC S9(4)
+    02 AUTHCDF PIC X
+    02 FILLER REDEFINES AUTHCDF
+    03 AUTHCDA PIC X
+    02 FILLER PIC X(4)
+    02 AUTHCDI PIC X(6)
+    02 AUTHAMTL COMP PIC S9(4)
+    02 AUTHAMTF PIC X
+    02 FILLER REDEFINES AUTHAMTF
+    03 AUTHAMTA PIC X
+    02 FILLER PIC X(4)
+    02 AUTHAMTI PIC X(12)
+    02 POSEMDL COMP PIC S9(4)
+    02 POSEMDF PIC X
+    02 FILLER REDEFINES POSEMDF
+    03 POSEMDA PIC X
+    02 FILLER PIC X(4)
+    02 POSEMDI PIC X(4)
+    02 AUTHSRCL COMP PIC S9(4)
+    02 AUTHSRCF PIC X
+    02 FILLER REDEFINES AUTHSRCF
+    03 AUTHSRCA PIC X
+    02 FILLER PIC X(4)
+    02 AUTHSRCI PIC X(10)
+    02 MCCCDL COMP PIC S9(4)
+    02 MCCCDF PIC X
+    02 FILLER REDEFINES MCCCDF
+    03 MCCCDA PIC X
+    02 FILLER PIC X(4)
+    02 MCCCDI PIC X(4)
+    02 CRDEXPL COMP PIC S9(4)
+    02 CRDEXPF PIC X
+    02 FILLER REDEFINES CRDEXPF
+    03 CRDEXPA PIC X
+    02 FILLER PIC X(4)
+    02 CRDEXPI PIC X(5)
+    02 AUTHTYPL COMP PIC S9(4)
+    02 AUTHTYPF PIC X
+    02 FILLER REDEFINES AUTHTYPF
+    03 AUTHTYPA PIC X
+    02 FILLER PIC X(4)
+    02 AUTHTYPI PIC X(14)
+    02 TRNIDL COMP PIC S9(4)
+    02 TRNIDF PIC X
+    02 FILLER REDEFINES TRNIDF
+    03 TRNIDA PIC X
+    02 FILLER PIC X(4)
+    02 TRNIDI PIC X(15)
+    02 AUTHMTCL COMP PIC S9(4)
+    02 AUTHMTCF PIC X
+    02 FILLER REDEFINES AUTHMTCF
+    03 AUTHMTCA PIC X
+    02 FILLER PIC X(4)
+    02 AUTHMTCI PIC X(1)
+    02 AUTHFRDL COMP PIC S9(4)
+    02 AUTHFRDF PIC X
+    02 FILLER REDEFINES AUTHFRDF
+    03 AUTHFRDA PIC X
+    02 FILLER PIC X(4)
+    02 AUTHFRDI PIC X(10)
+    02 MERNAMEL COMP PIC S9(4)
+    02 MERNAMEF PIC X
+    02 FILLER REDEFINES MERNAMEF
+    03 MERNAMEA PIC X
+    02 FILLER PIC X(4)
+    02 MERNAMEI PIC X(25)
+    02 MERIDL COMP PIC S9(4)
+    02 MERIDF PIC X
+    02 FILLER REDEFINES MERIDF
+    03 MERIDA PIC X
+    02 FILLER PIC X(4)
+    02 MERIDI PIC X(15)
+    02 MERCITYL COMP PIC S9(4)
+    02 MERCITYF PIC X
+    02 FILLER REDEFINES MERCITYF
+    03 MERCITYA PIC X
+    02 FILLER PIC X(4)
+    02 MERCITYI PIC X(25)
+    02 MERSTL COMP PIC S9(4)
+    02 MERSTF PIC X
+    02 FILLER REDEFINES MERSTF
+    03 MERSTA PIC X
+    02 FILLER PIC X(4)
+    02 MERSTI PIC X(2)
+    02 MERZIPL COMP PIC S9(4)
+    02 MERZIPF PIC X
+    02 FILLER REDEFINES MERZIPF
+    03 MERZIPA PIC X
+    02 FILLER PIC X(4)
+    02 MERZIPI PIC X(10)
+    02 ERRMSGL COMP PIC S9(4)
+    02 ERRMSGF PIC X
+    02 FILLER REDEFINES ERRMSGF
+    03 ERRMSGA PIC X
+    02 FILLER PIC X(4)
+    02 ERRMSGI PIC X(78)
+01 COPAU1AO REDEFINES COPAU1AI
+    02 FILLER PIC X(12)
+    02 FILLER PIC X(3)
+    02 TRNNAMEC PIC X
+    02 TRNNAMEP PIC X
+    02 TRNNAMEH PIC X
+    02 TRNNAMEV PIC X
+    02 TRNNAMEO PIC X(4)
+    02 FILLER PIC X(3)
+    02 TITLE01C PIC X
+    02 TITLE01P PIC X
+    02 TITLE01H PIC X
+    02 TITLE01V PIC X
+    02 TITLE01O PIC X(40)
+    02 FILLER PIC X(3)
+    02 CURDATEC PIC X
+    02 CURDATEP PIC X
+    02 CURDATEH PIC X
+    02 CURDATEV PIC X
+    02 CURDATEO PIC X(8)
+    02 FILLER PIC X(3)
+    02 PGMNAMEC PIC X
+    02 PGMNAMEP PIC X
+    02 PGMNAMEH PIC X
+    02 PGMNAMEV PIC X
+    02 PGMNAMEO PIC X(8)
+    02 FILLER PIC X(3)
+    02 TITLE02C PIC X
+    02 TITLE02P PIC X
+    02 TITLE02H PIC X
+    02 TITLE02V PIC X
+    02 TITLE02O PIC X(40)
+    02 FILLER PIC X(3)
+    02 CURTIMEC PIC X
+    02 CURTIMEP PIC X
+    02 CURTIMEH PIC X
+    02 CURTIMEV PIC X
+    02 CURTIMEO PIC X(8)
+    02 FILLER PIC X(3)
+    02 CARDNUMC PIC X
+    02 CARDNUMP PIC X
+    02 CARDNUMH PIC X
+    02 CARDNUMV PIC X
+    02 CARDNUMO PIC X(16)
+    02 FILLER PIC X(3)
+    02 AUTHDTC PIC X
+    02 AUTHDTP PIC X
+    02 AUTHDTH PIC X
+    02 AUTHDTV PIC X
+    02 AUTHDTO PIC X(10)
+    02 FILLER PIC X(3)
+    02 AUTHTMC PIC X
+    02 AUTHTMP PIC X
+    02 AUTHTMH PIC X
+    02 AUTHTMV PIC X
+    02 AUTHTMO PIC X(10)
+    02 FILLER PIC X(3)
+    02 AUTHRSPC PIC X
+    02 AUTHRSPP PIC X
+    02 AUTHRSPH PIC X
+    02 AUTHRSPV PIC X
+    02 AUTHRSPO PIC X(1)
+    02 FILLER PIC X(3)
+    02 AUTHRSNC PIC X
+    02 AUTHRSNP PIC X
+    02 AUTHRSNH PIC X
+    02 AUTHRSNV PIC X
+    02 AUTHRSNO PIC X(20)
+    02 FILLER PIC X(3)
+    02 AUTHCDC PIC X
+    02 AUTHCDP PIC X
+    02 AUTHCDH PIC X
+    02 AUTHCDV PIC X
+    02 AUTHCDO PIC X(6)
+    02 FILLER PIC X(3)
+    02 AUTHAMTC PIC X
+    02 AUTHAMTP PIC X
+    02 AUTHAMTH PIC X
+    02 AUTHAMTV PIC X
+    02 AUTHAMTO PIC X(12)
+    02 FILLER PIC X(3)
+    02 POSEMDC PIC X
+    02 POSEMDP PIC X
+    02 POSEMDH PIC X
+    02 POSEMDV PIC X
+    02 POSEMDO PIC X(4)
+    02 FILLER PIC X(3)
+    02 AUTHSRCC PIC X
+    02 AUTHSRCP PIC X
+    02 AUTHSRCH PIC X
+    02 AUTHSRCV PIC X
+    02 AUTHSRCO PIC X(10)
+    02 FILLER PIC X(3)
+    02 MCCCDC PIC X
+    02 MCCCDP PIC X
+    02 MCCCDH PIC X
+    02 MCCCDV PIC X
+    02 MCCCDO PIC X(4)
+    02 FILLER PIC X(3)
+    02 CRDEXPC PIC X
+    02 CRDEXPP PIC X
+    02 CRDEXPH PIC X
+    02 CRDEXPV PIC X
+    02 CRDEXPO PIC X(5)
+    02 FILLER PIC X(3)
+    02 AUTHTYPC PIC X
+    02 AUTHTYPP PIC X
+    02 AUTHTYPH PIC X
+    02 AUTHTYPV PIC X
+    02 AUTHTYPO PIC X(14)
+    02 FILLER PIC X(3)
+    02 TRNIDC PIC X
+    02 TRNIDP PIC X
+    02 TRNIDH PIC X
+    02 TRNIDV PIC X
+    02 TRNIDO PIC X(15)
+    02 FILLER PIC X(3)
+    02 AUTHMTCC PIC X
+    02 AUTHMTCP PIC X
+    02 AUTHMTCH PIC X
+    02 AUTHMTCV PIC X
+    02 AUTHMTCO PIC X(1)
+    02 FILLER PIC X(3)
+    02 AUTHFRDC PIC X
+    02 AUTHFRDP PIC X
+    02 AUTHFRDH PIC X
+    02 AUTHFRDV PIC X
+    02 AUTHFRDO PIC X(10)
+    02 FILLER PIC X(3)
+    02 MERNAMEC PIC X
+    02 MERNAMEP PIC X
+    02 MERNAMEH PIC X
+    02 MERNAMEV PIC X
+    02 MERNAMEO PIC X(25)
+    02 FILLER PIC X(3)
+    02 MERIDC PIC X
+    02 MERIDP PIC X
+    02 MERIDH PIC X
+    02 MERIDV PIC X
+    02 MERIDO PIC X(15)
+    02 FILLER PIC X(3)
+    02 MERCITYC PIC X
+    02 MERCITYP PIC X
+    02 MERCITYH PIC X
+    02 MERCITYV PIC X
+    02 MERCITYO PIC X(25)
+    02 FILLER PIC X(3)
+    02 MERSTC PIC X
+    02 MERSTP PIC X
+    02 MERSTH PIC X
+    02 MERSTV PIC X
+    02 MERSTO PIC X(2)
+    02 FILLER PIC X(3)
+    02 MERZIPC PIC X
+    02 MERZIPP PIC X
+    02 MERZIPH PIC X
+    02 MERZIPV PIC X
+    02 MERZIPO PIC X(10)
+    02 FILLER PIC X(3)
+    02 ERRMSGC PIC X
+    02 ERRMSGP PIC X
+    02 ERRMSGH PIC X
+    02 ERRMSGV PIC X
+    02 ERRMSGO PIC X(78)
+01 CCDA-SCREEN-TITLE
+    05 CCDA-TITLE01 PIC X(40) VALUE '      AWS Mainframe Modernization       '
+    05 CCDA-TITLE02 PIC X(40) VALUE '              CardDemo                  '
+    05 CCDA-THANK-YOU PIC X(40) VALUE 'Thank you for using CCDA application... '
+01 WS-DATE-TIME
+    05 WS-CURDATE-DATA
+    10 WS-CURDATE
+    15 WS-CURDATE-YEAR PIC 9(04)
+    15 WS-CURDATE-MONTH PIC 9(02)
+    15 WS-CURDATE-DAY PIC 9(02)
+    10 WS-CURDATE-N REDEFINES WS-CURDATE PIC 9(08)
+    10 WS-CURTIME
+    15 WS-CURTIME-HOURS PIC 9(02)
+    15 WS-CURTIME-MINUTE PIC 9(02)
+    15 WS-CURTIME-SECOND PIC 9(02)
+    15 WS-CURTIME-MILSEC PIC 9(02)
+    10 WS-CURTIME-N REDEFINES WS-CURTIME PIC 9(08)
+    05 WS-CURDATE-MM-DD-YY
+    10 WS-CURDATE-MM PIC 9(02)
+    10 FILLER PIC X(01) VALUE '/'
+    10 WS-CURDATE-DD PIC 9(02)
+    10 FILLER PIC X(01) VALUE '/'
+    10 WS-CURDATE-YY PIC 9(02)
+    05 WS-CURTIME-HH-MM-SS
+    10 WS-CURTIME-HH PIC 9(02)
+    10 FILLER PIC X(01) VALUE ':'
+    10 WS-CURTIME-MM PIC 9(02)
+    10 FILLER PIC X(01) VALUE ':'
+    10 WS-CURTIME-SS PIC 9(02)
+    05 WS-TIMESTAMP
+    10 WS-TIMESTAMP-DT-YYYY PIC 9(04)
+    10 FILLER PIC X(01) VALUE '-'
+    10 WS-TIMESTAMP-DT-MM PIC 9(02)
+    10 FILLER PIC X(01) VALUE '-'
+    10 WS-TIMESTAMP-DT-DD PIC 9(02)
+    10 FILLER PIC X(01) VALUE ' '
+    10 WS-TIMESTAMP-TM-HH PIC 9(02)
+    10 FILLER PIC X(01) VALUE ':'
+    10 WS-TIMESTAMP-TM-MM PIC 9(02)
+    10 FILLER PIC X(01) VALUE ':'
+    10 WS-TIMESTAMP-TM-SS PIC 9(02)
+    10 FILLER PIC X(01) VALUE '.'
+    10 WS-TIMESTAMP-TM-MS6 PIC 9(06)
+01 CCDA-COMMON-MESSAGES
+    05 CCDA-MSG-THANK-YOU PIC X(50) VALUE 'Thank you for using CardDemo application...      '
+    05 CCDA-MSG-INVALID-KEY PIC X(50) VALUE 'Invalid key pressed. Please see below...         '
+01 ABEND-DATA
+    05 ABEND-CODE PIC X(4) VALUE SPACES
+    05 ABEND-CULPRIT PIC X(8) VALUE SPACES
+    05 ABEND-REASON PIC X(50) VALUE SPACES
+    05 ABEND-MSG PIC X(72) VALUE SPACES
+01 PENDING-AUTH-SUMMARY
+    05 PA-ACCT-ID PIC S9(11) COMP-3
+    05 PA-CUST-ID PIC 9(09)
+    05 PA-AUTH-STATUS PIC X(01)
+    05 PA-ACCOUNT-STATUS PIC X(02) OCCURS 5
+    05 PA-CREDIT-LIMIT PIC S9(09)V99 COMP-3
+    05 PA-CASH-LIMIT PIC S9(09)V99 COMP-3
+    05 PA-CREDIT-BALANCE PIC S9(09)V99 COMP-3
+    05 PA-CASH-BALANCE PIC S9(09)V99 COMP-3
+    05 PA-APPROVED-AUTH-CNT PIC S9(04) COMP
+    05 PA-DECLINED-AUTH-CNT PIC S9(04) COMP
+    05 PA-APPROVED-AUTH-AMT PIC S9(09)V99 COMP-3
+    05 PA-DECLINED-AUTH-AMT PIC S9(09)V99 COMP-3
+    05 FILLER PIC X(34)
+01 PENDING-AUTH-DETAILS
+    05 PA-AUTHORIZATION-KEY
+    10 PA-AUTH-DATE-9C PIC S9(05) COMP-3
+    10 PA-AUTH-TIME-9C PIC S9(09) COMP-3
+    05 PA-AUTH-ORIG-DATE PIC X(06)
+    05 PA-AUTH-ORIG-TIME PIC X(06)
+    05 PA-CARD-NUM PIC X(16)
+    05 PA-AUTH-TYPE PIC X(04)
+    05 PA-CARD-EXPIRY-DATE PIC X(04)
+    05 PA-MESSAGE-TYPE PIC X(06)
+    05 PA-MESSAGE-SOURCE PIC X(06)
+    05 PA-AUTH-ID-CODE PIC X(06)
+    05 PA-AUTH-RESP-CODE PIC X(02)
+        88 PA-AUTH-APPROVED VALUE '00'
+    05 PA-AUTH-RESP-REASON PIC X(04)
+    05 PA-PROCESSING-CODE PIC 9(06)
+    05 PA-TRANSACTION-AMT PIC S9(10)V99 COMP-3
+    05 PA-APPROVED-AMT PIC S9(10)V99 COMP-3
+    05 PA-MERCHANT-CATAGORY-CODE PIC X(04)
+    05 PA-ACQR-COUNTRY-CODE PIC X(03)
+    05 PA-POS-ENTRY-MODE PIC 9(02)
+    05 PA-MERCHANT-ID PIC X(15)
+    05 PA-MERCHANT-NAME PIC X(22)
+    05 PA-MERCHANT-CITY PIC X(13)
+    05 PA-MERCHANT-STATE PIC X(02)
+    05 PA-MERCHANT-ZIP PIC X(09)
+    05 PA-TRANSACTION-ID PIC X(15)
+    05 PA-MATCH-STATUS PIC X(01)
+        88 PA-MATCH-PENDING VALUE 'P'
+        88 PA-MATCH-AUTH-DECLINED VALUE 'D'
+        88 PA-MATCH-PENDING-EXPIRED VALUE 'E'
+        88 PA-MATCHED-WITH-TRAN VALUE 'M'
+    05 PA-AUTH-FRAUD PIC X(01)
+        88 PA-FRAUD-CONFIRMED VALUE 'F'
+        88 PA-FRAUD-REMOVED VALUE 'R'
+    05 PA-FRAUD-RPT-DATE PIC X(08)
+    05 FILLER PIC X(17)
+01 DFHAID
+    05 DFHNULL PIC X VALUE X'00'
+    05 DFHENTER PIC X VALUE "'"
+    05 DFHCLEAR PIC X VALUE '_'
+    05 DFHPA1 PIC X VALUE '%'
+    05 DFHPA2 PIC X VALUE '>'
+    05 DFHPA3 PIC X VALUE ','
+    05 DFHPF1 PIC X VALUE '1'
+    05 DFHPF2 PIC X VALUE '2'
+    05 DFHPF3 PIC X VALUE '3'
+    05 DFHPF4 PIC X VALUE '4'
+    05 DFHPF5 PIC X VALUE '5'
+    05 DFHPF6 PIC X VALUE '6'
+    05 DFHPF7 PIC X VALUE '7'
+    05 DFHPF8 PIC X VALUE '8'
+    05 DFHPF9 PIC X VALUE '9'
+    05 DFHPF10 PIC X VALUE ':'
+    05 DFHPF11 PIC X VALUE '#'
+    05 DFHPF12 PIC X VALUE '@'
+    05 DFHPF13 PIC X VALUE 'A'
+    05 DFHPF14 PIC X VALUE 'B'
+    05 DFHPF15 PIC X VALUE 'C'
+    05 DFHPF16 PIC X VALUE 'D'
+    05 DFHPF17 PIC X VALUE 'E'
+    05 DFHPF18 PIC X VALUE 'F'
+    05 DFHPF19 PIC X VALUE 'G'
+    05 DFHPF20 PIC X VALUE 'H'
+    05 DFHPF21 PIC X VALUE 'I'
+    05 DFHPF22 PIC X VALUE '['
+    05 DFHPF23 PIC X VALUE '.'
+    05 DFHPF24 PIC X VALUE '<'
+01 DFHBMSCA
+    05 DFHBMPRO PIC X VALUE '-'
+    05 DFHBMUNP PIC X VALUE ' '
+    05 DFHBMUNN PIC X VALUE '&'
+    05 DFHBMPRF PIC X VALUE '/'
+    05 DFHBMASK PIC X VALUE '0'
+    05 DFHBMASF PIC X VALUE '1'
+    05 DFHBMASB PIC X VALUE '8'
+    05 DFHBMBRY PIC X VALUE 'H'
+    05 DFHBMDAR PIC X VALUE '<'
+    05 DFHBMFSE PIC X VALUE 'A'
+    05 DFHDFCOL PIC X VALUE X'FF'
+    05 DFHBLUE PIC X VALUE '1'
+    05 DFHRED PIC X VALUE '2'
+    05 DFHPINK PIC X VALUE '3'
+    05 DFHGREEN PIC X VALUE '4'
+    05 DFHTURQ PIC X VALUE '5'
+    05 DFHYELLO PIC X VALUE '6'
+    05 DFHNEUTR PIC X VALUE '7'
+LINKAGE:
+01 DFHCOMMAREA
+    05 LK-COMMAREA PIC X(01) OCCURS 1 TO 32767 DEPENDING ON EIBCALEN
+"""
+
+
+# TRACE: COBOL L157-L206 (MAIN-PARA)
+def main_para(w):
+    # TRACE: COBOL L159-L163 (MAIN-PARA)
+    w.set("ERR-FLG-OFF")
+    w.set("SEND-ERASE-YES")
+    move(SPACES, w["WS-MESSAGE"], w["ERRMSGO OF COPAU1AO"])
+    # TRACE: COBOL L165-L200 (MAIN-PARA)
+    if w["EIBCALEN"] == 0:
+        initialize(w["CARDDEMO-COMMAREA"])
+        move(w["WS-PGM-AUTH-SMRY"], w["CDEMO-TO-PROGRAM"])
+        w.perform(return_to_prev_screen)
+    else:
+        move(w["DFHCOMMAREA"].part(1, w["EIBCALEN"]), w["CARDDEMO-COMMAREA"])
+        move(SPACES, w["CDEMO-CPVD-FRAUD-DATA"])
+        if not w.on("CDEMO-PGM-REENTER"):
+            w.set("CDEMO-PGM-REENTER")
+            w.perform(process_enter_key)
+            w.perform(send_authview_screen)
+        else:
+            w.perform(receive_authview_screen)
+            if w["EIBAID"] == w["DFHENTER"]:
+                w.perform(process_enter_key)
+                w.perform(send_authview_screen)
+            elif w["EIBAID"] == w["DFHPF3"]:
+                move(w["WS-PGM-AUTH-SMRY"], w["CDEMO-TO-PROGRAM"])
+                w.perform(return_to_prev_screen)
+            elif w["EIBAID"] == w["DFHPF5"]:
+                w.perform(mark_auth_fraud)
+                w.perform(send_authview_screen)
+            elif w["EIBAID"] == w["DFHPF8"]:
+                w.perform(process_pf8_key)
+                w.perform(send_authview_screen)
+            else:
+                w.perform(process_enter_key)
+                move(w["CCDA-MSG-INVALID-KEY"], w["WS-MESSAGE"])
+                w.perform(send_authview_screen)
+    # TRACE: COBOL L202-L205 (MAIN-PARA)
+    # EXEC CICS RETURN
+    w.exec('COPAUS1C:202', w["EIBRESP"], w["EIBRESP2"], w["WS-CICS-TRANID"], w["CARDDEMO-COMMAREA"])
+    if w["LG-ACT"] == 1:
+        raise GoBack
+
+
+# TRACE: COBOL L208-L228 (PROCESS-ENTER-KEY)
+def process_enter_key(w):
+    # TRACE: COBOL L210-L210 (PROCESS-ENTER-KEY)
+    move(LOW_VALUES, w["COPAU1AO"])
+    # TRACE: COBOL L211-L225 (PROCESS-ENTER-KEY)
+    if (w["CDEMO-ACCT-ID"].is_numeric() and w["CDEMO-CPVD-PAU-SELECTED"] != SPACES
+            and w["CDEMO-CPVD-PAU-SELECTED"] != LOW_VALUES):
+        move(w["CDEMO-ACCT-ID"], w["WS-ACCT-ID"])
+        move(w["CDEMO-CPVD-PAU-SELECTED"], w["WS-AUTH-KEY"])
+        w.perform(read_auth_record)
+        if w.on("IMS-PSB-SCHD"):
+            w.set("IMS-PSB-NOT-SCHD")
+            w.perform(take_syncpoint)
+    else:
+        w.set("ERR-FLG-ON")
+    # TRACE: COBOL L227-L227 (PROCESS-ENTER-KEY)
+    w.perform(populate_auth_details)
+
+
+# TRACE: COBOL L230-L266 (MARK-AUTH-FRAUD)
+def mark_auth_fraud(w):
+    # TRACE: COBOL L231-L234 (MARK-AUTH-FRAUD)
+    move(w["CDEMO-ACCT-ID"], w["WS-ACCT-ID"])
+    move(w["CDEMO-CPVD-PAU-SELECTED"], w["WS-AUTH-KEY"])
+    w.perform(read_auth_record)
+    # TRACE: COBOL L236-L242 (MARK-AUTH-FRAUD)
+    if w.on("PA-FRAUD-CONFIRMED"):
+        w.set("PA-FRAUD-REMOVED")
+        w.set("WS-REMOVE-FRAUD")
+    else:
+        w.set("PA-FRAUD-CONFIRMED")
+        w.set("WS-REPORT-FRAUD")
+    # TRACE: COBOL L244-L246 (MARK-AUTH-FRAUD)
+    move(w["PENDING-AUTH-DETAILS"], w["WS-FRAUD-AUTH-RECORD"])
+    move(w["CDEMO-ACCT-ID"], w["WS-FRD-ACCT-ID"])
+    move(w["CDEMO-CUST-ID"], w["WS-FRD-CUST-ID"])
+    # TRACE: COBOL L248-L252 (MARK-AUTH-FRAUD)
+    # EXEC CICS LINK
+    w.exec('COPAUS1C:248', w["EIBRESP"], w["EIBRESP2"], w["WS-PGM-AUTH-FRAUD"], w["WS-FRAUD-DATA"])
+    if w["LG-ACT"] == 2:
+        w.call(w["WS-PGM-AUTH-FRAUD"], w["WS-FRAUD-DATA"])
+    # TRACE: COBOL L253-L262 (MARK-AUTH-FRAUD)
+    if w["EIBRESP"] == 0:
+        if w.on("WS-FRD-UPDT-SUCCESS"):
+            w.perform(update_auth_details)
+        else:
+            move(w["WS-FRD-ACT-MSG"], w["WS-MESSAGE"])
+            w.perform(roll_back)
+    else:
+        w.perform(roll_back)
+    # TRACE: COBOL L264-L265 (MARK-AUTH-FRAUD)
+    move(w["PA-AUTHORIZATION-KEY"], w["CDEMO-CPVD-PAU-SELECTED"])
+    w.perform(populate_auth_details)
+
+
+# TRACE: COBOL L268-L289 (PROCESS-PF8-KEY)
+def process_pf8_key(w):
+    # TRACE: COBOL L270-L274 (PROCESS-PF8-KEY)
+    move(w["CDEMO-ACCT-ID"], w["WS-ACCT-ID"])
+    move(w["CDEMO-CPVD-PAU-SELECTED"], w["WS-AUTH-KEY"])
+    w.perform(read_auth_record)
+    w.perform(read_next_auth_record)
+    # TRACE: COBOL L276-L279 (PROCESS-PF8-KEY)
+    if w.on("IMS-PSB-SCHD"):
+        w.set("IMS-PSB-NOT-SCHD")
+        w.perform(take_syncpoint)
+    # TRACE: COBOL L281-L288 (PROCESS-PF8-KEY)
+    if w.on("AUTHS-EOF"):
+        w.set("SEND-ERASE-NO")
+        move('Already at the last Authorization...', w["WS-MESSAGE"])
+    else:
+        move(w["PA-AUTHORIZATION-KEY"], w["CDEMO-CPVD-PAU-SELECTED"])
+        w.perform(populate_auth_details)
+
+
+# TRACE: COBOL L291-L358 (POPULATE-AUTH-DETAILS)
+def populate_auth_details(w):
+    if w.on("ERR-FLG-OFF"):
+        move(w["PA-CARD-NUM"], w["CARDNUMO"])
+        move(w["PA-AUTH-ORIG-DATE"].part(1, 2), w["WS-CURDATE-YY"])
+        move(w["PA-AUTH-ORIG-DATE"].part(3, 2), w["WS-CURDATE-MM"])
+        move(w["PA-AUTH-ORIG-DATE"].part(5, 2), w["WS-CURDATE-DD"])
+        move(w["WS-CURDATE-MM-DD-YY"], w["WS-AUTH-DATE"])
+        move(w["WS-AUTH-DATE"], w["AUTHDTO"])
+        move(w["PA-AUTH-ORIG-TIME"].part(1, 2), w["WS-AUTH-TIME"].part(1, 2))
+        move(w["PA-AUTH-ORIG-TIME"].part(3, 2), w["WS-AUTH-TIME"].part(4, 2))
+        move(w["PA-AUTH-ORIG-TIME"].part(5, 2), w["WS-AUTH-TIME"].part(7, 2))
+        move(w["WS-AUTH-TIME"], w["AUTHTMO"])
+        move(w["PA-APPROVED-AMT"], w["WS-AUTH-AMT"])
+        move(w["WS-AUTH-AMT"], w["AUTHAMTO"])
+        if w["PA-AUTH-RESP-CODE"] == '00':
+            move('A', w["AUTHRSPO"])
+            move(w["DFHGREEN"], w["AUTHRSPC"])
+        else:
+            move('D', w["AUTHRSPO"])
+            move(w["DFHRED"], w["AUTHRSPC"])
+        for row in range(1, 11):
+            move(row, w["WS-DECL-RSN-IDX"])
+            if w["DECL-CODE", w["WS-DECL-RSN-IDX"]] == w["PA-AUTH-RESP-REASON"]:
+                move(w["PA-AUTH-RESP-REASON"], w["AUTHRSNO"])
+                move('-', w["AUTHRSNO"].part(5, 1))
+                move(w["DECL-DESC", w["WS-DECL-RSN-IDX"]], w["AUTHRSNO"].part(6))
+                break
+        else:
+            move('9999', w["AUTHRSNO"])
+            move('-', w["AUTHRSNO"].part(5, 1))
+            move('ERROR', w["AUTHRSNO"].part(6))
+        move(w["PA-PROCESSING-CODE"], w["AUTHCDO"])
+        move(w["PA-POS-ENTRY-MODE"], w["POSEMDO"])
+        move(w["PA-MESSAGE-SOURCE"], w["AUTHSRCO"])
+        move(w["PA-MERCHANT-CATAGORY-CODE"], w["MCCCDO"])
+        move(w["PA-CARD-EXPIRY-DATE"].part(1, 2), w["CRDEXPO"].part(1, 2))
+        move('/', w["CRDEXPO"].part(3, 1))
+        move(w["PA-CARD-EXPIRY-DATE"].part(3, 2), w["CRDEXPO"].part(4, 2))
+        move(w["PA-AUTH-TYPE"], w["AUTHTYPO"])
+        move(w["PA-TRANSACTION-ID"], w["TRNIDO"])
+        move(w["PA-MATCH-STATUS"], w["AUTHMTCO"])
+        if w.on("PA-FRAUD-CONFIRMED") or w.on("PA-FRAUD-REMOVED"):
+            move(w["PA-AUTH-FRAUD"], w["AUTHFRDO"].part(1, 1))
+            move('-', w["AUTHFRDO"].part(2, 1))
+            move(w["PA-FRAUD-RPT-DATE"], w["AUTHFRDO"].part(3))
+        else:
+            move('-', w["AUTHFRDO"])
+        move(w["PA-MERCHANT-NAME"], w["MERNAMEO"])
+        move(w["PA-MERCHANT-ID"], w["MERIDO"])
+        move(w["PA-MERCHANT-CITY"], w["MERCITYO"])
+        move(w["PA-MERCHANT-STATE"], w["MERSTO"])
+        move(w["PA-MERCHANT-ZIP"], w["MERZIPO"])
+
+
+# TRACE: COBOL L360-L370 (RETURN-TO-PREV-SCREEN)
+def return_to_prev_screen(w):
+    # TRACE: COBOL L362-L365 (RETURN-TO-PREV-SCREEN)
+    move(w["WS-CICS-TRANID"], w["CDEMO-FROM-TRANID"])
+    move(w["WS-PGM-AUTH-DTL"], w["CDEMO-FROM-PROGRAM"])
+    move(ZEROS, w["CDEMO-PGM-CONTEXT"])
+    w.set("CDEMO-PGM-ENTER")
+    # TRACE: COBOL L367-L370 (RETURN-TO-PREV-SCREEN)
+    # EXEC CICS XCTL
+    w.exec('COPAUS1C:367', w["EIBRESP"], w["EIBRESP2"], w["CDEMO-TO-PROGRAM"], w["CARDDEMO-COMMAREA"])
+    if w["LG-ACT"] == 1:
+        raise GoBack
+
+
+# TRACE: COBOL L373-L396 (SEND-AUTHVIEW-SCREEN)
+def send_authview_screen(w):
+    # TRACE: COBOL L375-L378 (SEND-AUTHVIEW-SCREEN)
+    w.perform(populate_header_info)
+    move(w["WS-MESSAGE"], w["ERRMSGO OF COPAU1AO"])
+    move(-1, w["CARDNUML"])
+    # TRACE: COBOL L380-L395 (SEND-AUTHVIEW-SCREEN)
+    if w.on("SEND-ERASE-YES"):
+        # EXEC CICS SEND
+        w.exec('COPAUS1C:381', w["EIBRESP"], w["EIBRESP2"], 'COPAU1A', 'COPAU01', w["COPAU1AO"])
+        if w["LG-ACT"] == 1:
+            raise GoBack
+    else:
+        # EXEC CICS SEND
+        w.exec('COPAUS1C:389', w["EIBRESP"], w["EIBRESP2"], 'COPAU1A', 'COPAU01', w["COPAU1AO"])
+        if w["LG-ACT"] == 1:
+            raise GoBack
+
+
+# TRACE: COBOL L398-L406 (RECEIVE-AUTHVIEW-SCREEN)
+def receive_authview_screen(w):
+    # EXEC CICS RECEIVE
+    w.exec('COPAUS1C:400', w["EIBRESP"], w["EIBRESP2"], 'COPAU1A', 'COPAU01', w["COPAU1AI"])
+
+
+# TRACE: COBOL L409-L429 (POPULATE-HEADER-INFO)
+def populate_header_info(w):
+    # TRACE: COBOL L411-L428 (POPULATE-HEADER-INFO)
+    move(current_date(), w["WS-CURDATE-DATA"])
+    move(w["CCDA-TITLE01"], w["TITLE01O OF COPAU1AO"])
+    move(w["CCDA-TITLE02"], w["TITLE02O OF COPAU1AO"])
+    move(w["WS-CICS-TRANID"], w["TRNNAMEO OF COPAU1AO"])
+    move(w["WS-PGM-AUTH-DTL"], w["PGMNAMEO OF COPAU1AO"])
+    move(w["WS-CURDATE-MONTH"], w["WS-CURDATE-MM"])
+    move(w["WS-CURDATE-DAY"], w["WS-CURDATE-DD"])
+    move(w["WS-CURDATE-YEAR"].part(3, 2), w["WS-CURDATE-YY"])
+    move(w["WS-CURDATE-MM-DD-YY"], w["CURDATEO OF COPAU1AO"])
+    move(w["WS-CURTIME-HOURS"], w["WS-CURTIME-HH"])
+    move(w["WS-CURTIME-MINUTE"], w["WS-CURTIME-MM"])
+    move(w["WS-CURTIME-SECOND"], w["WS-CURTIME-SS"])
+    move(w["WS-CURTIME-HH-MM-SS"], w["CURTIMEO OF COPAU1AO"])
+
+
+# TRACE: COBOL L431-L491 (READ-AUTH-RECORD)
+def read_auth_record(w):
+    # TRACE: COBOL L433-L437 (READ-AUTH-RECORD)
+    w.perform(schedule_psb)
+    move(w["WS-ACCT-ID"], w["PA-ACCT-ID"])
+    move(w["WS-AUTH-KEY"], w["PA-AUTHORIZATION-KEY"])
+    # TRACE: COBOL L439-L443 (READ-AUTH-RECORD)
+    # EXEC DLI GU
+    w.exec('COPAUS1C:439', w["DIBSTAT"], w["PENDING-AUTH-SUMMARY"], w["PA-ACCT-ID"])
+    # TRACE: COBOL L445-L445 (READ-AUTH-RECORD)
+    move(w["DIBSTAT"], w["IMS-RETURN-CODE"])
+    # TRACE: COBOL L446-L462 (READ-AUTH-RECORD)
+    if w.on("STATUS-OK"):
+        w.set("AUTHS-NOT-EOF")
+    elif w.on("SEGMENT-NOT-FOUND") or w.on("END-OF-DB"):
+        w.set("AUTHS-EOF")
+    else:
+        move('Y', w["WS-ERR-FLG"])
+        string_into(w["WS-MESSAGE"], ' System error while reading Auth Summary: Code:', w["IMS-RETURN-CODE"])
+        w.perform(send_authview_screen)
+    # TRACE: COBOL L464-L489 (READ-AUTH-RECORD)
+    if w.on("AUTHS-NOT-EOF"):
+        # EXEC DLI GNP
+        w.exec('COPAUS1C:465', w["DIBSTAT"], w["PENDING-AUTH-DETAILS"], w["PA-AUTHORIZATION-KEY"])
+        move(w["DIBSTAT"], w["IMS-RETURN-CODE"])
+        if w.on("STATUS-OK"):
+            w.set("AUTHS-NOT-EOF")
+        elif w.on("SEGMENT-NOT-FOUND") or w.on("END-OF-DB"):
+            w.set("AUTHS-EOF")
+        else:
+            move('Y', w["WS-ERR-FLG"])
+            string_into(w["WS-MESSAGE"], ' System error while reading Auth Details: Code:', w["IMS-RETURN-CODE"])
+            w.perform(send_authview_screen)
+
+
+# TRACE: COBOL L493-L518 (READ-NEXT-AUTH-RECORD)
+def read_next_auth_record(w):
+    # TRACE: COBOL L495-L498 (READ-NEXT-AUTH-RECORD)
+    # EXEC DLI GNP
+    w.exec('COPAUS1C:495', w["DIBSTAT"], w["PENDING-AUTH-DETAILS"])
+    # TRACE: COBOL L500-L500 (READ-NEXT-AUTH-RECORD)
+    move(w["DIBSTAT"], w["IMS-RETURN-CODE"])
+    # TRACE: COBOL L501-L517 (READ-NEXT-AUTH-RECORD)
+    if w.on("STATUS-OK"):
+        w.set("AUTHS-NOT-EOF")
+    elif w.on("SEGMENT-NOT-FOUND") or w.on("END-OF-DB"):
+        w.set("AUTHS-EOF")
+    else:
+        move('Y', w["WS-ERR-FLG"])
+        string_into(w["WS-MESSAGE"], ' System error while reading next Auth: Code:', w["IMS-RETURN-CODE"])
+        w.perform(send_authview_screen)
+
+
+# TRACE: COBOL L520-L552 (UPDATE-AUTH-DETAILS)
+def update_auth_details(w):
+    # TRACE: COBOL L522-L523 (UPDATE-AUTH-DETAILS)
+    move(w["WS-FRAUD-AUTH-RECORD"], w["PENDING-AUTH-DETAILS"])
+    w.display('RPT DT: ', w["PA-FRAUD-RPT-DATE"])
+    # TRACE: COBOL L525-L528 (UPDATE-AUTH-DETAILS)
+    # EXEC DLI REPL
+    w.exec('COPAUS1C:525', w["DIBSTAT"], w["PENDING-AUTH-DETAILS"])
+    # TRACE: COBOL L530-L530 (UPDATE-AUTH-DETAILS)
+    move(w["DIBSTAT"], w["IMS-RETURN-CODE"])
+    # TRACE: COBOL L531-L551 (UPDATE-AUTH-DETAILS)
+    if w.on("STATUS-OK"):
+        w.perform(take_syncpoint)
+        if w.on("PA-FRAUD-REMOVED"):
+            move('AUTH FRAUD REMOVED...', w["WS-MESSAGE"])
+        else:
+            move('AUTH MARKED FRAUD...', w["WS-MESSAGE"])
+    else:
+        w.perform(roll_back)
+        move('Y', w["WS-ERR-FLG"])
+        string_into(w["WS-MESSAGE"], ' System error while FRAUD Tagging, ROLLBACK||', w["IMS-RETURN-CODE"])
+        w.perform(send_authview_screen)
+
+
+# TRACE: COBOL L557-L560 (TAKE-SYNCPOINT)
+def take_syncpoint(w):
+    # TRACE: COBOL L558-L559 (TAKE-SYNCPOINT)
+    # EXEC CICS SYNCPOINT
+    w.exec('COPAUS1C:558', w["EIBRESP"], w["EIBRESP2"])
+    if w["LG-ACT"] == 1:
+        raise GoBack
+
+
+# TRACE: COBOL L565-L569 (ROLL-BACK)
+def roll_back(w):
+    # TRACE: COBOL L566-L568 (ROLL-BACK)
+    # EXEC CICS SYNCPOINT
+    w.exec('COPAUS1C:566', w["EIBRESP"], w["EIBRESP2"])
+    if w["LG-ACT"] == 1:
+        raise GoBack
+
+
+# TRACE: COBOL L574-L603 (SCHEDULE-PSB)
+def schedule_psb(w):
+    # TRACE: COBOL L575-L578 (SCHEDULE-PSB)
+    # EXEC DLI SCHD
+    w.exec('COPAUS1C:575', w["DIBSTAT"])
+    # TRACE: COBOL L579-L579 (SCHEDULE-PSB)
+    move(w["DIBSTAT"], w["IMS-RETURN-CODE"])
+    # TRACE: COBOL L580-L589 (SCHEDULE-PSB)
+    if w.on("PSB-SCHEDULED-MORE-THAN-ONCE"):
+        # EXEC DLI TERM
+        w.exec('COPAUS1C:581', w["DIBSTAT"])
+        # EXEC DLI SCHD
+        w.exec('COPAUS1C:584', w["DIBSTAT"])
+        move(w["DIBSTAT"], w["IMS-RETURN-CODE"])
+    # TRACE: COBOL L590-L602 (SCHEDULE-PSB)
+    if w.on("STATUS-OK"):
+        w.set("IMS-PSB-SCHD")
+    else:
+        move('Y', w["WS-ERR-FLG"])
+        string_into(w["WS-MESSAGE"], ' System error while scheduling PSB: Code:', w["IMS-RETURN-CODE"])
+        w.perform(send_authview_screen)
+
+
+PROGRAM = Program("COPAUS1C", DATA, [
+    main_para, process_enter_key, mark_auth_fraud, process_pf8_key, populate_auth_details, return_to_prev_screen,
+    send_authview_screen, receive_authview_screen, populate_header_info, read_auth_record, read_next_auth_record,
+    update_auth_details, take_syncpoint, roll_back, schedule_psb], using=('DFHCOMMAREA',))
+
+
+def run(files: dict) -> dict:
+    return play(PROGRAM, files)

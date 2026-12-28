@@ -81,6 +81,5 @@ def test_other_programs_are_packed_too(tmp_path, mid, inputs):
     code, text = _verify(root)
     assert code == 0 and "1 of 1 tests match" in text
     workflow = (root / ".github/workflows/legacyguard.yml").read_text()
-    assert ("--translation" in workflow) == (mid == "CBEXPORT") and json.loads((root / "manifest.json").read_text())["program"] == mid
-    if mid == "CBEXPORT":
-        assert _verify(root, "--translation", "translations.cbexport")[0] == 0
+    assert "--translation" in workflow and json.loads((root / "manifest.json").read_text())["program"] == mid
+    assert _verify(root, "--translation", f"translations.{mid.lower()}")[0] == 0

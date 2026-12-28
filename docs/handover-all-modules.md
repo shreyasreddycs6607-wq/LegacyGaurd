@@ -6,6 +6,17 @@ Written 28 Dec 2026. Branch `feat/all-modules`, on top of commit `3985020`. It i
 CBACT04C goes through every step: load, analysis, generate, review, parity (correct copy and planted bug), line by line,
 suggested fix, report, portfolio. The other programs should too.
 
+## Status, 29 Dec 2026
+**The 30 programs now have translations**, on branch `feature/online-translations`. Steps 1 to 5, 7 and 8 below are done.
+- All 30 match GnuCOBOL on every input tried: about 3,475 (LegacyGuard's written tests plus 30 random ones each).
+- Each has a planted bug that at least one automatic test catches (`tests/test_cobol2py.py`).
+- `runner/mutate.py` now writes a changed copy only when it is needed. With 985 possible changes in COACTUPC, writing them all took a minute.
+- Known leftover: on fields that hold no valid number, some moves and comparisons in `translations/_machine.py` still differ
+  from GnuCOBOL (406 of 116,000 random probes). No program here showed it.
+- Still open: step 6, and the evaluation rows (step 9, asks Gemini, so ask Shreyas first).
+
+The rest of this page is the plan as it was on 28 December.
+
 ## Where each program differs from CBACT04C
 
 | Programs | What works | What is different or missing |

@@ -25,7 +25,7 @@ Checks before the change: 699 Python tests passed, 59 web tests passed, type che
 | Parity | Field by field for modules, text for uploads | Six policies, counts beside percentages, side by side |
 | Failure diagnosis | A model's explanation of one difference | Simple checks first, a model on request, always marked as suspected |
 | Pipeline over all steps | None | 24 stages, kept in SQLite (`flow.py`) |
-| Traceability | Line by line for the 13 programs with a translation | From rule to code, tests, result and decision, with CSV and Markdown |
+| Traceability | Line by line for the 43 programs with a translation | From rule to code, tests, result and decision, with CSV and Markdown |
 | Documents | PDF and HTML report | Also seven Markdown documents and a package |
 | Audit trail, final decision | None | Append-only events; a decision tied to exact versions |
 | Unusual runs | None | Local Outlier Factor, once there are 40 runs of a runtime |

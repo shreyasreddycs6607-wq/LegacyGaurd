@@ -1,5 +1,7 @@
 import importlib
 
+import pytest
+
 from runner import mutate
 from runner.parity import TRANSLATIONS
 from runner.paths import INPUT_KEYS, sample_records
@@ -22,7 +24,7 @@ def test_score_counts_caught_and_surviving_mutants():
 
 
 def test_a_hanging_mutant_counts_as_caught(monkeypatch):
-    monkeypatch.setattr(mutate, "_child_catchers", lambda *a: __import__("time").sleep(30))
+    monkeypatch.setattr(mutate, "_child_catchers", lambda conn, *a: (conn.send("ready"), __import__("time").sleep(30)))
     files = {k: sample_records(k) for k in INPUT_KEYS}
     r = mutate.score("CBACT04C", [{"test_id": "T1", "files": files, "golden": {}}], limit=1, timeout=0.5)
     assert r["caught"] == 1 and r["survivors"] == []
@@ -74,10 +76,25 @@ def test_catchers_say_which_test_notices_which_change():
 
 
 def test_a_hang_is_blamed_on_the_test_that_causes_it(monkeypatch):
-    def child(conn, mid, code, cases):
+    def child(conn, *_):
+        conn.send("ready")
         conn.send(False)
         __import__("time").sleep(30)
     monkeypatch.setattr(mutate, "_child_catchers", child)
     files = {k: sample_records(k) for k in INPUT_KEYS}
     cases = [{"test_id": t, "files": files, "golden": {}} for t in ("T1", "T2", "T3")]
     assert [m["caught_by"] for m in mutate.catchers("CBACT04C", cases, [0, 1], timeout=0.5).values()] == [["T2"], ["T2"]]
+
+
+def test_a_changed_copy_is_written_only_when_it_is_asked_for(monkeypatch):
+    src = "def run(files):\n    a = 5\n    return {'n': a < 6}\n"
+    assert mutate.sites(src) == [(line, what) for line, what, _ in mutate.mutants(src)]
+    assert mutate.mutant(src, 0) == mutate.mutants(src)[0][2]
+    monkeypatch.setattr(mutate, "mutants", lambda *a: pytest.fail("wrote every copy"))
+    files = {k: sample_records(k) for k in INPUT_KEYS}
+    golden = importlib.import_module(TRANSLATIONS["CBACT04C"]["correct"]).run(files)
+    cases = [{"test_id": t, "files": files, "golden": golden} for t in ("T1", "T2")]
+    every = mutate.catchers("CBACT04C", cases, limit=6)
+    one = mutate.catchers("CBACT04C", cases, limit=6, first=True)
+    assert {i for i, m in every.items() if m["caught_by"]} == {i for i, m in one.items() if m["caught_by"]}
+    assert max(len(m["caught_by"]) for m in every.values()) == 2 and max(len(m["caught_by"]) for m in one.values()) == 1

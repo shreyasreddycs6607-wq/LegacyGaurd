@@ -1,0 +1,368 @@
+"""Python translation of PAUDBLOD.
+
+Written by rule by runner/cobol2py.py, not by hand and not by an AI: one function per paragraph, one statement per
+statement. translations/_machine.py holds what the statements do. The commands to CICS, DB2, IMS and MQ go to
+LegacyGuard's stand-in for them (runner/region.py), the same one the original runs on."""
+from translations._machine import GoBack, initialize, move, play, Program, SPACES
+
+DATA = r"""
+FILE:
+01 INFIL1-REC PIC X(100)
+01 INFIL2-REC
+    05 ROOT-SEG-KEY PIC S9(11) COMP-3
+    05 CHILD-SEG-REC PIC X(200)
+WORKING:
+01 DFHEIBLK EXTERNAL
+    05 EIBTIME PIC S9(7) COMP-3
+    05 EIBDATE PIC S9(7) COMP-3
+    05 EIBTRNID PIC X(4)
+    05 EIBCALEN PIC S9(4) COMP
+    05 EIBAID PIC X
+    05 EIBRESP PIC S9(8) COMP
+    05 EIBRESP2 PIC S9(8) COMP
+    05 DIBSTAT PIC X(2)
+    05 LG-ACT PIC S9(9) COMP
+01 WS-VARIABLES
+    05 WS-PGMNAME PIC X(08) VALUE 'IMSUNLOD'
+    05 CURRENT-DATE PIC 9(06)
+    05 CURRENT-YYDDD PIC 9(05)
+    05 WS-AUTH-DATE PIC 9(05)
+    05 WS-EXPIRY-DAYS PIC S9(4) COMP
+    05 WS-DAY-DIFF PIC S9(4) COMP
+    05 IDX PIC S9(4) COMP
+    05 WS-CURR-APP-ID PIC 9(11)
+    05 WS-NO-CHKP PIC 9(8) VALUE 0
+    05 WS-AUTH-SMRY-PROC-CNT PIC 9(8) VALUE 0
+    05 WS-TOT-REC-WRITTEN PIC S9(8) COMP VALUE 0
+    05 WS-NO-SUMRY-READ PIC S9(8) COMP VALUE 0
+    05 WS-NO-SUMRY-DELETED PIC S9(8) COMP VALUE 0
+    05 WS-NO-DTL-READ PIC S9(8) COMP VALUE 0
+    05 WS-NO-DTL-DELETED PIC S9(8) COMP VALUE 0
+    05 WS-ERR-FLG PIC X(01) VALUE 'N'
+        88 ERR-FLG-ON VALUE 'Y'
+        88 ERR-FLG-OFF VALUE 'N'
+    05 WS-END-OF-AUTHDB-FLAG PIC X(01) VALUE 'N'
+        88 END-OF-AUTHDB VALUE 'Y'
+        88 NOT-END-OF-AUTHDB VALUE 'N'
+    05 WS-MORE-AUTHS-FLAG PIC X(01) VALUE 'N'
+        88 MORE-AUTHS VALUE 'Y'
+        88 NO-MORE-AUTHS VALUE 'N'
+    05 WS-END-OF-INFILE1 PIC X(01) VALUE SPACES
+    05 WS-END-OF-INFILE2 PIC X(01) VALUE SPACES
+    05 WS-INFILE-STATUS PIC X(02) VALUE SPACES
+    05 WS-INFIL1-STATUS PIC X(02) VALUE SPACES
+    05 WS-INFIL2-STATUS PIC X(02) VALUE SPACES
+    05 END-ROOT-SEG-FILE PIC X(01) VALUE SPACES
+    05 END-CHILD-SEG-FILE PIC X(01) VALUE SPACES
+    05 WS-CUSTID-STATUS PIC X(02) VALUE SPACES
+        88 END-OF-FILE VALUE '10'
+    05 WK-CHKPT-ID
+    10 FILLER PIC X(04) VALUE 'RMAD'
+    10 WK-CHKPT-ID-CTR PIC 9(04) VALUE ZEROES
+01 WS-IMS-VARIABLES
+    05 IMS-RETURN-CODE PIC X(02)
+        88 STATUS-OK VALUE '  ' 'FW'
+        88 SEGMENT-NOT-FOUND VALUE 'GE'
+        88 DUPLICATE-SEGMENT-FOUND VALUE 'II'
+        88 WRONG-PARENTAGE VALUE 'GP'
+        88 END-OF-DB VALUE 'GB'
+        88 DATABASE-UNAVAILABLE VALUE 'BA'
+        88 PSB-SCHEDULED-MORE-THAN-ONCE VALUE 'TC'
+        88 COULD-NOT-SCHEDULE-PSB VALUE 'TE'
+        88 RETRY-CONDITION VALUE 'BA' 'FH' 'TE'
+    05 WS-IMS-PSB-SCHD-FLG PIC X(1)
+        88 IMS-PSB-SCHD VALUE 'Y'
+        88 IMS-PSB-NOT-SCHD VALUE 'N'
+01 ROOT-QUAL-SSA
+    05 QUAL-SSA-SEG-NAME PIC X(08) VALUE 'PAUTSUM0'
+    05 FILLER PIC X(01) VALUE '('
+    05 QUAL-SSA-KEY-FIELD PIC X(08) VALUE 'ACCNTID '
+    05 QUAL-SSA-REL-OPER PIC X(02) VALUE 'EQ'
+    05 QUAL-SSA-KEY-VALUE PIC S9(11) COMP-3
+    05 FILLER PIC X(01) VALUE ')'
+01 ROOT-UNQUAL-SSA
+    05 FILLER PIC X(08) VALUE 'PAUTSUM0'
+    05 FILLER PIC X(01) VALUE ' '
+01 CHILD-UNQUAL-SSA
+    05 FILLER PIC X(08) VALUE 'PAUTDTL1'
+    05 FILLER PIC X(01) VALUE ' '
+01 PRM-INFO
+    05 P-EXPIRY-DAYS PIC 9(02)
+    05 FILLER PIC X(01)
+    05 P-CHKP-FREQ PIC X(05)
+    05 FILLER PIC X(01)
+    05 P-CHKP-DIS-FREQ PIC X(05)
+    05 FILLER PIC X(01)
+    05 P-DEBUG-FLAG PIC X(01)
+        88 DEBUG-ON VALUE 'Y'
+        88 DEBUG-OFF VALUE 'N'
+    05 FILLER PIC X(01)
+01 FUNC-CODES
+    05 FUNC-GU PIC X(04) VALUE 'GU  '
+    05 FUNC-GHU PIC X(04) VALUE 'GHU '
+    05 FUNC-GN PIC X(04) VALUE 'GN  '
+    05 FUNC-GHN PIC X(04) VALUE 'GHN '
+    05 FUNC-GNP PIC X(04) VALUE 'GNP '
+    05 FUNC-GHNP PIC X(04) VALUE 'GHNP'
+    05 FUNC-REPL PIC X(04) VALUE 'REPL'
+    05 FUNC-ISRT PIC X(04) VALUE 'ISRT'
+    05 FUNC-DLET PIC X(04) VALUE 'DLET'
+    05 PARMCOUNT PIC S9(05) VALUE +4 COMP-5
+01 PENDING-AUTH-SUMMARY
+    05 PA-ACCT-ID PIC S9(11) COMP-3
+    05 PA-CUST-ID PIC 9(09)
+    05 PA-AUTH-STATUS PIC X(01)
+    05 PA-ACCOUNT-STATUS PIC X(02) OCCURS 5
+    05 PA-CREDIT-LIMIT PIC S9(09)V99 COMP-3
+    05 PA-CASH-LIMIT PIC S9(09)V99 COMP-3
+    05 PA-CREDIT-BALANCE PIC S9(09)V99 COMP-3
+    05 PA-CASH-BALANCE PIC S9(09)V99 COMP-3
+    05 PA-APPROVED-AUTH-CNT PIC S9(04) COMP
+    05 PA-DECLINED-AUTH-CNT PIC S9(04) COMP
+    05 PA-APPROVED-AUTH-AMT PIC S9(09)V99 COMP-3
+    05 PA-DECLINED-AUTH-AMT PIC S9(09)V99 COMP-3
+    05 FILLER PIC X(34)
+01 PENDING-AUTH-DETAILS
+    05 PA-AUTHORIZATION-KEY
+    10 PA-AUTH-DATE-9C PIC S9(05) COMP-3
+    10 PA-AUTH-TIME-9C PIC S9(09) COMP-3
+    05 PA-AUTH-ORIG-DATE PIC X(06)
+    05 PA-AUTH-ORIG-TIME PIC X(06)
+    05 PA-CARD-NUM PIC X(16)
+    05 PA-AUTH-TYPE PIC X(04)
+    05 PA-CARD-EXPIRY-DATE PIC X(04)
+    05 PA-MESSAGE-TYPE PIC X(06)
+    05 PA-MESSAGE-SOURCE PIC X(06)
+    05 PA-AUTH-ID-CODE PIC X(06)
+    05 PA-AUTH-RESP-CODE PIC X(02)
+        88 PA-AUTH-APPROVED VALUE '00'
+    05 PA-AUTH-RESP-REASON PIC X(04)
+    05 PA-PROCESSING-CODE PIC 9(06)
+    05 PA-TRANSACTION-AMT PIC S9(10)V99 COMP-3
+    05 PA-APPROVED-AMT PIC S9(10)V99 COMP-3
+    05 PA-MERCHANT-CATAGORY-CODE PIC X(04)
+    05 PA-ACQR-COUNTRY-CODE PIC X(03)
+    05 PA-POS-ENTRY-MODE PIC 9(02)
+    05 PA-MERCHANT-ID PIC X(15)
+    05 PA-MERCHANT-NAME PIC X(22)
+    05 PA-MERCHANT-CITY PIC X(13)
+    05 PA-MERCHANT-STATE PIC X(02)
+    05 PA-MERCHANT-ZIP PIC X(09)
+    05 PA-TRANSACTION-ID PIC X(15)
+    05 PA-MATCH-STATUS PIC X(01)
+        88 PA-MATCH-PENDING VALUE 'P'
+        88 PA-MATCH-AUTH-DECLINED VALUE 'D'
+        88 PA-MATCH-PENDING-EXPIRED VALUE 'E'
+        88 PA-MATCHED-WITH-TRAN VALUE 'M'
+    05 PA-AUTH-FRAUD PIC X(01)
+        88 PA-FRAUD-CONFIRMED VALUE 'F'
+        88 PA-FRAUD-REMOVED VALUE 'R'
+    05 PA-FRAUD-RPT-DATE PIC X(08)
+    05 FILLER PIC X(17)
+LINKAGE:
+01 IO-PCB-MASK PIC X(1)
+01 PAUTBPCB
+    05 PAUT-DBDNAME PIC X(08)
+    05 PAUT-SEG-LEVEL PIC X(02)
+    05 PAUT-PCB-STATUS PIC X(02)
+    05 PAUT-PCB-PROCOPT PIC X(04)
+    05 FILLER PIC S9(05) COMP
+    05 PAUT-SEG-NAME PIC X(08)
+    05 PAUT-KEYFB-NAME PIC S9(05) COMP
+    05 PAUT-NUM-SENSEGS PIC S9(05) COMP
+    05 PAUT-KEYFB PIC X(255)
+"""
+
+
+# TRACE: COBOL L169-L187 (MAIN-PARA)
+def main_para(w):
+    # TRACE: COBOL L171-L187 (MAIN-PARA)
+    pass  # ENTRY: the name IMS starts the program by
+    w.display('STARTING PAUDBLOD')
+    w.perform(p_1000_initialize, p_1000_exit)
+    while not (w["END-ROOT-SEG-FILE"] == 'Y'):
+        w.perform(p_2000_read_root_seg_file, p_2000_exit)
+    while not (w["END-CHILD-SEG-FILE"] == 'Y'):
+        w.perform(p_3000_read_child_seg_file, p_3000_exit)
+    w.perform(p_4000_file_close, p_4000_exit)
+    raise GoBack
+
+
+# TRACE: COBOL L190-L215 (1000-INITIALIZE)
+def p_1000_initialize(w):
+    # TRACE: COBOL L193-L201 (1000-INITIALIZE)
+    w.accept(w["CURRENT-DATE"], "DATE")
+    w.accept(w["CURRENT-YYDDD"], "DAY")
+    w.display('*-------------------------------------*')
+    w.display('TODAYS DATE            :', w["CURRENT-DATE"])
+    w.display(' ')
+    w.open("INFILE1", "INPUT")
+    # TRACE: COBOL L202-L207 (1000-INITIALIZE)
+    if w["WS-INFIL1-STATUS"] == SPACES or w["WS-INFIL1-STATUS"] == '00':
+        pass
+    else:
+        w.display('ERROR IN OPENING INFILE1:', w["WS-INFIL1-STATUS"])
+        w.perform(p_9999_abend)
+    # TRACE: COBOL L209-L209 (1000-INITIALIZE)
+    w.open("INFILE2", "INPUT")
+    # TRACE: COBOL L210-L215 (1000-INITIALIZE)
+    if w["WS-INFIL2-STATUS"] == SPACES or w["WS-INFIL2-STATUS"] == '00':
+        pass
+    else:
+        w.display('ERROR IN OPENING INFILE2:', w["WS-INFIL2-STATUS"])
+        w.perform(p_9999_abend)
+
+
+# TRACE: COBOL L218-L219 (1000-EXIT)
+def p_1000_exit(w):
+    pass
+
+
+# TRACE: COBOL L222-L237 (2000-READ-ROOT-SEG-FILE)
+def p_2000_read_root_seg_file(w):
+    # TRACE: COBOL L226-L226 (2000-READ-ROOT-SEG-FILE)
+    w.read("INFILE1")
+    # TRACE: COBOL L228-L237 (2000-READ-ROOT-SEG-FILE)
+    if w["WS-INFIL1-STATUS"] == SPACES or w["WS-INFIL1-STATUS"] == '00':
+        move(w["INFIL1-REC"], w["PENDING-AUTH-SUMMARY"])
+        w.perform(p_2100_insert_root_seg, p_2100_exit)
+    elif w["WS-INFIL1-STATUS"] == '10':
+        move('Y', w["END-ROOT-SEG-FILE"])
+    else:
+        w.display('ERROR READING ROOT SEG INFILE')
+
+
+# TRACE: COBOL L239-L240 (2000-EXIT)
+def p_2000_exit(w):
+    pass
+
+
+# TRACE: COBOL L242-L263 (2100-INSERT-ROOT-SEG)
+def p_2100_insert_root_seg(w):
+    # TRACE: COBOL L244-L258 (2100-INSERT-ROOT-SEG)
+    w.call('CBLTDLI', w["FUNC-ISRT"], w["PAUTBPCB"], w["PENDING-AUTH-SUMMARY"], w["ROOT-UNQUAL-SSA"])
+    w.display(' *******************************')
+    w.display(' *******************************')
+    if w["PAUT-PCB-STATUS"] == SPACES:
+        w.display('ROOT INSERT SUCCESS    ')
+    if w["PAUT-PCB-STATUS"] == 'II':
+        w.display('ROOT SEGMENT ALREADY IN DB')
+    # TRACE: COBOL L259-L262 (2100-INSERT-ROOT-SEG)
+    if w["PAUT-PCB-STATUS"] != SPACES and w["PAUT-PCB-STATUS"] != 'II':
+        w.display('ROOT INSERT FAILED  :', w["PAUT-PCB-STATUS"])
+        w.perform(p_9999_abend)
+
+
+# TRACE: COBOL L264-L265 (2100-EXIT)
+def p_2100_exit(w):
+    pass
+
+
+# TRACE: COBOL L269-L289 (3000-READ-CHILD-SEG-FILE)
+def p_3000_read_child_seg_file(w):
+    # TRACE: COBOL L272-L272 (3000-READ-CHILD-SEG-FILE)
+    w.read("INFILE2")
+    # TRACE: COBOL L274-L289 (3000-READ-CHILD-SEG-FILE)
+    if w["WS-INFIL2-STATUS"] == SPACES or w["WS-INFIL2-STATUS"] == '00':
+        if w["ROOT-SEG-KEY"].is_numeric():
+            move(w["ROOT-SEG-KEY"], w["QUAL-SSA-KEY-VALUE"])
+            move(w["CHILD-SEG-REC"], w["PENDING-AUTH-DETAILS"])
+            w.perform(p_3100_insert_child_seg, p_3100_exit)
+    elif w["WS-INFIL2-STATUS"] == '10':
+        move('Y', w["END-CHILD-SEG-FILE"])
+    else:
+        w.display('ERROR READING CHILD SEG INFILE')
+
+
+# TRACE: COBOL L290-L291 (3000-EXIT)
+def p_3000_exit(w):
+    pass
+
+
+# TRACE: COBOL L292-L314 (3100-INSERT-CHILD-SEG)
+def p_3100_insert_child_seg(w):
+    # TRACE: COBOL L295-L304 (3100-INSERT-CHILD-SEG)
+    initialize(w["PAUT-PCB-STATUS"])
+    w.call('CBLTDLI', w["FUNC-GU"], w["PAUTBPCB"], w["PENDING-AUTH-SUMMARY"], w["ROOT-QUAL-SSA"])
+    w.display('***************************')
+    w.display('***************************')
+    # TRACE: COBOL L305-L314 (3100-INSERT-CHILD-SEG)
+    if w["PAUT-PCB-STATUS"] == SPACES:
+        w.display('GU CALL TO ROOT SEG SUCCESS')
+        w.perform(p_3200_insert_ims_call, p_3200_exit)
+        if w["PAUT-PCB-STATUS"] != SPACES and w["PAUT-PCB-STATUS"] != 'II':
+            w.display('ROOT GU CALL FAIL:', w["PAUT-PCB-STATUS"])
+            w.display('KFB AREA IN CHILD:', w["PAUT-KEYFB"])
+            w.perform(p_9999_abend)
+
+
+# TRACE: COBOL L315-L316 (3100-EXIT)
+def p_3100_exit(w):
+    pass
+
+
+# TRACE: COBOL L318-L336 (3200-INSERT-IMS-CALL)
+def p_3200_insert_ims_call(w):
+    # TRACE: COBOL L321-L331 (3200-INSERT-IMS-CALL)
+    w.call('CBLTDLI', w["FUNC-ISRT"], w["PAUTBPCB"], w["PENDING-AUTH-DETAILS"], w["CHILD-UNQUAL-SSA"])
+    if w["PAUT-PCB-STATUS"] == SPACES:
+        w.display('CHILD SEGMENT INSERTED SUCCESS')
+    if w["PAUT-PCB-STATUS"] == 'II':
+        w.display('CHILD SEGMENT ALREADY IN DB')
+    # TRACE: COBOL L332-L336 (3200-INSERT-IMS-CALL)
+    if w["PAUT-PCB-STATUS"] != SPACES and w["PAUT-PCB-STATUS"] != 'II':
+        w.display('INSERT CALL FAIL FOR CHILD:', w["PAUT-PCB-STATUS"])
+        w.display('KFB AREA IN CHILD:', w["PAUT-KEYFB"])
+        w.perform(p_9999_abend)
+
+
+# TRACE: COBOL L338-L339 (3200-EXIT)
+def p_3200_exit(w):
+    pass
+
+
+# TRACE: COBOL L341-L356 (4000-FILE-CLOSE)
+def p_4000_file_close(w):
+    # TRACE: COBOL L342-L343 (4000-FILE-CLOSE)
+    w.display('CLOSING THE FILE')
+    w.close("INFILE1")
+    # TRACE: COBOL L345-L349 (4000-FILE-CLOSE)
+    if w["WS-INFIL1-STATUS"] == SPACES or w["WS-INFIL1-STATUS"] == '00':
+        pass
+    else:
+        w.display('ERROR IN CLOSING 1ST FILE:', w["WS-INFIL1-STATUS"])
+    # TRACE: COBOL L350-L350 (4000-FILE-CLOSE)
+    w.close("INFILE2")
+    # TRACE: COBOL L352-L356 (4000-FILE-CLOSE)
+    if w["WS-INFIL2-STATUS"] == SPACES or w["WS-INFIL2-STATUS"] == '00':
+        pass
+    else:
+        w.display('ERROR IN CLOSING 2ND FILE:', w["WS-INFIL2-STATUS"])
+
+
+# TRACE: COBOL L357-L358 (4000-EXIT)
+def p_4000_exit(w):
+    pass
+
+
+# TRACE: COBOL L360-L366 (9999-ABEND)
+def p_9999_abend(w):
+    # TRACE: COBOL L363-L366 (9999-ABEND)
+    w.display('IMS LOAD ABENDING ...')
+    move(16, w["RETURN-CODE"])
+    raise GoBack
+
+
+# TRACE: COBOL L368-L369 (9999-EXIT)
+def p_9999_exit(w):
+    pass
+
+
+PROGRAM = Program("PAUDBLOD", DATA, [
+    main_para, p_1000_initialize, p_1000_exit, p_2000_read_root_seg_file, p_2000_exit, p_2100_insert_root_seg, p_2100_exit,
+    p_3000_read_child_seg_file, p_3000_exit, p_3100_insert_child_seg, p_3100_exit, p_3200_insert_ims_call, p_3200_exit,
+    p_4000_file_close, p_4000_exit, p_9999_abend, p_9999_exit], using=('IO-PCB-MASK', 'PAUTBPCB'), files={'INFILE1': ('INFILE1', 'INFIL1-REC', 'WS-INFIL1-STATUS'), 'INFILE2': ('INFILE2', 'INFIL2-REC', 'WS-INFIL2-STATUS')})
+
+
+def run(files: dict) -> dict:
+    return play(PROGRAM, files)

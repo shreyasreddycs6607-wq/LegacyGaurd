@@ -330,8 +330,11 @@ def test_bugs_in_the_cobol_and_the_smallest_input(client, monkeypatch):
     client.patch(f"/api/tests/{t['id']}", json={"decision": "accept"})
     first, second = client.post(url).json(), client.post(url).json()
     assert 0 < first["mutants"] < second["mutants"] and second["tests"] == 1  # it goes on where it stopped
-    assert client.get("/api/modules/COUSR01C/report").json()["cobol_mutation"]["mutants"] == second["mutants"]
-    assert client.post("/api/modules/COUSR01C/parity/smallest", json={"translation": "bug"}).status_code == 400  # no translation
+    rep = client.get("/api/modules/COUSR01C/report").json()
+    assert rep["cobol_mutation"]["mutants"] == second["mutants"]
+    assert "stand-in" in rep["assumptions"][0] and not any("Batch programs only" in a for a in rep["assumptions"])
+    assert "Batch programs only" in client.get("/api/modules/CBACT04C/report").json()["assumptions"][0]
+    assert client.post("/api/modules/COUSR01C/parity/smallest", json={"translation": "correct"}).status_code == 400  # nothing differs
     pack = client.get("/api/modules/COUSR01C/test-pack")
     assert pack.headers["content-type"] == "application/zip" and pack.content[:2] == b"PK"
     assert client.get("/api/modules/CBACT04C/test-pack").json()["error"] == "invalid_input"  # nothing accepted yet

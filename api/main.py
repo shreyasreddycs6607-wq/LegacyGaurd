@@ -530,10 +530,10 @@ def translation_source(mid: str):
     _module(mid)
     if not translations_for(mid):
         raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
-    from runner.mutate import mutants, source_of
+    from runner.mutate import sites, source_of
     src = source_of(mid)
     return {"file": translations_for(mid)["correct"].replace(".", "/") + ".py", "source": src, "code_edit": CODE_EDIT,
-            "mutants": [{"id": i, "line": line, "change": what} for i, (line, what, _) in enumerate(mutants(src))]}
+            "mutants": [{"id": i, "line": line, "change": what} for i, (line, what) in enumerate(sites(src))]}
 
 
 @app.post("/api/modules/{mid}/parity/try")
@@ -542,13 +542,13 @@ def parity_try(mid: str, body: dict):
     _module(mid)
     if not translations_for(mid):
         raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
-    from runner.mutate import edit_line, mutants, source_of, try_code
+    from runner.mutate import edit_line, mutant, sites, source_of, try_code
     src = source_of(mid)
     if isinstance(body.get("mutant"), int):
-        all_m = mutants(src)
+        all_m = sites(src)
         if not 0 <= body["mutant"] < len(all_m):
             raise ApiError(400, "invalid_input", f"mutant must be 0-{len(all_m) - 1}.")
-        line, change, code = all_m[body["mutant"]]
+        (line, change), code = all_m[body["mutant"]], mutant(src, body["mutant"])
     elif isinstance(body.get("line"), int) and isinstance(body.get("text"), str):
         if not CODE_EDIT:
             raise ApiError(400, "invalid_input", "Editing the translation runs code on the server, so it is off here. "
@@ -751,6 +751,10 @@ def report(mid: str, format: str = "json"):
         res["rows"], res["runs"] = own["rows"], [r for r in res["runs"] if r.get("module") == mid]
     elif res.get("modules") or mid != "CBACT04C":
         res["rows"], res["runs"] = [], []
+    if programs.BATCH.get(mid) == "region":  # eval.py's first assumption is about the 13 batch programs it measured
+        res["assumptions"] = ["CICS, DB2, IMS and MQ are LegacyGuard's stand-in, not the IBM products. The translation uses the same "
+                              "stand-in, so parity checks the program, not the stand-in"] \
+            + [a for a in res["assumptions"] if not a.startswith("Batch programs only")]
     res["run_log"] = db.query("SELECT run_id, test_id, source, rc, duration_ms, error, created_at FROM runs"
                               " WHERE test_id IN (SELECT id FROM tests WHERE module=?) ORDER BY run_id DESC LIMIT 300",
                               (mid,))

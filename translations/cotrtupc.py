@@ -1,0 +1,1556 @@
+"""Python translation of COTRTUPC: Accept and process TRANSACTION TYPE UPDATE *00040000.
+
+Written by rule by runner/cobol2py.py, not by hand and not by an AI: one function per paragraph, one statement per
+statement. translations/_machine.py holds what the statements do. The commands to CICS, DB2, IMS and MQ go to
+LegacyGuard's stand-in for them (runner/region.py), the same one the original runs on."""
+from translations._machine import (
+    convert, current_date, GoBack, GoTo, initialize, length, LOW_VALUES, move, numval, play, Program, replace, SPACES, store,
+    string_into, test_numval, trim, upper, ZEROS)
+
+DATA = r"""
+WORKING:
+01 DFHEIBLK EXTERNAL
+    05 EIBTIME PIC S9(7) COMP-3
+    05 EIBDATE PIC S9(7) COMP-3
+    05 EIBTRNID PIC X(4)
+    05 EIBCALEN PIC S9(4) COMP
+    05 EIBAID PIC X
+    05 EIBRESP PIC S9(8) COMP
+    05 EIBRESP2 PIC S9(8) COMP
+    05 DIBSTAT PIC X(2)
+    05 LG-ACT PIC S9(9) COMP
+01 WS-MISC-STORAGE
+    05 WS-CICS-PROCESSNG-VARS
+    07 WS-RESP-CD PIC S9(09) COMP VALUE ZEROS
+    07 WS-REAS-CD PIC S9(09) COMP VALUE ZEROS
+    07 WS-TRANID PIC X(4) VALUE SPACES
+    07 WS-UCTRANS PIC X(4) VALUE SPACES
+    05 WS-GENERIC-EDITS
+    10 WS-EDIT-VARIABLE-NAME PIC X(25)
+    10 WS-EDIT-ALPHANUM-ONLY PIC X(256)
+    10 WS-EDIT-ALPHANUM-LENGTH PIC S9(4) COMP-3
+    10 WS-EDIT-ALPHANUM-ONLY-FLAGS PIC X(1)
+        88 FLG-ALPHNANUM-ISVALID VALUE LOW-VALUES
+        88 FLG-ALPHNANUM-NOT-OK VALUE '0'
+        88 FLG-ALPHNANUM-BLANK VALUE 'B'
+    05 WS-MISC-VARS
+    10 WS-DISP-SQLCODE PIC ----9
+    10 WS-STRING-MID PIC 9(3) VALUE 0
+    10 WS-STRING-LEN PIC 9(3) VALUE 0
+    10 WS-STRING-OUT PIC X(40)
+    10 WS-EDIT-DATE-CCYYMMDD
+    20 WS-EDIT-DATE-CCYY
+    25 WS-EDIT-DATE-CC PIC X(2)
+    25 WS-EDIT-DATE-CC-N REDEFINES WS-EDIT-DATE-CC PIC 9(2)
+        88 THIS-CENTURY VALUE 20
+        88 LAST-CENTURY VALUE 19
+    25 WS-EDIT-DATE-YY PIC X(2)
+    25 WS-EDIT-DATE-YY-N REDEFINES WS-EDIT-DATE-YY PIC 9(2)
+    20 WS-EDIT-DATE-CCYY-N REDEFINES WS-EDIT-DATE-CCYY PIC 9(4)
+    20 WS-EDIT-DATE-MM PIC X(2)
+    20 WS-EDIT-DATE-MM-N REDEFINES WS-EDIT-DATE-MM PIC 9(2)
+        88 WS-VALID-MONTH VALUES 1 THROUGH 12
+        88 WS-31-DAY-MONTH VALUES 1 3 5 7 8 10 12
+        88 WS-FEBRUARY VALUE 2
+    20 WS-EDIT-DATE-DD PIC X(2)
+    20 WS-EDIT-DATE-DD-N REDEFINES WS-EDIT-DATE-DD PIC 9(2)
+        88 WS-VALID-DAY VALUES 1 THROUGH 31
+        88 WS-DAY-31 VALUE 31
+        88 WS-DAY-30 VALUE 30
+        88 WS-DAY-29 VALUE 29
+        88 WS-VALID-FEB-DAY VALUES 1 THROUGH 28
+    10 WS-EDIT-DATE-CCYYMMDD-N REDEFINES WS-EDIT-DATE-CCYYMMDD PIC 9(8)
+    10 WS-EDIT-DATE-BINARY PIC S9(9) BINARY
+    10 WS-CURRENT-DATE
+    20 WS-CURRENT-DATE-YYYYMMDD PIC X(8)
+    20 WS-CURRENT-DATE-YYYYMMDD-N REDEFINES WS-CURRENT-DATE-YYYYMMDD PIC 9(8)
+    20 WS-CURRENT-DATE-BINARY PIC S9(9) BINARY
+    10 WS-EDIT-DATE-FLGS
+        88 WS-EDIT-DATE-IS-VALID VALUE LOW-VALUES
+        88 WS-EDIT-DATE-IS-INVALID VALUE '000'
+    20 WS-EDIT-YEAR-FLG PIC X(01)
+        88 FLG-YEAR-ISVALID VALUE LOW-VALUES
+        88 FLG-YEAR-NOT-OK VALUE '0'
+        88 FLG-YEAR-BLANK VALUE 'B'
+    20 WS-EDIT-MONTH PIC X(01)
+        88 FLG-MONTH-ISVALID VALUE LOW-VALUES
+        88 FLG-MONTH-NOT-OK VALUE '0'
+        88 FLG-MONTH-BLANK VALUE 'B'
+    20 WS-EDIT-DAY PIC X(01)
+        88 FLG-DAY-ISVALID VALUE LOW-VALUES
+        88 FLG-DAY-NOT-OK VALUE '0'
+        88 FLG-DAY-BLANK VALUE 'B'
+    10 WS-DATE-FORMAT PIC X(08) VALUE 'YYYYMMDD'
+    10 WS-DATE-VALIDATION-RESULT
+    20 WS-SEVERITY PIC X(04)
+    20 WS-SEVERITY-N REDEFINES WS-SEVERITY PIC 9(4)
+    20 FILLER PIC X(11) VALUE 'Mesg Code:'
+    20 WS-MSG-NO PIC X(04)
+    20 WS-MSG-NO-N REDEFINES WS-MSG-NO Pic 9(4)
+    20 FILLER PIC X(01) VALUE SPACE
+    20 WS-RESULT PIC X(15)
+    20 FILLER PIC X(01) VALUE SPACE
+    20 FILLER PIC X(09) VALUE 'TstDate:'
+    20 WS-DATE PIC X(10)
+    20 FILLER PIC X(01) VALUE SPACE
+    20 FILLER PIC X(10) VALUE 'Mask used:'
+    20 WS-DATE-FMT PIC X(10)
+    20 FILLER PIC X(01) VALUE SPACE
+    20 FILLER PIC X(03) VALUE SPACES
+    05 WS-DATACHANGED-FLAG PIC X(1)
+        88 NO-CHANGES-FOUND VALUE '0'
+        88 CHANGE-HAS-OCCURRED VALUE '1'
+    05 WS-INPUT-FLAG PIC X(1)
+        88 INPUT-OK VALUE '0'
+        88 INPUT-ERROR VALUE '1'
+        88 INPUT-PENDING VALUE LOW-VALUES
+    05 WS-RETURN-FLAG PIC X(1)
+        88 WS-RETURN-FLAG-OFF VALUE LOW-VALUES
+        88 WS-RETURN-FLAG-ON VALUE '1'
+    05 WS-PFK-FLAG PIC X(1)
+        88 PFK-VALID VALUE '0'
+        88 PFK-INVALID VALUE '1'
+    05 WS-EDIT-TTYP-FLAG PIC X(1)
+        88 FLG-TRANFILTER-ISVALID VALUE LOW-VALUES
+        88 FLG-TRANFILTER-NOT-OK VALUE '0'
+        88 FLG-TRANFILTER-BLANK VALUE 'B'
+    05 WS-NON-KEY-FLAGS
+    10 WS-EDIT-DESC-FLAGS PIC X(1)
+        88 FLG-DESCRIPTION-ISVALID VALUE LOW-VALUES
+        88 FLG-DESCRIPTION-NOT-OK VALUE '0'
+        88 FLG-DESCRIPTION-BLANK VALUE 'B'
+    05 CICS-OUTPUT-EDIT-VARS
+    10 WS-EDIT-DATE-X PIC X(10)
+    10 FILLER REDEFINES WS-EDIT-DATE-X
+    20 WS-EDIT-DATE-X-YEAR PIC X(4)
+    20 FILLER PIC X(1)
+    20 WS-EDIT-DATE-MONTH PIC X(2)
+    20 FILLER PIC X(1)
+    20 WS-EDIT-DATE-DAY PIC X(2)
+    10 WS-EDIT-DATE-X REDEFINES WS-EDIT-DATE-X PIC 9(10)
+    10 WS-EDIT-CURRENCY-9-2 PIC X(15)
+    10 WS-EDIT-CURRENCY-9-2-F PIC +ZZZ,ZZZ,ZZZ.99
+    10 WS-EDIT-NUMERIC-2 PIC 9(02)
+    10 WS-EDIT-ALPHANUMERIC-2 PIC X(02)
+    05 WS-TABLE-READ-FLAGS
+    10 WS-TRANTYPE-MASTER-READ-FLAG PIC X(1)
+        88 FOUND-TRANTYPE-IN-TABLE VALUE '1'
+    05 TTYP-UPDATE-RECORD
+    15 TTUP-UPDATE-TTYP-TYPE PIC X(02)
+    15 TTUP-UPDATE-TTYP-TYPE-DESC PIC X(50)
+    15 FILLER PIC X(08)
+    05 WS-INFO-MSG PIC X(40)
+        88 WS-NO-INFO-MESSAGE VALUES SPACES LOW-VALUES
+        88 FOUND-TRANTYPE-DATA VALUE 'Selected transaction type shown above'
+        88 PROMPT-FOR-SEARCH-KEYS VALUE 'Enter transaction type to be maintained'
+        88 PROMPT-CREATE-NEW-RECORD VALUE 'Press F05 to add. F12 to cancel'
+        88 PROMPT-DELETE-CONFIRM VALUE 'Delete this record ? Press F4 to confirm'
+        88 CONFIRM-DELETE-SUCCESS VALUE 'Delete successful.'
+        88 PROMPT-FOR-CHANGES VALUE 'Update transaction type details shown.'
+        88 PROMPT-FOR-NEWDATA VALUE 'Enter new transaction type details.'
+        88 PROMPT-FOR-CONFIRMATION VALUE 'Changes validated.Press F5 to save'
+        88 CONFIRM-UPDATE-SUCCESS VALUE 'Changes committed to database'
+        88 INFORM-FAILURE VALUE 'Changes unsuccessful'
+    05 WS-RETURN-MSG PIC X(75)
+        88 WS-RETURN-MSG-OFF VALUE SPACES
+        88 WS-EXIT-MESSAGE VALUE 'PF03 pressed.Exiting              '
+        88 WS-INVALID-KEY VALUE 'Invalid Key pressed. '
+        88 WS-NAME-MUST-BE-ALPHA VALUE 'Name can only contain alphabets and spaces'
+        88 WS-RECORD-NOT-FOUND VALUE 'No record found for this key in database'
+        88 NO-SEARCH-CRITERIA-RECEIVED VALUE 'No input received'
+        88 NO-CHANGES-DETECTED VALUE 'No change detected with respect to values fetched.'
+        88 COULD-NOT-LOCK-REC-FOR-UPDATE VALUE 'Could not lock record for update'
+        88 DATA-WAS-CHANGED-BEFORE-UPDATE VALUE 'Record changed by some one else. Please review'
+        88 WS-UPDATE-WAS-CANCELLED VALUE 'Update was cancelled'
+        88 TABLE-UPDATE-FAILED VALUE 'Update of record failed'
+        88 RECORD-DELETE-FAILED VALUE 'Delete of record failed'
+        88 WS-DELETE-WAS-CANCELLED VALUE 'Delete was cancelled'
+        88 WS-INVALID-KEY-PRESSED VALUE 'Invalid key pressed'
+        88 CODING-TO-BE-DONE VALUE 'Looks Good.... so far'
+01 WS-LITERALS
+    05 LIT-THISPGM PIC X(8) VALUE 'COTRTUPC'
+    05 LIT-THISTRANID PIC X(4) VALUE 'CTTU'
+    05 LIT-THISMAPSET PIC X(8) VALUE 'COTRTUP '
+    05 LIT-THISMAP PIC X(7) VALUE 'CTRTUPA'
+    05 LIT-ADMINPGM PIC X(8) VALUE 'COADM01C'
+    05 LIT-ADMINTRANID PIC X(4) VALUE 'CA00'
+    05 LIT-ADMINMAPSET PIC X(7) VALUE 'COADM01'
+    05 LIT-ADMINMAP PIC X(7) VALUE 'COADM1A'
+    05 LIT-LISTTPGM PIC X(8) VALUE 'COTRTLIC'
+    05 LIT-LISTTTRANID PIC X(4) VALUE 'CTLI'
+    05 LIT-LISTTMAPSET PIC X(7) VALUE 'COTRTLI'
+    05 LIT-LISTTMAP PIC X(7) VALUE 'CTRTLIA'
+    05 LIT-ALL-ALPHANUM-FROM-X
+    10 LIT-ALL-ALPHA-FROM-X
+    15 LIT-UPPER PIC X(26) VALUE 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    15 LIT-LOWER PIC X(26) VALUE 'abcdefghijklmnopqrstuvwxyz'
+    10 LIT-NUMBERS PIC X(10) VALUE '0123456789'
+01 CC-WORK-AREAS
+    05 CC-WORK-AREA
+    10 CCARD-AID PIC X(5)
+        88 CCARD-AID-ENTER VALUE 'ENTER'
+        88 CCARD-AID-CLEAR VALUE 'CLEAR'
+        88 CCARD-AID-PA1 VALUE 'PA1  '
+        88 CCARD-AID-PA2 VALUE 'PA2  '
+        88 CCARD-AID-PFK01 VALUE 'PFK01'
+        88 CCARD-AID-PFK02 VALUE 'PFK02'
+        88 CCARD-AID-PFK03 VALUE 'PFK03'
+        88 CCARD-AID-PFK04 VALUE 'PFK04'
+        88 CCARD-AID-PFK05 VALUE 'PFK05'
+        88 CCARD-AID-PFK06 VALUE 'PFK06'
+        88 CCARD-AID-PFK07 VALUE 'PFK07'
+        88 CCARD-AID-PFK08 VALUE 'PFK08'
+        88 CCARD-AID-PFK09 VALUE 'PFK09'
+        88 CCARD-AID-PFK10 VALUE 'PFK10'
+        88 CCARD-AID-PFK11 VALUE 'PFK11'
+        88 CCARD-AID-PFK12 VALUE 'PFK12'
+    10 CCARD-NEXT-PROG PIC X(8)
+    10 CCARD-NEXT-MAPSET PIC X(7)
+    10 CCARD-NEXT-MAP PIC X(7)
+    10 CCARD-ERROR-MSG PIC X(75)
+    10 CCARD-RETURN-MSG PIC X(75)
+        88 CCARD-RETURN-MSG-OFF VALUE LOW-VALUES
+    10 CC-ACCT-ID PIC X(11) VALUE SPACES
+    10 CC-ACCT-ID-N REDEFINES CC-ACCT-ID PIC 9(11)
+    10 CC-CARD-NUM PIC X(16) VALUE SPACES
+    10 CC-CARD-NUM-N REDEFINES CC-CARD-NUM PIC 9(16)
+    10 CC-CUST-ID PIC X(09) VALUE SPACES
+    10 CC-CUST-ID-N REDEFINES CC-CUST-ID PIC 9(9)
+01 LIT-ALL-ALPHA-FROM PIC X(52) VALUE SPACES
+01 LIT-ALL-ALPHANUM-FROM PIC X(62) VALUE SPACES
+01 LIT-ALL-NUM-FROM PIC X(10) VALUE SPACES
+77 LIT-ALPHA-SPACES-TO PIC X(52) VALUE SPACES
+77 LIT-ALPHANUM-SPACES-TO PIC X(62) VALUE SPACES
+77 LIT-NUM-SPACES-TO PIC X(10) VALUE SPACES
+01 DFHBMSCA
+    05 DFHBMPRO PIC X VALUE '-'
+    05 DFHBMUNP PIC X VALUE ' '
+    05 DFHBMUNN PIC X VALUE '&'
+    05 DFHBMPRF PIC X VALUE '/'
+    05 DFHBMASK PIC X VALUE '0'
+    05 DFHBMASF PIC X VALUE '1'
+    05 DFHBMASB PIC X VALUE '8'
+    05 DFHBMBRY PIC X VALUE 'H'
+    05 DFHBMDAR PIC X VALUE '<'
+    05 DFHBMFSE PIC X VALUE 'A'
+    05 DFHDFCOL PIC X VALUE X'FF'
+    05 DFHBLUE PIC X VALUE '1'
+    05 DFHRED PIC X VALUE '2'
+    05 DFHPINK PIC X VALUE '3'
+    05 DFHGREEN PIC X VALUE '4'
+    05 DFHTURQ PIC X VALUE '5'
+    05 DFHYELLO PIC X VALUE '6'
+    05 DFHNEUTR PIC X VALUE '7'
+01 DFHAID
+    05 DFHNULL PIC X VALUE X'00'
+    05 DFHENTER PIC X VALUE "'"
+    05 DFHCLEAR PIC X VALUE '_'
+    05 DFHPA1 PIC X VALUE '%'
+    05 DFHPA2 PIC X VALUE '>'
+    05 DFHPA3 PIC X VALUE ','
+    05 DFHPF1 PIC X VALUE '1'
+    05 DFHPF2 PIC X VALUE '2'
+    05 DFHPF3 PIC X VALUE '3'
+    05 DFHPF4 PIC X VALUE '4'
+    05 DFHPF5 PIC X VALUE '5'
+    05 DFHPF6 PIC X VALUE '6'
+    05 DFHPF7 PIC X VALUE '7'
+    05 DFHPF8 PIC X VALUE '8'
+    05 DFHPF9 PIC X VALUE '9'
+    05 DFHPF10 PIC X VALUE ':'
+    05 DFHPF11 PIC X VALUE '#'
+    05 DFHPF12 PIC X VALUE '@'
+    05 DFHPF13 PIC X VALUE 'A'
+    05 DFHPF14 PIC X VALUE 'B'
+    05 DFHPF15 PIC X VALUE 'C'
+    05 DFHPF16 PIC X VALUE 'D'
+    05 DFHPF17 PIC X VALUE 'E'
+    05 DFHPF18 PIC X VALUE 'F'
+    05 DFHPF19 PIC X VALUE 'G'
+    05 DFHPF20 PIC X VALUE 'H'
+    05 DFHPF21 PIC X VALUE 'I'
+    05 DFHPF22 PIC X VALUE '['
+    05 DFHPF23 PIC X VALUE '.'
+    05 DFHPF24 PIC X VALUE '<'
+01 CCDA-SCREEN-TITLE
+    05 CCDA-TITLE01 PIC X(40) VALUE '      AWS Mainframe Modernization       '
+    05 CCDA-TITLE02 PIC X(40) VALUE '              CardDemo                  '
+    05 CCDA-THANK-YOU PIC X(40) VALUE 'Thank you for using CCDA application... '
+01 CTRTUPAI
+    02 FILLER PIC X(12)
+    02 TRNNAMEL COMP PIC S9(4)
+    02 TRNNAMEF PIC X
+    02 FILLER REDEFINES TRNNAMEF
+    03 TRNNAMEA PIC X
+    02 FILLER PIC X(4)
+    02 TRNNAMEI PIC X(4)
+    02 TITLE01L COMP PIC S9(4)
+    02 TITLE01F PIC X
+    02 FILLER REDEFINES TITLE01F
+    03 TITLE01A PIC X
+    02 FILLER PIC X(4)
+    02 TITLE01I PIC X(40)
+    02 CURDATEL COMP PIC S9(4)
+    02 CURDATEF PIC X
+    02 FILLER REDEFINES CURDATEF
+    03 CURDATEA PIC X
+    02 FILLER PIC X(4)
+    02 CURDATEI PIC X(8)
+    02 PGMNAMEL COMP PIC S9(4)
+    02 PGMNAMEF PIC X
+    02 FILLER REDEFINES PGMNAMEF
+    03 PGMNAMEA PIC X
+    02 FILLER PIC X(4)
+    02 PGMNAMEI PIC X(8)
+    02 TITLE02L COMP PIC S9(4)
+    02 TITLE02F PIC X
+    02 FILLER REDEFINES TITLE02F
+    03 TITLE02A PIC X
+    02 FILLER PIC X(4)
+    02 TITLE02I PIC X(40)
+    02 CURTIMEL COMP PIC S9(4)
+    02 CURTIMEF PIC X
+    02 FILLER REDEFINES CURTIMEF
+    03 CURTIMEA PIC X
+    02 FILLER PIC X(4)
+    02 CURTIMEI PIC X(8)
+    02 TRTYPCDL COMP PIC S9(4)
+    02 TRTYPCDF PIC X
+    02 FILLER REDEFINES TRTYPCDF
+    03 TRTYPCDA PIC X
+    02 FILLER PIC X(4)
+    02 TRTYPCDI PIC X(2)
+    02 TRTYDSCL COMP PIC S9(4)
+    02 TRTYDSCF PIC X
+    02 FILLER REDEFINES TRTYDSCF
+    03 TRTYDSCA PIC X
+    02 FILLER PIC X(4)
+    02 TRTYDSCI PIC X(50)
+    02 INFOMSGL COMP PIC S9(4)
+    02 INFOMSGF PIC X
+    02 FILLER REDEFINES INFOMSGF
+    03 INFOMSGA PIC X
+    02 FILLER PIC X(4)
+    02 INFOMSGI PIC X(45)
+    02 ERRMSGL COMP PIC S9(4)
+    02 ERRMSGF PIC X
+    02 FILLER REDEFINES ERRMSGF
+    03 ERRMSGA PIC X
+    02 FILLER PIC X(4)
+    02 ERRMSGI PIC X(78)
+    02 FKEYSL COMP PIC S9(4)
+    02 FKEYSF PIC X
+    02 FILLER REDEFINES FKEYSF
+    03 FKEYSA PIC X
+    02 FILLER PIC X(4)
+    02 FKEYSI PIC X(21)
+    02 FKEY04L COMP PIC S9(4)
+    02 FKEY04F PIC X
+    02 FILLER REDEFINES FKEY04F
+    03 FKEY04A PIC X
+    02 FILLER PIC X(4)
+    02 FKEY04I PIC X(9)
+    02 FKEY05L COMP PIC S9(4)
+    02 FKEY05F PIC X
+    02 FILLER REDEFINES FKEY05F
+    03 FKEY05A PIC X
+    02 FILLER PIC X(4)
+    02 FKEY05I PIC X(8)
+    02 FKEY06L COMP PIC S9(4)
+    02 FKEY06F PIC X
+    02 FILLER REDEFINES FKEY06F
+    03 FKEY06A PIC X
+    02 FILLER PIC X(4)
+    02 FKEY06I PIC X(6)
+    02 FKEY12L COMP PIC S9(4)
+    02 FKEY12F PIC X
+    02 FILLER REDEFINES FKEY12F
+    03 FKEY12A PIC X
+    02 FILLER PIC X(4)
+    02 FKEY12I PIC X(10)
+01 CTRTUPAO REDEFINES CTRTUPAI
+    02 FILLER PIC X(12)
+    02 FILLER PIC X(3)
+    02 TRNNAMEC PIC X
+    02 TRNNAMEP PIC X
+    02 TRNNAMEH PIC X
+    02 TRNNAMEV PIC X
+    02 TRNNAMEO PIC X(4)
+    02 FILLER PIC X(3)
+    02 TITLE01C PIC X
+    02 TITLE01P PIC X
+    02 TITLE01H PIC X
+    02 TITLE01V PIC X
+    02 TITLE01O PIC X(40)
+    02 FILLER PIC X(3)
+    02 CURDATEC PIC X
+    02 CURDATEP PIC X
+    02 CURDATEH PIC X
+    02 CURDATEV PIC X
+    02 CURDATEO PIC X(8)
+    02 FILLER PIC X(3)
+    02 PGMNAMEC PIC X
+    02 PGMNAMEP PIC X
+    02 PGMNAMEH PIC X
+    02 PGMNAMEV PIC X
+    02 PGMNAMEO PIC X(8)
+    02 FILLER PIC X(3)
+    02 TITLE02C PIC X
+    02 TITLE02P PIC X
+    02 TITLE02H PIC X
+    02 TITLE02V PIC X
+    02 TITLE02O PIC X(40)
+    02 FILLER PIC X(3)
+    02 CURTIMEC PIC X
+    02 CURTIMEP PIC X
+    02 CURTIMEH PIC X
+    02 CURTIMEV PIC X
+    02 CURTIMEO PIC X(8)
+    02 FILLER PIC X(3)
+    02 TRTYPCDC PIC X
+    02 TRTYPCDP PIC X
+    02 TRTYPCDH PIC X
+    02 TRTYPCDV PIC X
+    02 TRTYPCDO PIC X(2)
+    02 FILLER PIC X(3)
+    02 TRTYDSCC PIC X
+    02 TRTYDSCP PIC X
+    02 TRTYDSCH PIC X
+    02 TRTYDSCV PIC X
+    02 TRTYDSCO PIC X(50)
+    02 FILLER PIC X(3)
+    02 INFOMSGC PIC X
+    02 INFOMSGP PIC X
+    02 INFOMSGH PIC X
+    02 INFOMSGV PIC X
+    02 INFOMSGO PIC X(45)
+    02 FILLER PIC X(3)
+    02 ERRMSGC PIC X
+    02 ERRMSGP PIC X
+    02 ERRMSGH PIC X
+    02 ERRMSGV PIC X
+    02 ERRMSGO PIC X(78)
+    02 FILLER PIC X(3)
+    02 FKEYSC PIC X
+    02 FKEYSP PIC X
+    02 FKEYSH PIC X
+    02 FKEYSV PIC X
+    02 FKEYSO PIC X(21)
+    02 FILLER PIC X(3)
+    02 FKEY04C PIC X
+    02 FKEY04P PIC X
+    02 FKEY04H PIC X
+    02 FKEY04V PIC X
+    02 FKEY04O PIC X(9)
+    02 FILLER PIC X(3)
+    02 FKEY05C PIC X
+    02 FKEY05P PIC X
+    02 FKEY05H PIC X
+    02 FKEY05V PIC X
+    02 FKEY05O PIC X(8)
+    02 FILLER PIC X(3)
+    02 FKEY06C PIC X
+    02 FKEY06P PIC X
+    02 FKEY06H PIC X
+    02 FKEY06V PIC X
+    02 FKEY06O PIC X(6)
+    02 FILLER PIC X(3)
+    02 FKEY12C PIC X
+    02 FKEY12P PIC X
+    02 FKEY12H PIC X
+    02 FKEY12V PIC X
+    02 FKEY12O PIC X(10)
+01 WS-DATE-TIME
+    05 WS-CURDATE-DATA
+    10 WS-CURDATE
+    15 WS-CURDATE-YEAR PIC 9(04)
+    15 WS-CURDATE-MONTH PIC 9(02)
+    15 WS-CURDATE-DAY PIC 9(02)
+    10 WS-CURDATE-N REDEFINES WS-CURDATE PIC 9(08)
+    10 WS-CURTIME
+    15 WS-CURTIME-HOURS PIC 9(02)
+    15 WS-CURTIME-MINUTE PIC 9(02)
+    15 WS-CURTIME-SECOND PIC 9(02)
+    15 WS-CURTIME-MILSEC PIC 9(02)
+    10 WS-CURTIME-N REDEFINES WS-CURTIME PIC 9(08)
+    05 WS-CURDATE-MM-DD-YY
+    10 WS-CURDATE-MM PIC 9(02)
+    10 FILLER PIC X(01) VALUE '/'
+    10 WS-CURDATE-DD PIC 9(02)
+    10 FILLER PIC X(01) VALUE '/'
+    10 WS-CURDATE-YY PIC 9(02)
+    05 WS-CURTIME-HH-MM-SS
+    10 WS-CURTIME-HH PIC 9(02)
+    10 FILLER PIC X(01) VALUE ':'
+    10 WS-CURTIME-MM PIC 9(02)
+    10 FILLER PIC X(01) VALUE ':'
+    10 WS-CURTIME-SS PIC 9(02)
+    05 WS-TIMESTAMP
+    10 WS-TIMESTAMP-DT-YYYY PIC 9(04)
+    10 FILLER PIC X(01) VALUE '-'
+    10 WS-TIMESTAMP-DT-MM PIC 9(02)
+    10 FILLER PIC X(01) VALUE '-'
+    10 WS-TIMESTAMP-DT-DD PIC 9(02)
+    10 FILLER PIC X(01) VALUE ' '
+    10 WS-TIMESTAMP-TM-HH PIC 9(02)
+    10 FILLER PIC X(01) VALUE ':'
+    10 WS-TIMESTAMP-TM-MM PIC 9(02)
+    10 FILLER PIC X(01) VALUE ':'
+    10 WS-TIMESTAMP-TM-SS PIC 9(02)
+    10 FILLER PIC X(01) VALUE '.'
+    10 WS-TIMESTAMP-TM-MS6 PIC 9(06)
+01 CCDA-COMMON-MESSAGES
+    05 CCDA-MSG-THANK-YOU PIC X(50) VALUE 'Thank you for using CardDemo application...      '
+    05 CCDA-MSG-INVALID-KEY PIC X(50) VALUE 'Invalid key pressed. Please see below...         '
+01 ABEND-DATA
+    05 ABEND-CODE PIC X(4) VALUE SPACES
+    05 ABEND-CULPRIT PIC X(8) VALUE SPACES
+    05 ABEND-REASON PIC X(50) VALUE SPACES
+    05 ABEND-MSG PIC X(72) VALUE SPACES
+01 SEC-USER-DATA
+    05 SEC-USR-ID PIC X(08)
+    05 SEC-USR-FNAME PIC X(20)
+    05 SEC-USR-LNAME PIC X(20)
+    05 SEC-USR-PWD PIC X(08)
+    05 SEC-USR-TYPE PIC X(01)
+    05 SEC-USR-FILLER PIC X(23)
+01 SQLCA
+    05 SQLCAID PIC X(8) VALUE 'SQLCA'
+    05 SQLCABC PIC S9(9) COMP VALUE 136
+    05 SQLCODE PIC S9(9) COMP VALUE 0
+    05 SQLERRM
+    49 SQLERRML PIC S9(4) COMP VALUE 0
+    49 SQLERRMC PIC X(70) VALUE SPACES
+    05 SQLERRP PIC X(8) VALUE SPACES
+    05 SQLERRD PIC S9(9) COMP OCCURS 6
+    05 SQLWARN PIC X(11) VALUE SPACES
+    05 SQLSTATE PIC X(5) VALUE '00000'
+01 DCLTRANSACTION-TYPE
+    10 DCL-TR-TYPE PIC X(2)
+    10 DCL-TR-DESCRIPTION
+    49 DCL-TR-DESCRIPTION-LEN PIC S9(4) COMP
+    49 DCL-TR-DESCRIPTION-TEXT PIC X(50)
+01 DCLTRANSACTION-TYPE-CATEGORY
+    10 DCL-TRC-TYPE-CODE PIC X(2)
+    10 DCL-TRC-TYPE-CATEGORY PIC X(4)
+    10 DCL-TRC-CAT-DATA
+    49 DCL-TRC-CAT-DATA-LEN PIC S9(4) COMP
+    49 DCL-TRC-CAT-DATA-TEXT PIC X(50)
+01 CARDDEMO-COMMAREA
+    05 CDEMO-GENERAL-INFO
+    10 CDEMO-FROM-TRANID PIC X(04)
+    10 CDEMO-FROM-PROGRAM PIC X(08)
+    10 CDEMO-TO-TRANID PIC X(04)
+    10 CDEMO-TO-PROGRAM PIC X(08)
+    10 CDEMO-USER-ID PIC X(08)
+    10 CDEMO-USER-TYPE PIC X(01)
+        88 CDEMO-USRTYP-ADMIN VALUE 'A'
+        88 CDEMO-USRTYP-USER VALUE 'U'
+    10 CDEMO-PGM-CONTEXT PIC 9(01)
+        88 CDEMO-PGM-ENTER VALUE 0
+        88 CDEMO-PGM-REENTER VALUE 1
+    05 CDEMO-CUSTOMER-INFO
+    10 CDEMO-CUST-ID PIC 9(09)
+    10 CDEMO-CUST-FNAME PIC X(25)
+    10 CDEMO-CUST-MNAME PIC X(25)
+    10 CDEMO-CUST-LNAME PIC X(25)
+    05 CDEMO-ACCOUNT-INFO
+    10 CDEMO-ACCT-ID PIC 9(11)
+    10 CDEMO-ACCT-STATUS PIC X(01)
+    05 CDEMO-CARD-INFO
+    10 CDEMO-CARD-NUM PIC 9(16)
+    05 CDEMO-MORE-INFO
+    10 CDEMO-LAST-MAP PIC X(7)
+    10 CDEMO-LAST-MAPSET PIC X(7)
+01 WS-THIS-PROGCOMMAREA
+    05 TTUP-UPDATE-SCREEN-DATA
+    10 TTUP-CHANGE-ACTION PIC X(1) VALUE LOW-VALUES
+        88 TTUP-DETAILS-NOT-FETCHED VALUES LOW-VALUES SPACES
+        88 TTUP-INVALID-SEARCH-KEYS VALUE 'K'
+        88 TTUP-DETAILS-NOT-FOUND VALUE 'X'
+        88 TTUP-SHOW-DETAILS VALUE 'S'
+        88 TTUP-CREATE-NEW-RECORD VALUE 'R'
+        88 TTUP-REVIEW-NEW-RECORD VALUE 'V'
+        88 TTUP-DELETE-IN-PROGRESS VALUES '9' '8' '7' '6'
+        88 TTUP-CONFIRM-DELETE VALUE '9'
+        88 TTUP-START-DELETE VALUE '8'
+        88 TTUP-DELETE-DONE VALUE '7'
+        88 TTUP-DELETE-FAILED VALUE '6'
+        88 TTUP-CHANGES-MADE VALUES 'E' 'N' 'L' 'F'
+        88 TTUP-CHANGES-NOT-OK VALUE 'E'
+        88 TTUP-CHANGES-OK-NOT-CONFIRMED VALUE 'N'
+        88 TTUP-CHANGES-FAILED VALUES 'L' 'F'
+        88 TTUP-CHANGES-OKAYED-LOCK-ERROR VALUE 'L'
+        88 TTUP-CHANGES-OKAYED-BUT-FAILED VALUE 'F'
+        88 TTUP-CHANGES-OKAYED-AND-DONE VALUE 'C'
+        88 TTUP-CHANGES-BACKED-OUT VALUE 'B'
+    05 TTUP-OLD-DETAILS
+    10 TTUP-OLD-TTYP-DATA
+    15 TTUP-OLD-TTYP-TYPE PIC X(02)
+    15 TTUP-OLD-TTYP-TYPE-DESC PIC X(50)
+    05 TTUP-NEW-DETAILS
+    10 TTUP-NEW-TTYP-DATA
+    15 TTUP-NEW-TTYP-TYPE PIC X(02)
+    15 TTUP-NEW-TTYP-TYPE-DESC PIC X(50)
+01 WS-COMMAREA PIC X(2000)
+LINKAGE:
+01 DFHCOMMAREA
+    05 FILLER PIC X(1) OCCURS 1 TO 32767 DEPENDING ON EIBCALEN
+"""
+
+
+# TRACE: COBOL L345-L557 (0000-MAIN)
+def p_0000_main(w):
+    # TRACE: COBOL L352-L362 (0000-MAIN)
+    initialize(w["CC-WORK-AREA"], w["WS-MISC-STORAGE"], w["WS-COMMAREA"])
+    move(w["LIT-THISTRANID"], w["WS-TRANID"])
+    w.set("WS-RETURN-MSG-OFF")
+    # TRACE: COBOL L366-L381 (0000-MAIN)
+    if (w["EIBCALEN"] == 0 or (w["CDEMO-FROM-PROGRAM"] == w["LIT-ADMINPGM"] and not w.on("CDEMO-PGM-REENTER"))
+            or (w["CDEMO-FROM-PROGRAM"] == w["LIT-LISTTPGM"] and not w.on("CDEMO-PGM-REENTER"))):
+        initialize(w["CARDDEMO-COMMAREA"], w["WS-THIS-PROGCOMMAREA"])
+        w.set("CDEMO-PGM-ENTER")
+        w.set("TTUP-DETAILS-NOT-FETCHED")
+    else:
+        move(w["DFHCOMMAREA"].part(1, length(w["CARDDEMO-COMMAREA"])), w["CARDDEMO-COMMAREA"])
+        move(w["DFHCOMMAREA"].part(length(w["CARDDEMO-COMMAREA"]) + 1, length(w["WS-THIS-PROGCOMMAREA"])),
+            w["WS-THIS-PROGCOMMAREA"])
+    # TRACE: COBOL L386-L401 (0000-MAIN)
+    w.perform(yyyy_store_pfkey, yyyy_store_pfkey_exit)
+    w.set("PFK-INVALID")
+    w.perform(p_0001_check_pfkeys, p_0001_check_pfkeys_exit)
+    # TRACE: COBOL L405-L419 (0000-MAIN)
+    if ((w.on("CCARD-AID-PFK12") and (w.on("TTUP-SHOW-DETAILS") or w.on("TTUP-CREATE-NEW-RECORD")
+            or w.on("TTUP-DETAILS-NOT-FOUND"))) or w.on("TTUP-CHANGES-OKAYED-AND-DONE") or w.on("TTUP-CHANGES-FAILED")
+            or (w.on("TTUP-CHANGES-BACKED-OUT") and (w["TTUP-OLD-DETAILS"] == LOW_VALUES or w["TTUP-OLD-DETAILS"] == SPACES))
+            or w.on("TTUP-DELETE-DONE") or w.on("TTUP-DELETE-FAILED")):
+        w.set("CDEMO-PGM-ENTER")
+        w.set("TTUP-DETAILS-NOT-FETCHED")
+    # TRACE: COBOL L423-L556 (0000-MAIN)
+    if w.on("CCARD-AID-PFK03"):
+        if w["CDEMO-FROM-TRANID"] == LOW_VALUES or w["CDEMO-FROM-TRANID"] == SPACES:
+            move(w["LIT-ADMINTRANID"], w["CDEMO-TO-TRANID"])
+        else:
+            move(w["CDEMO-FROM-TRANID"], w["CDEMO-TO-TRANID"])
+        if w["CDEMO-FROM-PROGRAM"] == LOW_VALUES or w["CDEMO-FROM-PROGRAM"] == SPACES:
+            move(w["LIT-ADMINPGM"], w["CDEMO-TO-PROGRAM"])
+        else:
+            move(w["CDEMO-FROM-PROGRAM"], w["CDEMO-TO-PROGRAM"])
+        move(w["LIT-THISTRANID"], w["CDEMO-FROM-TRANID"])
+        move(w["LIT-THISPGM"], w["CDEMO-FROM-PROGRAM"])
+        w.set("CDEMO-USRTYP-ADMIN")
+        w.set("CDEMO-PGM-ENTER")
+        move(w["LIT-THISMAPSET"], w["CDEMO-LAST-MAPSET"])
+        move(w["LIT-THISMAP"], w["CDEMO-LAST-MAP"])
+        # EXEC CICS SYNCPOINT
+        w.exec('COTRTUPC:453', w["EIBRESP"], w["EIBRESP2"])
+        if w["LG-ACT"] == 1:
+            raise GoBack
+        if w["LG-ACT"] == 3:
+            raise GoTo(abend_routine)
+        # EXEC CICS XCTL
+        w.exec('COTRTUPC:457', w["EIBRESP"], w["EIBRESP2"], w["CDEMO-TO-PROGRAM"], w["CARDDEMO-COMMAREA"])
+        if w["LG-ACT"] == 1:
+            raise GoBack
+        if w["LG-ACT"] == 3:
+            raise GoTo(abend_routine)
+    elif ((not w.on("CDEMO-PGM-REENTER") and w["CDEMO-FROM-PROGRAM"] == w["LIT-ADMINPGM"]) or (not w.on("CDEMO-PGM-REENTER")
+            and w["CDEMO-FROM-PROGRAM"] == w["LIT-LISTTPGM"]) or (w.on("CDEMO-PGM-ENTER")
+            and w.on("TTUP-DETAILS-NOT-FETCHED"))):
+        initialize(w["WS-THIS-PROGCOMMAREA"], w["WS-MISC-STORAGE"], w["CDEMO-ACCT-ID"])
+        w.perform(p_3000_send_map, p_3000_send_map_exit)
+        w.set("CDEMO-PGM-REENTER")
+        w.set("TTUP-DETAILS-NOT-FETCHED")
+        raise GoTo(common_return)
+    elif w.on("CCARD-AID-PFK04") and w.on("TTUP-CONFIRM-DELETE"):
+        w.set("TTUP-START-DELETE")
+        w.perform(p_9800_delete_processing, p_9800_delete_processing_exit)
+        w.perform(p_3000_send_map, p_3000_send_map_exit)
+        raise GoTo(common_return)
+    elif w.on("CCARD-AID-PFK04") and w.on("TTUP-SHOW-DETAILS"):
+        w.set("TTUP-CONFIRM-DELETE")
+        w.perform(p_3000_send_map, p_3000_send_map_exit)
+        raise GoTo(common_return)
+    elif w.on("CCARD-AID-PFK05") and w.on("TTUP-DETAILS-NOT-FOUND"):
+        w.set("TTUP-CREATE-NEW-RECORD")
+        w.perform(p_3000_send_map, p_3000_send_map_exit)
+        raise GoTo(common_return)
+    elif w.on("CCARD-AID-PFK05") and w.on("TTUP-CHANGES-OK-NOT-CONFIRMED"):
+        w.perform(p_9600_write_processing, p_9600_write_processing_exit)
+        w.perform(p_3000_send_map, p_3000_send_map_exit)
+        raise GoTo(common_return)
+    elif (w.on("CCARD-AID-PFK12") and (w.on("TTUP-CHANGES-OK-NOT-CONFIRMED") or w.on("TTUP-CONFIRM-DELETE")
+            or w.on("TTUP-SHOW-DETAILS"))):
+        w.set("FOUND-TRANTYPE-IN-TABLE")
+        w.perform(p_2000_decide_action, p_2000_decide_action_exit)
+        w.perform(p_3000_send_map, p_3000_send_map_exit)
+        raise GoTo(common_return)
+    elif w.on("WS-INVALID-KEY-PRESSED"):
+        w.perform(p_3000_send_map, p_3000_send_map_exit)
+        raise GoTo(common_return)
+    else:
+        w.perform(p_1000_process_inputs, p_1000_process_inputs_exit)
+        w.perform(p_2000_decide_action, p_2000_decide_action_exit)
+        w.perform(p_3000_send_map, p_3000_send_map_exit)
+        raise GoTo(common_return)
+
+
+# TRACE: COBOL L559-L572 (COMMON-RETURN)
+def common_return(w):
+    # TRACE: COBOL L560-L565 (COMMON-RETURN)
+    move(w["WS-RETURN-MSG"], w["CCARD-ERROR-MSG"])
+    move(w["CARDDEMO-COMMAREA"], w["WS-COMMAREA"])
+    move(w["WS-THIS-PROGCOMMAREA"], w["WS-COMMAREA"].part(length(w["CARDDEMO-COMMAREA"]) + 1,
+        length(w["WS-THIS-PROGCOMMAREA"])))
+    # TRACE: COBOL L567-L571 (COMMON-RETURN)
+    # EXEC CICS RETURN
+    w.exec('COTRTUPC:567', w["EIBRESP"], w["EIBRESP2"], w["LIT-THISTRANID"], w["WS-COMMAREA"])
+    if w["LG-ACT"] == 1:
+        raise GoBack
+    if w["LG-ACT"] == 3:
+        raise GoTo(abend_routine)
+
+
+# TRACE: COBOL L573-L575 (0000-MAIN-EXIT)
+def p_0000_main_exit(w):
+    pass
+
+
+# TRACE: COBOL L577-L618 (0001-CHECK-PFKEYS)
+def p_0001_check_pfkeys(w):
+    if ((w.on("CCARD-AID-PFK03")) or (w.on("CCARD-AID-ENTER") and not w.on("TTUP-CONFIRM-DELETE")) or (w.on("CCARD-AID-PFK04")
+            and (w.on("TTUP-SHOW-DETAILS") or w.on("TTUP-CONFIRM-DELETE"))) or (w.on("CCARD-AID-PFK05")
+            and (w.on("TTUP-CHANGES-OK-NOT-CONFIRMED") or w.on("TTUP-DETAILS-NOT-FOUND") or w.on("TTUP-DELETE-IN-PROGRESS")))
+            or (w.on("CCARD-AID-PFK12") and (w.on("TTUP-CHANGES-OK-NOT-CONFIRMED") or w.on("TTUP-SHOW-DETAILS")
+            or w.on("TTUP-DETAILS-NOT-FOUND") or w.on("TTUP-CONFIRM-DELETE") or w.on("TTUP-CREATE-NEW-RECORD")))):
+        w.set("PFK-VALID")
+    else:
+        w.set("PFK-INVALID")
+        if w.on("WS-RETURN-MSG-OFF"):
+            w.set("WS-INVALID-KEY-PRESSED")
+
+
+# TRACE: COBOL L621-L623 (0001-CHECK-PFKEYS-EXIT)
+def p_0001_check_pfkeys_exit(w):
+    pass
+
+
+# TRACE: COBOL L625-L636 (1000-PROCESS-INPUTS)
+def p_1000_process_inputs(w):
+    # TRACE: COBOL L626-L635 (1000-PROCESS-INPUTS)
+    w.perform(p_1100_receive_map, p_1100_receive_map_exit)
+    w.perform(p_1150_store_map_in_new, p_1150_store_map_in_new_exit)
+    w.perform(p_1200_edit_map_inputs, p_1200_edit_map_inputs_exit)
+    move(w["WS-RETURN-MSG"], w["CCARD-ERROR-MSG"])
+    move(w["LIT-THISPGM"], w["CCARD-NEXT-PROG"])
+    move(w["LIT-THISMAPSET"], w["CCARD-NEXT-MAPSET"])
+    move(w["LIT-THISMAP"], w["CCARD-NEXT-MAP"])
+
+
+# TRACE: COBOL L638-L640 (1000-PROCESS-INPUTS-EXIT)
+def p_1000_process_inputs_exit(w):
+    pass
+
+
+# TRACE: COBOL L641-L648 (1100-RECEIVE-MAP)
+def p_1100_receive_map(w):
+    # EXEC CICS RECEIVE
+    w.exec('COTRTUPC:642', w["EIBRESP"], w["EIBRESP2"], w["LIT-THISMAP"], w["LIT-THISMAPSET"], w["CTRTUPAI"], w["WS-RESP-CD"],
+        w["WS-REAS-CD"])
+
+
+# TRACE: COBOL L649-L650 (1100-RECEIVE-MAP-EXIT)
+def p_1100_receive_map_exit(w):
+    pass
+
+
+# TRACE: COBOL L652-L685 (1150-STORE-MAP-IN-NEW)
+def p_1150_store_map_in_new(w):
+    # TRACE: COBOL L654-L663 (1150-STORE-MAP-IN-NEW)
+    if (w.on("TTUP-DETAILS-NOT-FOUND") and not w.on("CCARD-AID-PFK05")
+            and trim(w["TRTYPCDI OF CTRTUPAI"]) == w["TTUP-NEW-TTYP-TYPE"]):
+        raise GoTo(p_1150_store_map_in_new_exit)
+    initialize(w["TTUP-NEW-DETAILS"])
+    # TRACE: COBOL L667-L673 (1150-STORE-MAP-IN-NEW)
+    if w["TRTYPCDI OF CTRTUPAI"] == '*' or w["TRTYPCDI OF CTRTUPAI"] == SPACES:
+        move(LOW_VALUES, w["TTUP-NEW-TTYP-TYPE"])
+    else:
+        move(trim(w["TRTYPCDI OF CTRTUPAI"]), w["TTUP-NEW-TTYP-TYPE"])
+    # TRACE: COBOL L678-L684 (1150-STORE-MAP-IN-NEW)
+    if w["TRTYDSCI OF CTRTUPAI"] == '*' or w["TRTYDSCI OF CTRTUPAI"] == SPACES:
+        move(LOW_VALUES, w["TTUP-NEW-TTYP-TYPE-DESC"])
+    else:
+        move(trim(w["TRTYDSCI OF CTRTUPAI"]), w["TTUP-NEW-TTYP-TYPE-DESC"])
+
+
+# TRACE: COBOL L686-L688 (1150-STORE-MAP-IN-NEW-EXIT)
+def p_1150_store_map_in_new_exit(w):
+    pass
+
+
+# TRACE: COBOL L689-L777 (1200-EDIT-MAP-INPUTS)
+def p_1200_edit_map_inputs(w):
+    # TRACE: COBOL L690-L690 (1200-EDIT-MAP-INPUTS)
+    w.set("INPUT-OK")
+    # TRACE: COBOL L698-L710 (1200-EDIT-MAP-INPUTS)
+    if w.on("TTUP-DETAILS-NOT-FOUND") and trim(w["TRTYPCDI OF CTRTUPAI"]) == w["TTUP-NEW-TTYP-TYPE"]:
+        if w.on("CCARD-AID-PFK05"):
+            pass
+        else:
+            w.set("TTUP-DETAILS-NOT-FETCHED")
+        w.set("FLG-TRANFILTER-ISVALID")
+        raise GoTo(p_1200_edit_map_inputs_exit)
+    # TRACE: COBOL L712-L737 (1200-EDIT-MAP-INPUTS)
+    if w.on("TTUP-CREATE-NEW-RECORD") or w.on("TTUP-CHANGES-OK-NOT-CONFIRMED"):
+        pass
+    else:
+        w.perform(p_1210_edit_trantype, p_1210_edit_trantype_exit)
+        if w.on("FLG-TRANFILTER-BLANK"):
+            if w.on("WS-RETURN-MSG-OFF"):
+                w.set("NO-SEARCH-CRITERIA-RECEIVED")
+            w.set("TTUP-DETAILS-NOT-FETCHED")
+            raise GoTo(p_1200_edit_map_inputs_exit)
+        if w.on("FLG-TRANFILTER-NOT-OK"):
+            w.set("TTUP-INVALID-SEARCH-KEYS")
+            w.set("TTUP-DETAILS-NOT-FETCHED")
+            raise GoTo(p_1200_edit_map_inputs_exit)
+        if w.on("TTUP-DETAILS-NOT-FETCHED"):
+            raise GoTo(p_1200_edit_map_inputs_exit)
+    # TRACE: COBOL L741-L744 (1200-EDIT-MAP-INPUTS)
+    w.set("FLG-TRANFILTER-ISVALID")
+    w.perform(p_1205_compare_old_new, p_1205_compare_old_new_exit)
+    # TRACE: COBOL L746-L751 (1200-EDIT-MAP-INPUTS)
+    if w.on("NO-CHANGES-FOUND") or w.on("TTUP-CHANGES-OK-NOT-CONFIRMED") or w.on("TTUP-CHANGES-OKAYED-AND-DONE"):
+        move(LOW_VALUES, w["WS-NON-KEY-FLAGS"])
+        raise GoTo(p_1200_edit_map_inputs_exit)
+    # TRACE: COBOL L753-L764 (1200-EDIT-MAP-INPUTS)
+    w.set("TTUP-CHANGES-NOT-OK")
+    move('Transaction Desc', w["WS-EDIT-VARIABLE-NAME"])
+    move(w["TTUP-NEW-TTYP-TYPE-DESC"], w["WS-EDIT-ALPHANUM-ONLY"])
+    move(50, w["WS-EDIT-ALPHANUM-LENGTH"])
+    w.perform(p_1230_edit_alphanum_reqd, p_1230_edit_alphanum_reqd_exit)
+    move(w["WS-EDIT-ALPHANUM-ONLY-FLAGS"], w["WS-EDIT-DESC-FLAGS"])
+    # TRACE: COBOL L772-L776 (1200-EDIT-MAP-INPUTS)
+    if w.on("INPUT-ERROR"):
+        pass
+    else:
+        w.set("TTUP-CHANGES-OK-NOT-CONFIRMED")
+
+
+# TRACE: COBOL L779-L781 (1200-EDIT-MAP-INPUTS-EXIT)
+def p_1200_edit_map_inputs_exit(w):
+    pass
+
+
+# TRACE: COBOL L783-L812 (1205-COMPARE-OLD-NEW)
+def p_1205_compare_old_new(w):
+    # TRACE: COBOL L784-L784 (1205-COMPARE-OLD-NEW)
+    w.set("NO-CHANGES-FOUND")
+    # TRACE: COBOL L786-L811 (1205-COMPARE-OLD-NEW)
+    if (upper(w["TTUP-NEW-TTYP-TYPE"]) == upper(w["TTUP-OLD-TTYP-TYPE"])
+            and upper(trim(w["TTUP-NEW-TTYP-TYPE-DESC"])) == upper(trim(w["TTUP-OLD-TTYP-TYPE-DESC"]))
+            and length(trim(w["TTUP-NEW-TTYP-TYPE-DESC"])) == length(trim(w["TTUP-OLD-TTYP-TYPE-DESC"]))):
+        if w.on("WS-RETURN-MSG-OFF"):
+            w.set("NO-CHANGES-DETECTED")
+    else:
+        if w.on("WS-RETURN-MSG-OFF"):
+            w.set("CHANGE-HAS-OCCURRED")
+        raise GoTo(p_1205_compare_old_new_exit)
+
+
+# TRACE: COBOL L814-L816 (1205-COMPARE-OLD-NEW-EXIT)
+def p_1205_compare_old_new_exit(w):
+    pass
+
+
+# TRACE: COBOL L820-L843 (1210-EDIT-TRANTYPE)
+def p_1210_edit_trantype(w):
+    # TRACE: COBOL L821-L832 (1210-EDIT-TRANTYPE)
+    w.set("FLG-TRANFILTER-NOT-OK")
+    move('Tran Type code', w["WS-EDIT-VARIABLE-NAME"])
+    move(w["TTUP-NEW-TTYP-TYPE"], w["WS-EDIT-ALPHANUM-ONLY"])
+    move(2, w["WS-EDIT-ALPHANUM-LENGTH"])
+    w.perform(p_1245_edit_num_reqd, p_1245_edit_num_reqd_exit)
+    move(w["WS-EDIT-ALPHANUM-ONLY-FLAGS"], w["WS-EDIT-TTYP-FLAG"])
+    # TRACE: COBOL L834-L842 (1210-EDIT-TRANTYPE)
+    if w.on("FLG-TRANFILTER-ISVALID"):
+        store(numval(w["TTUP-NEW-TTYP-TYPE"]), w["WS-EDIT-NUMERIC-2"])
+        move(w["WS-EDIT-NUMERIC-2"], w["WS-EDIT-ALPHANUMERIC-2"])
+        replace(w["WS-EDIT-ALPHANUMERIC-2"], (SPACES, ZEROS))
+        move(w["WS-EDIT-ALPHANUMERIC-2"], w["TTUP-NEW-TTYP-TYPE"])
+
+
+# TRACE: COBOL L845-L847 (1210-EDIT-TRANTYPE-EXIT)
+def p_1210_edit_trantype_exit(w):
+    pass
+
+
+# TRACE: COBOL L849-L902 (1230-EDIT-ALPHANUM-REQD)
+def p_1230_edit_alphanum_reqd(w):
+    # TRACE: COBOL L851-L851 (1230-EDIT-ALPHANUM-REQD)
+    w.set("FLG-ALPHNANUM-NOT-OK")
+    # TRACE: COBOL L854-L873 (1230-EDIT-ALPHANUM-REQD)
+    if (w["WS-EDIT-ALPHANUM-ONLY"].part(1, w["WS-EDIT-ALPHANUM-LENGTH"]) == LOW_VALUES or w["WS-EDIT-ALPHANUM-ONLY"].part(1,
+            w["WS-EDIT-ALPHANUM-LENGTH"]) == SPACES or length(trim(w["WS-EDIT-ALPHANUM-ONLY"].part(1,
+            w["WS-EDIT-ALPHANUM-LENGTH"]))) == 0):
+        w.set("INPUT-ERROR")
+        w.set("FLG-ALPHNANUM-BLANK")
+        if w.on("WS-RETURN-MSG-OFF"):
+            string_into(w["WS-RETURN-MSG"], trim(w["WS-EDIT-VARIABLE-NAME"]), ' must be supplied.')
+        raise GoTo(p_1230_edit_alphanum_reqd_exit)
+    # TRACE: COBOL L876-L880 (1230-EDIT-ALPHANUM-REQD)
+    move(w["LIT-ALL-ALPHANUM-FROM-X"], w["LIT-ALL-ALPHANUM-FROM"])
+    convert(w["WS-EDIT-ALPHANUM-ONLY"].part(1, w["WS-EDIT-ALPHANUM-LENGTH"]), w["LIT-ALL-ALPHANUM-FROM"],
+        w["LIT-ALPHANUM-SPACES-TO"])
+    # TRACE: COBOL L882-L899 (1230-EDIT-ALPHANUM-REQD)
+    if length(trim(w["WS-EDIT-ALPHANUM-ONLY"].part(1, w["WS-EDIT-ALPHANUM-LENGTH"]))) == 0:
+        pass
+    else:
+        w.set("INPUT-ERROR")
+        w.set("FLG-ALPHNANUM-NOT-OK")
+        if w.on("WS-RETURN-MSG-OFF"):
+            string_into(w["WS-RETURN-MSG"], trim(w["WS-EDIT-VARIABLE-NAME"]), ' can have numbers or alphabets only.')
+        raise GoTo(p_1230_edit_alphanum_reqd_exit)
+    # TRACE: COBOL L901-L901 (1230-EDIT-ALPHANUM-REQD)
+    w.set("FLG-ALPHNANUM-ISVALID")
+
+
+# TRACE: COBOL L903-L905 (1230-EDIT-ALPHANUM-REQD-EXIT)
+def p_1230_edit_alphanum_reqd_exit(w):
+    pass
+
+
+# TRACE: COBOL L907-L973 (1245-EDIT-NUM-REQD)
+def p_1245_edit_num_reqd(w):
+    # TRACE: COBOL L909-L909 (1245-EDIT-NUM-REQD)
+    w.set("FLG-ALPHNANUM-NOT-OK")
+    # TRACE: COBOL L912-L930 (1245-EDIT-NUM-REQD)
+    if (w["WS-EDIT-ALPHANUM-ONLY"].part(1, w["WS-EDIT-ALPHANUM-LENGTH"]) == LOW_VALUES or w["WS-EDIT-ALPHANUM-ONLY"].part(1,
+            w["WS-EDIT-ALPHANUM-LENGTH"]) == SPACES or length(trim(w["WS-EDIT-ALPHANUM-ONLY"].part(1,
+            w["WS-EDIT-ALPHANUM-LENGTH"]))) == 0):
+        w.set("INPUT-ERROR")
+        w.set("FLG-ALPHNANUM-BLANK")
+        if w.on("WS-RETURN-MSG-OFF"):
+            string_into(w["WS-RETURN-MSG"], trim(w["WS-EDIT-VARIABLE-NAME"]), ' must be supplied.')
+        raise GoTo(p_1245_edit_num_reqd_exit)
+    # TRACE: COBOL L934-L949 (1245-EDIT-NUM-REQD)
+    if test_numval(w["WS-EDIT-ALPHANUM-ONLY"].part(1, w["WS-EDIT-ALPHANUM-LENGTH"])) == 0:
+        pass
+    else:
+        w.set("INPUT-ERROR")
+        w.set("FLG-ALPHNANUM-NOT-OK")
+        if w.on("WS-RETURN-MSG-OFF"):
+            string_into(w["WS-RETURN-MSG"], trim(w["WS-EDIT-VARIABLE-NAME"]), ' must be numeric.')
+        raise GoTo(p_1245_edit_num_reqd_exit)
+    # TRACE: COBOL L954-L969 (1245-EDIT-NUM-REQD)
+    if numval(w["WS-EDIT-ALPHANUM-ONLY"].part(1, w["WS-EDIT-ALPHANUM-LENGTH"])) == 0:
+        w.set("INPUT-ERROR")
+        w.set("FLG-ALPHNANUM-NOT-OK")
+        if w.on("WS-RETURN-MSG-OFF"):
+            string_into(w["WS-RETURN-MSG"], trim(w["WS-EDIT-VARIABLE-NAME"]), ' must not be zero.')
+        raise GoTo(p_1245_edit_num_reqd_exit)
+    # TRACE: COBOL L972-L972 (1245-EDIT-NUM-REQD)
+    w.set("FLG-ALPHNANUM-ISVALID")
+
+
+# TRACE: COBOL L974-L976 (1245-EDIT-NUM-REQD-EXIT)
+def p_1245_edit_num_reqd_exit(w):
+    pass
+
+
+# TRACE: COBOL L978-L1082 (2000-DECIDE-ACTION)
+def p_2000_decide_action(w):
+    if w.on("TTUP-DETAILS-NOT-FETCHED") or w.on("CCARD-AID-PFK12"):
+        if w.on("FLG-TRANFILTER-ISVALID"):
+            w.set("WS-RETURN-MSG-OFF")
+            w.perform(p_9000_read_trantype, p_9000_read_trantype_exit)
+            if w.on("FOUND-TRANTYPE-IN-TABLE"):
+                w.set("TTUP-SHOW-DETAILS")
+            else:
+                w.set("TTUP-DETAILS-NOT-FOUND")
+        elif w.on("TTUP-CONFIRM-DELETE"):
+            w.set("WS-DELETE-WAS-CANCELLED")
+            w.set("TTUP-DETAILS-NOT-FETCHED")
+        elif w.on("TTUP-CHANGES-OK-NOT-CONFIRMED"):
+            w.set("WS-UPDATE-WAS-CANCELLED")
+            w.set("TTUP-CHANGES-BACKED-OUT")
+        else:
+            w.set("TTUP-DETAILS-NOT-FETCHED")
+    elif w.on("TTUP-CONFIRM-DELETE") and w.on("CCARD-AID-PFK12"):
+        w.set("TTUP-CONFIRM-DELETE")
+    elif w.on("TTUP-SHOW-DETAILS"):
+        if w.on("INPUT-ERROR") or w.on("NO-CHANGES-DETECTED") or w.on("WS-INVALID-KEY"):
+            pass
+        else:
+            w.set("TTUP-CHANGES-OK-NOT-CONFIRMED")
+    elif w.on("TTUP-CHANGES-NOT-OK"):
+        pass
+    elif w.on("TTUP-CHANGES-BACKED-OUT"):
+        w.set("TTUP-CHANGES-NOT-OK")
+    elif w.on("TTUP-INVALID-SEARCH-KEYS"):
+        pass
+    elif w.on("CCARD-AID-PFK05") and w.on("TTUP-DETAILS-NOT-FOUND"):
+        w.set("TTUP-CREATE-NEW-RECORD")
+    elif w.on("TTUP-CHANGES-OK-NOT-CONFIRMED"):
+        pass
+    elif w.on("TTUP-CHANGES-OKAYED-AND-DONE"):
+        w.set("TTUP-SHOW-DETAILS")
+        if w["CDEMO-FROM-TRANID"] == LOW_VALUES or w["CDEMO-FROM-TRANID"] == SPACES:
+            move(ZEROS, w["CDEMO-ACCT-ID"], w["CDEMO-CARD-NUM"])
+            move(LOW_VALUES, w["CDEMO-ACCT-STATUS"])
+    else:
+        move(w["LIT-THISPGM"], w["ABEND-CULPRIT"])
+        move('0001', w["ABEND-CODE"])
+        move(SPACES, w["ABEND-REASON"])
+        move('UNEXPECTED DATA SCENARIO', w["ABEND-MSG"])
+        w.perform(abend_routine, abend_routine_exit)
+
+
+# TRACE: COBOL L1083-L1085 (2000-DECIDE-ACTION-EXIT)
+def p_2000_decide_action_exit(w):
+    pass
+
+
+# TRACE: COBOL L1089-L1104 (3000-SEND-MAP)
+def p_3000_send_map(w):
+    # TRACE: COBOL L1090-L1103 (3000-SEND-MAP)
+    w.perform(p_3100_screen_init, p_3100_screen_init_exit)
+    w.perform(p_3200_setup_screen_vars, p_3200_setup_screen_vars_exit)
+    w.perform(p_3250_setup_infomsg, p_3250_setup_infomsg_exit)
+    w.perform(p_3300_setup_screen_attrs, p_3300_setup_screen_attrs_exit)
+    w.perform(p_3390_setup_infomsg_attrs, p_3390_setup_infomsg_attrs_exit)
+    w.perform(p_3391_setup_pfkey_attrs, p_3391_setup_pfkey_attrs_exit)
+    w.perform(p_3400_send_screen, p_3400_send_screen_exit)
+
+
+# TRACE: COBOL L1106-L1108 (3000-SEND-MAP-EXIT)
+def p_3000_send_map_exit(w):
+    pass
+
+
+# TRACE: COBOL L1110-L1134 (3100-SCREEN-INIT)
+def p_3100_screen_init(w):
+    # TRACE: COBOL L1111-L1132 (3100-SCREEN-INIT)
+    move(LOW_VALUES, w["CTRTUPAO"])
+    move(current_date(), w["WS-CURDATE-DATA"])
+    move(w["CCDA-TITLE01"], w["TITLE01O OF CTRTUPAO"])
+    move(w["CCDA-TITLE02"], w["TITLE02O OF CTRTUPAO"])
+    move(w["LIT-THISTRANID"], w["TRNNAMEO OF CTRTUPAO"])
+    move(w["LIT-THISPGM"], w["PGMNAMEO OF CTRTUPAO"])
+    move(current_date(), w["WS-CURDATE-DATA"])
+    move(w["WS-CURDATE-MONTH"], w["WS-CURDATE-MM"])
+    move(w["WS-CURDATE-DAY"], w["WS-CURDATE-DD"])
+    move(w["WS-CURDATE-YEAR"].part(3, 2), w["WS-CURDATE-YY"])
+    move(w["WS-CURDATE-MM-DD-YY"], w["CURDATEO OF CTRTUPAO"])
+    move(w["WS-CURTIME-HOURS"], w["WS-CURTIME-HH"])
+    move(w["WS-CURTIME-MINUTE"], w["WS-CURTIME-MM"])
+    move(w["WS-CURTIME-SECOND"], w["WS-CURTIME-SS"])
+    move(w["WS-CURTIME-HH-MM-SS"], w["CURTIMEO OF CTRTUPAO"])
+
+
+# TRACE: COBOL L1136-L1138 (3100-SCREEN-INIT-EXIT)
+def p_3100_screen_init_exit(w):
+    pass
+
+
+# TRACE: COBOL L1140-L1171 (3200-SETUP-SCREEN-VARS)
+def p_3200_setup_screen_vars(w):
+    if w.on("CDEMO-PGM-ENTER"):
+        pass
+    elif w.on("TTUP-DETAILS-NOT-FETCHED"):
+        w.perform(p_3201_show_initial_values, p_3201_show_initial_values_exit)
+    elif (w.on("TTUP-SHOW-DETAILS") or w.on("TTUP-CONFIRM-DELETE") or w.on("TTUP-DELETE-FAILED") or w.on("TTUP-DELETE-DONE")
+            or w.on("TTUP-CHANGES-BACKED-OUT")):
+        initialize(w["TTUP-NEW-DETAILS"])
+        w.perform(p_3202_show_original_values, p_3202_show_original_values_exit)
+    elif (w.on("TTUP-CHANGES-MADE") or w.on("TTUP-CHANGES-NOT-OK") or w.on("TTUP-DETAILS-NOT-FOUND")
+            or w.on("TTUP-INVALID-SEARCH-KEYS") or w.on("TTUP-CREATE-NEW-RECORD") or w.on("TTUP-CHANGES-OKAYED-AND-DONE")):
+        w.perform(p_3203_show_updated_values, p_3203_show_updated_values_exit)
+    else:
+        initialize(w["TTUP-NEW-DETAILS"])
+        w.perform(p_3202_show_original_values, p_3202_show_original_values_exit)
+
+
+# TRACE: COBOL L1172-L1174 (3200-SETUP-SCREEN-VARS-EXIT)
+def p_3200_setup_screen_vars_exit(w):
+    pass
+
+
+# TRACE: COBOL L1176-L1179 (3201-SHOW-INITIAL-VALUES)
+def p_3201_show_initial_values(w):
+    move(LOW_VALUES, w["TRTYPCDO OF CTRTUPAO"], w["TRTYPCDO OF CTRTUPAO"])
+
+
+# TRACE: COBOL L1181-L1183 (3201-SHOW-INITIAL-VALUES-EXIT)
+def p_3201_show_initial_values_exit(w):
+    pass
+
+
+# TRACE: COBOL L1185-L1192 (3202-SHOW-ORIGINAL-VALUES)
+def p_3202_show_original_values(w):
+    # TRACE: COBOL L1187-L1190 (3202-SHOW-ORIGINAL-VALUES)
+    move(LOW_VALUES, w["WS-NON-KEY-FLAGS"])
+    move(w["TTUP-OLD-TTYP-TYPE"], w["TRTYPCDO OF CTRTUPAO"])
+    move(w["TTUP-OLD-TTYP-TYPE-DESC"], w["TRTYDSCO OF CTRTUPAO"])
+
+
+# TRACE: COBOL L1194-L1196 (3202-SHOW-ORIGINAL-VALUES-EXIT)
+def p_3202_show_original_values_exit(w):
+    pass
+
+
+# TRACE: COBOL L1197-L1201 (3203-SHOW-UPDATED-VALUES)
+def p_3203_show_updated_values(w):
+    # TRACE: COBOL L1199-L1200 (3203-SHOW-UPDATED-VALUES)
+    move(w["TTUP-NEW-TTYP-TYPE"], w["TRTYPCDO OF CTRTUPAO"])
+    move(w["TTUP-NEW-TTYP-TYPE-DESC"], w["TRTYDSCO OF CTRTUPAO"])
+
+
+# TRACE: COBOL L1203-L1205 (3203-SHOW-UPDATED-VALUES-EXIT)
+def p_3203_show_updated_values_exit(w):
+    pass
+
+
+# TRACE: COBOL L1210-L1265 (3250-SETUP-INFOMSG)
+def p_3250_setup_infomsg(w):
+    # TRACE: COBOL L1213-L1247 (3250-SETUP-INFOMSG)
+    if w.on("CDEMO-PGM-ENTER"):
+        w.set("PROMPT-FOR-SEARCH-KEYS")
+    elif w.on("TTUP-DETAILS-NOT-FETCHED") or w.on("TTUP-INVALID-SEARCH-KEYS"):
+        w.set("PROMPT-FOR-SEARCH-KEYS")
+    elif w.on("TTUP-DETAILS-NOT-FOUND"):
+        w.set("PROMPT-CREATE-NEW-RECORD")
+    elif (w.on("TTUP-SHOW-DETAILS") or (w.on("TTUP-CHANGES-BACKED-OUT") and (w["TTUP-OLD-TTYP-TYPE"] == LOW_VALUES
+            or w["TTUP-OLD-TTYP-TYPE"] == SPACES))):
+        w.set("PROMPT-FOR-SEARCH-KEYS")
+    elif w.on("TTUP-CHANGES-BACKED-OUT") or w.on("TTUP-CHANGES-NOT-OK"):
+        w.set("PROMPT-FOR-CHANGES")
+    elif w.on("TTUP-CONFIRM-DELETE"):
+        w.set("PROMPT-DELETE-CONFIRM")
+    elif w.on("TTUP-DELETE-FAILED"):
+        w.set("INFORM-FAILURE")
+    elif w.on("TTUP-DELETE-DONE"):
+        w.set("CONFIRM-DELETE-SUCCESS")
+    elif w.on("TTUP-CREATE-NEW-RECORD"):
+        w.set("PROMPT-FOR-NEWDATA")
+    elif w.on("TTUP-CHANGES-OK-NOT-CONFIRMED"):
+        w.set("PROMPT-FOR-CONFIRMATION")
+    elif w.on("TTUP-CHANGES-OKAYED-AND-DONE"):
+        w.set("CONFIRM-UPDATE-SUCCESS")
+    elif w.on("TTUP-CHANGES-OKAYED-LOCK-ERROR"):
+        w.set("INFORM-FAILURE")
+    elif w.on("TTUP-CHANGES-OKAYED-BUT-FAILED"):
+        w.set("INFORM-FAILURE")
+    elif w.on("WS-NO-INFO-MESSAGE"):
+        w.set("PROMPT-FOR-SEARCH-KEYS")
+    # TRACE: COBOL L1251-L1264 (3250-SETUP-INFOMSG)
+    store(length(trim(w["WS-INFO-MSG"])), w["WS-STRING-LEN"])
+    store((length(w["WS-INFO-MSG"]) - w["WS-STRING-LEN"]) / 2 + 1, w["WS-STRING-MID"])
+    move(w["WS-INFO-MSG"].part(1, w["WS-STRING-LEN"]), w["WS-STRING-OUT"].part(w["WS-STRING-MID"], w["WS-STRING-LEN"]))
+    move(w["WS-STRING-OUT"], w["INFOMSGO OF CTRTUPAO"])
+    move(w["WS-RETURN-MSG"], w["ERRMSGO OF CTRTUPAO"])
+
+
+# TRACE: COBOL L1266-L1268 (3250-SETUP-INFOMSG-EXIT)
+def p_3250_setup_infomsg_exit(w):
+    pass
+
+
+# TRACE: COBOL L1269-L1363 (3300-SETUP-SCREEN-ATTRS)
+def p_3300_setup_screen_attrs(w):
+    # TRACE: COBOL L1272-L1273 (3300-SETUP-SCREEN-ATTRS)
+    w.perform(p_3310_protect_all_attrs, p_3310_protect_all_attrs_exit)
+    # TRACE: COBOL L1276-L1298 (3300-SETUP-SCREEN-ATTRS)
+    if (w.on("TTUP-DETAILS-NOT-FETCHED") or w.on("TTUP-INVALID-SEARCH-KEYS") or w.on("TTUP-DETAILS-NOT-FOUND")
+            or (w.on("TTUP-CHANGES-BACKED-OUT") and (w["TTUP-OLD-TTYP-TYPE"] == LOW_VALUES
+            or w["TTUP-OLD-TTYP-TYPE"] == SPACES))):
+        move(w["DFHBMFSE"], w["TRTYPCDA OF CTRTUPAI"])
+    elif (w.on("TTUP-SHOW-DETAILS") or w.on("TTUP-CHANGES-NOT-OK") or w.on("TTUP-CREATE-NEW-RECORD")
+            or w.on("TTUP-CHANGES-BACKED-OUT")):
+        w.perform(p_3320_unprotect_few_attrs, p_3320_unprotect_few_attrs_exit)
+    elif w.on("TTUP-CHANGES-OK-NOT-CONFIRMED") or w.on("TTUP-CHANGES-OKAYED-AND-DONE") or w.on("TTUP-DELETE-IN-PROGRESS"):
+        pass
+    else:
+        move(w["DFHBMFSE"], w["TRTYPCDA OF CTRTUPAI"])
+    # TRACE: COBOL L1303-L1325 (3300-SETUP-SCREEN-ATTRS)
+    if (w.on("TTUP-DETAILS-NOT-FETCHED") or w.on("TTUP-DETAILS-NOT-FOUND") or w.on("TTUP-INVALID-SEARCH-KEYS")
+            or w.on("FLG-TRANFILTER-NOT-OK") or w.on("FLG-TRANFILTER-BLANK") or w.on("TTUP-CHANGES-OKAYED-AND-DONE")
+            or (w.on("TTUP-CHANGES-BACKED-OUT") and (w["TTUP-OLD-TTYP-TYPE"] == LOW_VALUES
+            or w["TTUP-OLD-TTYP-TYPE"] == SPACES))):
+        move(-1, w["TRTYPCDL OF CTRTUPAI"])
+    elif (w.on("TTUP-CREATE-NEW-RECORD") or w.on("NO-CHANGES-DETECTED") or w.on("FLG-DESCRIPTION-NOT-OK")
+            or w.on("FLG-DESCRIPTION-BLANK") or w.on("TTUP-CHANGES-MADE") or w.on("TTUP-CHANGES-BACKED-OUT")
+            or w.on("TTUP-SHOW-DETAILS")):
+        move(-1, w["TRTYDSCL OF CTRTUPAI"])
+    else:
+        move(-1, w["TRTYPCDL OF CTRTUPAI"])
+    # TRACE: COBOL L1331-L1334 (3300-SETUP-SCREEN-ATTRS)
+    if w.on("FLG-TRANFILTER-NOT-OK") or w.on("TTUP-DELETE-FAILED"):
+        move(w["DFHRED"], w["TRTYPCDC OF CTRTUPAO"])
+    # TRACE: COBOL L1336-L1340 (3300-SETUP-SCREEN-ATTRS)
+    if w.on("FLG-TRANFILTER-BLANK") and w.on("CDEMO-PGM-REENTER"):
+        move('*', w["TRTYPCDO OF CTRTUPAO"])
+        move(w["DFHRED"], w["TRTYPCDC OF CTRTUPAO"])
+    # TRACE: COBOL L1342-L1350 (3300-SETUP-SCREEN-ATTRS)
+    if (w.on("TTUP-DETAILS-NOT-FETCHED") or w.on("TTUP-DETAILS-NOT-FOUND") or w.on("TTUP-INVALID-SEARCH-KEYS")
+            or w.on("FLG-TRANFILTER-BLANK") or w.on("FLG-TRANFILTER-NOT-OK")):
+        raise GoTo(p_3300_setup_screen_attrs_exit)
+    if (w.on("FLG-DESCRIPTION-NOT-OK") or w.on("FLG-DESCRIPTION-BLANK")) and w.on("CDEMO-PGM-REENTER"):
+        move(w["DFHRED"], w["TRTYDSCC OF CTRTUPAO"])
+        if w.on("FLG-DESCRIPTION-BLANK"):
+            move('*', w["TRTYDSCO OF CTRTUPAO"])
+
+
+# TRACE: COBOL L1364-L1366 (3300-SETUP-SCREEN-ATTRS-EXIT)
+def p_3300_setup_screen_attrs_exit(w):
+    pass
+
+
+# TRACE: COBOL L1368-L1372 (3310-PROTECT-ALL-ATTRS)
+def p_3310_protect_all_attrs(w):
+    move(w["DFHBMPRF"], w["TRTYPCDA OF CTRTUPAI"], w["TRTYDSCA OF CTRTUPAI"], w["INFOMSGA OF CTRTUPAI"])
+
+
+# TRACE: COBOL L1373-L1375 (3310-PROTECT-ALL-ATTRS-EXIT)
+def p_3310_protect_all_attrs_exit(w):
+    pass
+
+
+# TRACE: COBOL L1377-L1381 (3320-UNPROTECT-FEW-ATTRS)
+def p_3320_unprotect_few_attrs(w):
+    # TRACE: COBOL L1379-L1380 (3320-UNPROTECT-FEW-ATTRS)
+    move(w["DFHBMFSE"], w["TRTYDSCA OF CTRTUPAI"])
+    move(w["DFHBMPRF"], w["INFOMSGA OF CTRTUPAI"])
+
+
+# TRACE: COBOL L1382-L1384 (3320-UNPROTECT-FEW-ATTRS-EXIT)
+def p_3320_unprotect_few_attrs_exit(w):
+    pass
+
+
+# TRACE: COBOL L1386-L1392 (3390-SETUP-INFOMSG-ATTRS)
+def p_3390_setup_infomsg_attrs(w):
+    if w.on("WS-NO-INFO-MESSAGE"):
+        move(w["DFHBMDAR"], w["INFOMSGA OF CTRTUPAI"])
+    else:
+        move(w["DFHBMASB"], w["INFOMSGA OF CTRTUPAI"])
+
+
+# TRACE: COBOL L1393-L1395 (3390-SETUP-INFOMSG-ATTRS-EXIT)
+def p_3390_setup_infomsg_attrs_exit(w):
+    pass
+
+
+# TRACE: COBOL L1397-L1423 (3391-SETUP-PFKEY-ATTRS)
+def p_3391_setup_pfkey_attrs(w):
+    # TRACE: COBOL L1400-L1404 (3391-SETUP-PFKEY-ATTRS)
+    if w.on("TTUP-CONFIRM-DELETE"):
+        move(w["DFHBMDAR"], w["FKEYSA OF CTRTUPAI"])
+    else:
+        move(w["DFHBMASB"], w["FKEYSA OF CTRTUPAI"])
+    # TRACE: COBOL L1406-L1422 (3391-SETUP-PFKEY-ATTRS)
+    if w.on("TTUP-SHOW-DETAILS") or w.on("TTUP-CONFIRM-DELETE"):
+        move(w["DFHBMASB"], w["FKEY04A OF CTRTUPAI"])
+    if w.on("TTUP-CHANGES-OK-NOT-CONFIRMED") or w.on("TTUP-DETAILS-NOT-FOUND"):
+        move(w["DFHBMASB"], w["FKEY05A OF CTRTUPAI"])
+    if (w.on("TTUP-CHANGES-OK-NOT-CONFIRMED") or w.on("TTUP-SHOW-DETAILS") or w.on("TTUP-DETAILS-NOT-FOUND")
+            or w.on("TTUP-CONFIRM-DELETE") or w.on("TTUP-CREATE-NEW-RECORD")):
+        move(w["DFHBMASB"], w["FKEY12A OF CTRTUPAI"])
+
+
+# TRACE: COBOL L1424-L1426 (3391-SETUP-PFKEY-ATTRS-EXIT)
+def p_3391_setup_pfkey_attrs_exit(w):
+    pass
+
+
+# TRACE: COBOL L1428-L1441 (3400-SEND-SCREEN)
+def p_3400_send_screen(w):
+    # TRACE: COBOL L1430-L1431 (3400-SEND-SCREEN)
+    move(w["LIT-THISMAPSET"], w["CCARD-NEXT-MAPSET"])
+    move(w["LIT-THISMAP"], w["CCARD-NEXT-MAP"])
+    # TRACE: COBOL L1433-L1440 (3400-SEND-SCREEN)
+    # EXEC CICS SEND
+    w.exec('COTRTUPC:1433', w["EIBRESP"], w["EIBRESP2"], w["CCARD-NEXT-MAP"], w["CCARD-NEXT-MAPSET"], w["CTRTUPAO"],
+        w["WS-RESP-CD"])
+
+
+# TRACE: COBOL L1442-L1444 (3400-SEND-SCREEN-EXIT)
+def p_3400_send_screen_exit(w):
+    pass
+
+
+# TRACE: COBOL L1447-L1463 (9000-READ-TRANTYPE)
+def p_9000_read_trantype(w):
+    # TRACE: COBOL L1449-L1462 (9000-READ-TRANTYPE)
+    initialize(w["TTUP-OLD-DETAILS"])
+    w.set("WS-NO-INFO-MESSAGE")
+    w.perform(p_9100_get_transaction_type, p_9100_get_transaction_type_exit)
+    if w.on("FLG-TRANFILTER-NOT-OK"):
+        raise GoTo(p_9000_read_trantype_exit)
+    w.perform(p_9500_store_fetched_data, p_9500_store_fetched_data_exit)
+
+
+# TRACE: COBOL L1466-L1468 (9000-READ-TRANTYPE-EXIT)
+def p_9000_read_trantype_exit(w):
+    pass
+
+
+# TRACE: COBOL L1469-L1511 (9100-GET-TRANSACTION-TYPE)
+def p_9100_get_transaction_type(w):
+    # TRACE: COBOL L1473-L1473 (9100-GET-TRANSACTION-TYPE)
+    move(w["TTUP-NEW-TTYP-TYPE"], w["DCL-TR-TYPE"])
+    # TRACE: COBOL L1475-L1482 (9100-GET-TRANSACTION-TYPE)
+    # EXEC SQL SELECT
+    w.exec('COTRTUPC:1475', w["SQLCODE"], w["SQLSTATE"], w["SQLERRM"], w["DCL-TR-TYPE"], w["DCL-TR-DESCRIPTION-LEN"],
+        w["DCL-TR-DESCRIPTION-TEXT"], w["DCL-TR-TYPE"])
+    # TRACE: COBOL L1484-L1484 (9100-GET-TRANSACTION-TYPE)
+    move(w["SQLCODE"], w["WS-DISP-SQLCODE"])
+    # TRACE: COBOL L1486-L1509 (9100-GET-TRANSACTION-TYPE)
+    if w["SQLCODE"] == ZEROS:
+        w.set("FOUND-TRANTYPE-IN-TABLE")
+    elif w["SQLCODE"] == 100:
+        w.set("INPUT-ERROR")
+        w.set("FLG-TRANFILTER-NOT-OK")
+        if w.on("WS-RETURN-MSG-OFF"):
+            w.set("WS-RECORD-NOT-FOUND")
+    elif w["SQLCODE"] < 0:
+        w.set("INPUT-ERROR")
+        w.set("FLG-TRANFILTER-NOT-OK")
+        if w.on("WS-RETURN-MSG-OFF"):
+            string_into(w["WS-RETURN-MSG"], 'Error accessing:', ' TRANSACTION_TYPE table. SQLCODE:', w["WS-DISP-SQLCODE"], ':',
+                w["SQLERRM OF SQLCA"])
+
+
+# TRACE: COBOL L1512-L1514 (9100-GET-TRANSACTION-TYPE-EXIT)
+def p_9100_get_transaction_type_exit(w):
+    pass
+
+
+# TRACE: COBOL L1517-L1527 (9500-STORE-FETCHED-DATA)
+def p_9500_store_fetched_data(w):
+    # TRACE: COBOL L1519-L1525 (9500-STORE-FETCHED-DATA)
+    initialize(w["TTUP-OLD-DETAILS"])
+    move(w["DCL-TR-TYPE"], w["TTUP-OLD-TTYP-TYPE"])
+    move(w["DCL-TR-DESCRIPTION-TEXT"].part(1, w["DCL-TR-DESCRIPTION-LEN"]), w["TTUP-OLD-TTYP-TYPE-DESC"])
+
+
+# TRACE: COBOL L1528-L1530 (9500-STORE-FETCHED-DATA-EXIT)
+def p_9500_store_fetched_data_exit(w):
+    pass
+
+
+# TRACE: COBOL L1531-L1592 (9600-WRITE-PROCESSING)
+def p_9600_write_processing(w):
+    # TRACE: COBOL L1538-L1542 (9600-WRITE-PROCESSING)
+    move(w["TTUP-NEW-TTYP-TYPE"], w["DCL-TR-TYPE"])
+    move(trim(w["TTUP-NEW-TTYP-TYPE-DESC"]), w["DCL-TR-DESCRIPTION-TEXT"])
+    store(length(w["TTUP-NEW-TTYP-TYPE-DESC"]), w["DCL-TR-DESCRIPTION-LEN"])
+    # TRACE: COBOL L1544-L1548 (9600-WRITE-PROCESSING)
+    # EXEC SQL UPDATE
+    w.exec('COTRTUPC:1544', w["SQLCODE"], w["SQLSTATE"], w["SQLERRM"], w["DCL-TR-DESCRIPTION-LEN"],
+        w["DCL-TR-DESCRIPTION-TEXT"], w["DCL-TR-TYPE"])
+    # TRACE: COBOL L1553-L1553 (9600-WRITE-PROCESSING)
+    move(w["SQLCODE"], w["WS-DISP-SQLCODE"])
+    # TRACE: COBOL L1555-L1578 (9600-WRITE-PROCESSING)
+    if w["SQLCODE"] == ZEROS:
+        # EXEC CICS SYNCPOINT
+        w.exec('COTRTUPC:1557', w["EIBRESP"], w["EIBRESP2"])
+        if w["LG-ACT"] == 1:
+            raise GoBack
+        if w["LG-ACT"] == 3:
+            raise GoTo(abend_routine)
+    elif w["SQLCODE"] == 100:
+        w.perform(p_9700_insert_record, p_9700_insert_record_exit)
+    elif w["SQLCODE"] == -911:
+        w.set("INPUT-ERROR")
+        if w.on("WS-RETURN-MSG-OFF"):
+            w.set("COULD-NOT-LOCK-REC-FOR-UPDATE")
+    elif w["SQLCODE"] < 0:
+        w.set("TABLE-UPDATE-FAILED")
+        string_into(w["WS-RETURN-MSG"], 'Error updating:', ' TRANSACTION_TYPE Table. SQLCODE:', w["WS-DISP-SQLCODE"], ':',
+            w["SQLERRM OF SQLCA"])
+    # TRACE: COBOL L1580-L1589 (9600-WRITE-PROCESSING)
+    if w.on("COULD-NOT-LOCK-REC-FOR-UPDATE"):
+        w.set("TTUP-CHANGES-OKAYED-LOCK-ERROR")
+    elif w.on("TABLE-UPDATE-FAILED"):
+        w.set("TTUP-CHANGES-OKAYED-BUT-FAILED")
+    elif w.on("DATA-WAS-CHANGED-BEFORE-UPDATE"):
+        w.set("TTUP-SHOW-DETAILS")
+    else:
+        w.set("TTUP-CHANGES-OKAYED-AND-DONE")
+
+
+# TRACE: COBOL L1593-L1595 (9600-WRITE-PROCESSING-EXIT)
+def p_9600_write_processing_exit(w):
+    pass
+
+
+# TRACE: COBOL L1596-L1620 (9700-INSERT-RECORD)
+def p_9700_insert_record(w):
+    # TRACE: COBOL L1597-L1602 (9700-INSERT-RECORD)
+    # EXEC SQL INSERT
+    w.exec('COTRTUPC:1597', w["SQLCODE"], w["SQLSTATE"], w["SQLERRM"], w["DCL-TR-TYPE"], w["DCL-TR-DESCRIPTION-LEN"],
+        w["DCL-TR-DESCRIPTION-TEXT"])
+    # TRACE: COBOL L1604-L1619 (9700-INSERT-RECORD)
+    if w["SQLCODE"] == ZEROS:
+        # EXEC CICS SYNCPOINT
+        w.exec('COTRTUPC:1606', w["EIBRESP"], w["EIBRESP2"])
+        if w["LG-ACT"] == 1:
+            raise GoBack
+        if w["LG-ACT"] == 3:
+            raise GoTo(abend_routine)
+    else:
+        w.set("TABLE-UPDATE-FAILED")
+        string_into(w["WS-RETURN-MSG"], 'Error inserting record into:', ' TRANSACTION_TYPE Table. SQLCODE:',
+            w["WS-DISP-SQLCODE"], ':', w["SQLERRM OF SQLCA"])
+        raise GoTo(p_9700_insert_record_exit)
+
+
+# TRACE: COBOL L1621-L1623 (9700-INSERT-RECORD-EXIT)
+def p_9700_insert_record_exit(w):
+    pass
+
+
+# TRACE: COBOL L1624-L1663 (9800-DELETE-PROCESSING)
+def p_9800_delete_processing(w):
+    # TRACE: COBOL L1625-L1625 (9800-DELETE-PROCESSING)
+    move(w["TTUP-OLD-TTYP-TYPE"], w["DCL-TR-TYPE"])
+    # TRACE: COBOL L1627-L1630 (9800-DELETE-PROCESSING)
+    # EXEC SQL DELETE
+    w.exec('COTRTUPC:1627', w["SQLCODE"], w["SQLSTATE"], w["SQLERRM"], w["DCL-TR-TYPE"])
+    # TRACE: COBOL L1632-L1632 (9800-DELETE-PROCESSING)
+    move(w["SQLCODE"], w["WS-DISP-SQLCODE"])
+    # TRACE: COBOL L1634-L1662 (9800-DELETE-PROCESSING)
+    if w["SQLCODE"] == ZEROS:
+        w.set("TTUP-DELETE-DONE")
+        # EXEC CICS SYNCPOINT
+        w.exec('COTRTUPC:1637', w["EIBRESP"], w["EIBRESP2"])
+        if w["LG-ACT"] == 1:
+            raise GoBack
+        if w["LG-ACT"] == 3:
+            raise GoTo(abend_routine)
+    elif w["SQLCODE"] == -532:
+        w.set("RECORD-DELETE-FAILED")
+        string_into(w["WS-RETURN-MSG"], 'Please delete associated child records first:', 'SQLCODE :', w["WS-DISP-SQLCODE"], ':',
+            w["SQLERRM OF SQLCA"], w["SQLERRM OF SQLCA"])
+    else:
+        w.set("RECORD-DELETE-FAILED")
+        w.set("TTUP-DELETE-FAILED")
+        string_into(w["WS-RETURN-MSG"], 'Delete failed with message:', 'SQLCODE :', w["WS-DISP-SQLCODE"], ':',
+            w["SQLERRM OF SQLCA"])
+
+
+# TRACE: COBOL L1664-L1672 (9800-DELETE-PROCESSING-EXIT)
+def p_9800_delete_processing_exit(w):
+    pass
+
+
+# Copybook CSSTRPFY L17 (YYYY-STORE-PFKEY)
+def yyyy_store_pfkey(w):
+    if w["EIBAID"] == w["DFHENTER"]:
+        w.set("CCARD-AID-ENTER")
+    elif w["EIBAID"] == w["DFHCLEAR"]:
+        w.set("CCARD-AID-CLEAR")
+    elif w["EIBAID"] == w["DFHPA1"]:
+        w.set("CCARD-AID-PA1")
+    elif w["EIBAID"] == w["DFHPA2"]:
+        w.set("CCARD-AID-PA2")
+    elif w["EIBAID"] == w["DFHPF1"]:
+        w.set("CCARD-AID-PFK01")
+    elif w["EIBAID"] == w["DFHPF2"]:
+        w.set("CCARD-AID-PFK02")
+    elif w["EIBAID"] == w["DFHPF3"]:
+        w.set("CCARD-AID-PFK03")
+    elif w["EIBAID"] == w["DFHPF4"]:
+        w.set("CCARD-AID-PFK04")
+    elif w["EIBAID"] == w["DFHPF5"]:
+        w.set("CCARD-AID-PFK05")
+    elif w["EIBAID"] == w["DFHPF6"]:
+        w.set("CCARD-AID-PFK06")
+    elif w["EIBAID"] == w["DFHPF7"]:
+        w.set("CCARD-AID-PFK07")
+    elif w["EIBAID"] == w["DFHPF8"]:
+        w.set("CCARD-AID-PFK08")
+    elif w["EIBAID"] == w["DFHPF9"]:
+        w.set("CCARD-AID-PFK09")
+    elif w["EIBAID"] == w["DFHPF10"]:
+        w.set("CCARD-AID-PFK10")
+    elif w["EIBAID"] == w["DFHPF11"]:
+        w.set("CCARD-AID-PFK11")
+    elif w["EIBAID"] == w["DFHPF12"]:
+        w.set("CCARD-AID-PFK12")
+    elif w["EIBAID"] == w["DFHPF13"]:
+        w.set("CCARD-AID-PFK01")
+    elif w["EIBAID"] == w["DFHPF14"]:
+        w.set("CCARD-AID-PFK02")
+    elif w["EIBAID"] == w["DFHPF15"]:
+        w.set("CCARD-AID-PFK03")
+    elif w["EIBAID"] == w["DFHPF16"]:
+        w.set("CCARD-AID-PFK04")
+    elif w["EIBAID"] == w["DFHPF17"]:
+        w.set("CCARD-AID-PFK05")
+    elif w["EIBAID"] == w["DFHPF18"]:
+        w.set("CCARD-AID-PFK06")
+    elif w["EIBAID"] == w["DFHPF19"]:
+        w.set("CCARD-AID-PFK07")
+    elif w["EIBAID"] == w["DFHPF20"]:
+        w.set("CCARD-AID-PFK08")
+    elif w["EIBAID"] == w["DFHPF21"]:
+        w.set("CCARD-AID-PFK09")
+    elif w["EIBAID"] == w["DFHPF22"]:
+        w.set("CCARD-AID-PFK10")
+    elif w["EIBAID"] == w["DFHPF23"]:
+        w.set("CCARD-AID-PFK11")
+    elif w["EIBAID"] == w["DFHPF24"]:
+        w.set("CCARD-AID-PFK12")
+
+
+# Copybook CSSTRPFY L80 (YYYY-STORE-PFKEY-EXIT)
+def yyyy_store_pfkey_exit(w):
+    pass
+
+
+# TRACE: COBOL L1675-L1698 (ABEND-ROUTINE)
+def abend_routine(w):
+    # TRACE: COBOL L1677-L1682 (ABEND-ROUTINE)
+    if w["ABEND-MSG"] == LOW_VALUES:
+        move('UNEXPECTED ABEND OCCURRED.', w["ABEND-MSG"])
+    move(w["LIT-THISPGM"], w["ABEND-CULPRIT"])
+    move('9999', w["ABEND-CODE"])
+    # TRACE: COBOL L1684-L1689 (ABEND-ROUTINE)
+    # EXEC CICS SEND
+    w.exec('COTRTUPC:1684', w["EIBRESP"], w["EIBRESP2"], w["ABEND-DATA"])
+    # TRACE: COBOL L1695-L1697 (ABEND-ROUTINE)
+    # EXEC CICS ABEND
+    w.exec('COTRTUPC:1695', w["EIBRESP"], w["EIBRESP2"], w["ABEND-CODE"])
+    if w["LG-ACT"] == 1:
+        raise GoBack
+    if w["LG-ACT"] == 3:
+        raise GoTo(abend_routine)
+
+
+# TRACE: COBOL L1699-L1701 (ABEND-ROUTINE-EXIT)
+def abend_routine_exit(w):
+    pass
+
+
+PROGRAM = Program("COTRTUPC", DATA, [
+    p_0000_main, common_return, p_0000_main_exit, p_0001_check_pfkeys, p_0001_check_pfkeys_exit, p_1000_process_inputs,
+    p_1000_process_inputs_exit, p_1100_receive_map, p_1100_receive_map_exit, p_1150_store_map_in_new,
+    p_1150_store_map_in_new_exit, p_1200_edit_map_inputs, p_1200_edit_map_inputs_exit, p_1205_compare_old_new,
+    p_1205_compare_old_new_exit, p_1210_edit_trantype, p_1210_edit_trantype_exit, p_1230_edit_alphanum_reqd,
+    p_1230_edit_alphanum_reqd_exit, p_1245_edit_num_reqd, p_1245_edit_num_reqd_exit, p_2000_decide_action,
+    p_2000_decide_action_exit, p_3000_send_map, p_3000_send_map_exit, p_3100_screen_init, p_3100_screen_init_exit,
+    p_3200_setup_screen_vars, p_3200_setup_screen_vars_exit, p_3201_show_initial_values, p_3201_show_initial_values_exit,
+    p_3202_show_original_values, p_3202_show_original_values_exit, p_3203_show_updated_values, p_3203_show_updated_values_exit,
+    p_3250_setup_infomsg, p_3250_setup_infomsg_exit, p_3300_setup_screen_attrs, p_3300_setup_screen_attrs_exit,
+    p_3310_protect_all_attrs, p_3310_protect_all_attrs_exit, p_3320_unprotect_few_attrs, p_3320_unprotect_few_attrs_exit,
+    p_3390_setup_infomsg_attrs, p_3390_setup_infomsg_attrs_exit, p_3391_setup_pfkey_attrs, p_3391_setup_pfkey_attrs_exit,
+    p_3400_send_screen, p_3400_send_screen_exit, p_9000_read_trantype, p_9000_read_trantype_exit, p_9100_get_transaction_type,
+    p_9100_get_transaction_type_exit, p_9500_store_fetched_data, p_9500_store_fetched_data_exit, p_9600_write_processing,
+    p_9600_write_processing_exit, p_9700_insert_record, p_9700_insert_record_exit, p_9800_delete_processing,
+    p_9800_delete_processing_exit, yyyy_store_pfkey, yyyy_store_pfkey_exit, abend_routine, abend_routine_exit], using=('DFHCOMMAREA',))
+
+
+def run(files: dict) -> dict:
+    return play(PROGRAM, files)

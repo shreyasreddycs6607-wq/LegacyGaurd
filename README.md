@@ -23,10 +23,14 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
   answers (`runner/region.py`): files, screens, SQL on SQLite, the IMS segments and the MQ queues. No line moves, so
   coverage maps to the original source. A test for an online program is a conversation: the key pressed and what is
   typed at each step. Ready-made conversations, key and field variations, and failures of each store are in
-  `engine/online.py`. These programs have no Python translations yet, so there is no parity check for them.
-- **Parity** runs for the 13 batch programs. Each Python translation matches GnuCOBOL byte for byte on the sample data, on edge
-  inputs, with each file missing (`tests/test_programs.py`) and on random valid records
-  (`tests/test_random_parity.py`), and each has a copy with one planted bug.
+  `engine/online.py`. Their Python translations were written by rule, without AI (`runner/cobol2py.py`), and use the same
+  stand-in as the original. Parity for them checks the program's own logic, not the stand-in.
+- **Parity** runs for all 43 programs that run on their own. The 13 batch translations match GnuCOBOL byte for byte on the
+  sample data, on edge inputs, with each file missing (`tests/test_programs.py`) and on random valid records
+  (`tests/test_random_parity.py`). The other 30 match on LegacyGuard's written tests and random records
+  (`python -m runner.cobol2py_check`). Every translation has a copy with one planted bug.
+  For the 30, tests generated without any model caught all 30 planted bugs (29 Dec 2026). We chose bugs that the written tests
+  can reach, so this is a check that the parts work together, not a detection rate.
   Legacy quirks are kept, not fixed: the translation must behave like the original, and a "tidied" copy is
   exactly what parity should catch.
 - **Tests without Gemini.** Before asking Gemini, LegacyGuard writes its own tests and keeps those that reach new
@@ -144,7 +148,7 @@ What this shows, and what it doesn't:
 - One run per source, so small differences between programs mean little. Times include waits for the free tier's
   per-minute limit.
 
-The 30 programs that run on the stand-in are not in this evaluation, because they have no translations yet. An
+The 30 programs that run on the stand-in are not in this evaluation: it was run before they had translations. An
 uploaded program that uses CICS, DB2, IMS or MQ is still reported as unsupported, with the reason.
 
 ## How it works
@@ -350,8 +354,10 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and on pull reque
 - The translations are checked on field values that are valid for their PIC. On letters in a numeric field, where a
   mainframe program would normally abend, six of them behave differently from GnuCOBOL.
 - Uploaded programs that use CICS, DB2, IMS or MQ do not run yet.
-- 13 of the 44 CardDemo programs have a Python translation, so only those have a parity check. Only the interest
-  calculator has translations in other languages, and we wrote those too.
+- The 30 online, DB2, IMS and MQ translations follow the COBOL paragraph by paragraph and call the same stand-in as the
+  original, so a mistake in the stand-in would not show in parity. They are not idiomatic Python. On some fields that
+  hold no valid number, random probes still found moves and comparisons where our Python rules differ from GnuCOBOL.
+- Only the interest calculator has translations in other languages, and we wrote those too.
 - Convert code takes one source file in its language's standard library. COBOL can bring copybooks, and works on files or
   on what is typed and printed; the 31 CardDemo programs that use CICS, DB2, IMS or MQ, or run only inside another
   program, are recognised but not converted. Missing files and failing file operations are not part of its tests.

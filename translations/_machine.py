@@ -13,6 +13,7 @@ from functools import lru_cache
 
 NEG = {c: i for i, c in enumerate(b"}JKLMNOPQR")}
 POS = {c: i for i, c in enumerate(b"{ABCDEFGHI")}
+SIGNS = {*NEG, *POS}
 TODAY = datetime.date(2022, 7, 18)  # the date every run is pinned to
 MAX_STEPS = 3_000_000               # fields looked up before a program counts as never ending
 
@@ -275,15 +276,53 @@ class Ref:
             for d in nibbles[:-1]:
                 n = n * 10 + d
             return -n if nibbles[-1] == 13 else n
-        sign, last = 1, raw[-1]
-        if it.signed and last in NEG:
-            sign, last = -1, 48 + NEG[last]
-        elif it.signed and last in POS:
-            last = 48 + POS[last]
         n = 0
-        for b in (*raw[:-1], last):
+        for b in self.chars:
             n = n * 10 + b - 48
-        return sign * n
+        return -n if self.negative else n
+
+    @property
+    def negative(self) -> bool:
+        """Whether a DISPLAY or packed number carries a minus sign, whatever its other bytes are."""
+        if self.item.kind == "P":
+            return self.buf[self.at + self.size - 1] & 15 == 13
+        return self.item.signed and self.buf[self.at + self.size - 1] in NEG
+
+    @property
+    def chars(self) -> bytes:
+        """The digits of a DISPLAY or packed number without its sign, whatever its bytes are. A last DISPLAY byte that is
+        no sign counts as the digit in its low half, or 0; a space stays one."""
+        raw = self.raw
+        if self.item.kind == "P":
+            return bytes(48 + n for b in raw for n in (b >> 4, b & 15))[:-1][-self.item.digits:]
+        if not self.item.signed or raw[-1] == 32:
+            return raw
+        low = raw[-1] & 15 if raw[-1] & 15 < 10 else 0
+        return raw[:-1] + bytes([48 + NEG.get(raw[-1], POS.get(raw[-1], low))])
+
+    def settle(self) -> None:
+        """GnuCOBOL takes the sign out of a DISPLAY number to read it and puts it back after: a byte that was no sign is one
+        from then on. Comparing two numbers, IS NUMERIC and a move to a field of the same shape leave it alone."""
+        if self.kind == "9" and self.item.signed and self.buf[self.at + self.size - 1] not in SIGNS:
+            digit = self.chars[-1]
+            self.buf[self.at + self.size - 1] = b"{ABCDEFGHI"[digit - 48 if digit != 32 else 0]
+
+    @property
+    def calculated(self) -> int:
+        """The number as arithmetic sees it. Bytes that are not digits can take it below zero, and 64 bits then wrap around.
+        The spare half byte in front of a packed number with an even number of digits does not count."""
+        if self.item.kind == "P" and self.item.digits % 2 == 0:
+            n = self.unscaled
+            pad = (self.buf[self.at] >> 4) * 10 ** self.item.digits
+            return n + pad if self.negative else n - pad
+        if self.item.kind != "9":
+            return self.unscaled
+        n = 0
+        for b in self.chars.lstrip(b" 0") or self.chars[-1:]:
+            n = n * 10 + b - 48
+        self.settle()
+        n = n % (1 << 64) if n < 0 else n
+        return -n if self.negative else n
 
     def store_unscaled(self, n: int, negative: bool | None = None) -> None:
         it = self.item
@@ -310,11 +349,10 @@ class Ref:
         if not self.numeric:
             return self.raw
         it = self.item
-        if it.kind == "9":
-            raw = self.raw
-            if it.signed and (raw[-1] in NEG or raw[-1] in POS):
-                raw = raw[:-1] + bytes([48 + NEG.get(raw[-1], POS.get(raw[-1], 0))])
-            return raw
+        if it.kind in "9P":
+            text = self.chars
+            self.settle()
+            return text
         return str(abs(self.unscaled) % 10 ** it.digits).rjust(it.digits, "0").encode()
 
     def shown(self) -> str:
@@ -363,9 +401,18 @@ class Ref:
 def number(x):
     if isinstance(x, Ref):
         if not x.numeric:
-            return _digits(x.raw, 38, 0)[0]
-        return Decimal(x.unscaled).scaleb(-x.item.scale) if x.item.scale else x.unscaled
+            return _text_number(x.raw)
+        return Decimal(x.calculated).scaleb(-x.item.scale) if x.item.scale else x.calculated
     return 0 if isinstance(x, Fig) else x
+
+
+def value_of(x):
+    """The whole number a comparison and ADD see: every half byte as it is, where a calculation differs (Ref.calculated)."""
+    return x.unscaled if isinstance(x, Ref) and x.numeric and not x.item.scale else number(x)
+
+
+def _scale(x) -> int:
+    return x.item.scale if isinstance(x, Ref) else 0
 
 
 def _is_number(x) -> bool:
@@ -386,12 +433,12 @@ def compare(a, b) -> int:
         return -compare(b, a)
     if isinstance(b, Fig):
         if b is ZEROS and _is_number(a):
-            a, b = number(a), 0
+            a, b = value_of(a), 0
         else:
-            a = a.raw if isinstance(a, (Ref, Fig)) else _bytes(a)
+            a = a.raw if isinstance(a, Fig) or (isinstance(a, Ref) and a.kind != "9") else _bytes(a)
             b = b.fill(len(a))
     elif _is_number(a) and _is_number(b):
-        a, b = number(a), number(b)
+        a, b = (value_of(a), value_of(b)) if not _scale(a) and not _scale(b) else (number(a), number(b))
     else:
         a, b = _bytes(a), _bytes(b)
         n = max(len(a), len(b))
@@ -402,58 +449,63 @@ def compare(a, b) -> int:
 # ── MOVE and the statements that store ────────────────────────────────────────
 
 def _digits(raw: bytes, digits: int, scale: int) -> tuple[int, bool]:
-    """(unscaled number, negative) of text moved to a number, the way cob_move does it: text that is not one gives 0."""
+    """(unscaled number, negative) of text moved to a number, the way cob_move does it. Text that is not one gives 0, but
+    only the part it reads counts: it skips to the digits that fit, and stops as soon as the number is full."""
     s = raw.decode("latin-1").lstrip(" \t\n\r\f\v")
     negative = s[:1] == "-"
     s = s[1:] if s[:1] in ("+", "-") else s
     whole, fraction, dots = "", "", 0
-    before = sum(c.isdigit() and c < "\x80" for c in s.split(".")[0])
+    before = sum("0" <= c <= "9" for c in s.split(".")[0])
     skip = max(0, before - (digits - scale))
+    before -= skip
     for c in s:
-        if "0" <= c <= "9":
+        if len(whole) >= before and len(fraction) >= scale:
+            break
+        if skip:
+            skip -= "0" <= c <= "9"
+        elif "0" <= c <= "9":
             if dots:
                 fraction += c
-            elif skip:
-                skip -= 1
             else:
                 whole += c
-            if dots and len(fraction) >= scale:
-                break
         elif c == ".":
             dots += 1
             if dots > 1:
                 return 0, False
-            if not scale:
-                break
         elif c not in " \t\n\r\f\v,":
             return 0, False
     return int((whole + fraction[:scale].ljust(scale, "0")) or 0), negative
 
 
+def _text_number(raw: bytes) -> Decimal | int:
+    """Text used as a number anywhere but in a DISPLAY field: GnuCOBOL reads it into 38 digits, half of them decimals."""
+    n, negative = _digits(raw, 38, 19)
+    n = Decimal(-n if negative else n).scaleb(-19)
+    return int(n) if n == int(n) else n
+
+
 def _edit(value, item: Item) -> bytes:
     """A number through an edited picture: Z, 9, floating + and -, a fixed sign, comma and point."""
     pic, scale = item.pic, item.scale
-    n = int(abs(Decimal(value)).scaleb(scale).to_integral_value(ROUND_DOWN))
     signs = [c for c in pic if c in "+-"]
     floating = len(signs) > 1
-    places = sum(c in "9Z*" for c in pic) + (len(signs) - 1 if floating else 0)
-    n %= 10 ** places
-    text, negative = str(n).rjust(places, "0"), value < 0 and n != 0
+    places = sum(c in "9Z*+-" for c in pic)  # the place of the sign takes a digit too, which is not shown
+    if isinstance(value, Ref) and value.numeric and value.kind in "9P":  # character by character, whatever the bytes are
+        text, shift, negative = value.text.decode("latin-1"), scale - value.item.scale, value.negative
+        text = (text + "0" * shift if shift >= 0 else text[:shift]).rjust(places, "0")[-places:]
+    else:
+        value = number(value)
+        text = str(int(abs(Decimal(value)).scaleb(scale).to_integral_value(ROUND_DOWN)) % 10 ** places).rjust(places, "0")
+        negative = value < 0
+    negative = negative and text.strip("0") != ""
     sign = "-" if negative else "+" if "+" in signs else " "
-    out, i, started, seen_sign, last = [], 0, False, False, None
+    out, i, started, seen_sign = [], 0, False, False
     for c in pic:
         if c in "+-":
-            if not seen_sign:
-                seen_sign = True
-                out.append("" if floating else sign)
-                if floating:
-                    out[-1] = " "
-                    last = len(out) - 1
-                continue
             d, i = text[i], i + 1
             started = started or d != "0"
-            out.append(d if started else " ")
-            last = last if started else len(out) - 1
+            out.append(d if started and seen_sign else " " if floating else sign)
+            seen_sign = True
         elif c in "Z9*":
             d, i = text[i], i + 1
             started = started or d != "0" or c == "9"
@@ -465,9 +517,12 @@ def _edit(value, item: Item) -> bytes:
             out.append(".")
         else:
             out.append(" " if c == "B" else c)
+    if "." in pic:
+        point = pic.index(".") + 1
+        out[point:] = ["0" if c in " ." or c > "9" else c for c in out[point:]]
     if floating:
-        out[last] = sign
-    return "".join(out).encode()
+        out[max(i for i, c in enumerate(out) if c == " ")] = sign
+    return "".join(out).encode("latin-1")
 
 
 def _put(ref: Ref, raw: bytes) -> None:
@@ -491,27 +546,50 @@ def move(value, *targets: Ref) -> None:
             store_moved(value, t)
         elif t.kind == "E":
             if not _is_number(value):
-                n, negative = _digits(_bytes(value), 38, t.item.scale)
-                value = Decimal(-n if negative else n).scaleb(-t.item.scale)
-            t.raw = _edit(number(value), t.item)
+                value = _text_number(_bytes(value))
+            t.raw = _edit(value, t.item)
         else:
             _put(t, _bytes(value))
 
 
 def store_moved(value, t: Ref) -> None:
     it = t.item
-    if isinstance(value, Ref) and value.kind == "9" and it.kind == "9":  # digit for digit, whatever the bytes are
+    kind = value.kind if isinstance(value, Ref) and value.numeric else ""
+    same = kind and (it.digits, it.scale, it.signed) == (value.item.digits, value.item.scale, value.item.signed)
+    if same and kind == it.kind:
+        t.raw = value.raw
+    elif kind and kind in "9P" and it.kind == "9":  # digit for digit, whatever the bytes are
         text, shift = value.text, it.scale - value.item.scale
         text = text + b"0" * shift if shift >= 0 else text[:shift]
         text = text[-it.digits:].rjust(it.digits, b"0")
-        negative = value.item.signed and value.raw[-1] in NEG
-        if it.signed and 48 <= text[-1] < 58:
-            text = text[:-1] + bytes([(b"}JKLMNOPQR" if negative else b"{ABCDEFGHI")[text[-1] - 48]])
+        text, negative = text.replace(b" ", b"0"), value.negative
+        if it.signed:
+            digit = text[-1] - 48 if 48 <= text[-1] < 58 else 0
+            text = text[:-1] + bytes([(b"}JKLMNOPQR" if negative else b"{ABCDEFGHI")[digit]])
         t.raw = text
+    elif kind == "9" and it.kind == "P":
+        text, shift = value.text, it.scale - value.item.scale
+        text = (text + b"0" * shift if shift >= 0 else text[:shift])[-it.digits:].rjust(it.digits, b"0")
+        out, at = bytearray(t.size), 2 * t.size - 1 - it.digits
+        for i, c in enumerate(text, at):  # a byte that is no digit spills into the half beside it
+            d = 0 if c == 32 else c - 48
+            out[i // 2] |= d & 255 if i % 2 else d << 4 & 255
+        out[-1] = out[-1] & 240 | (13 if value.negative and it.signed else 12 if it.signed else 15)
+        t.raw = bytes(out)
+    elif kind == "9" and it.kind in "BN":
+        n, shift = 0, it.scale - value.item.scale
+        text = value.text
+        text = text + b"0" * shift if shift >= 0 else text[:shift]
+        for c in text:
+            n = n * 10 + c - 48
+        n = -n if value.negative and it.signed else n
+        t.raw = (n % (1 << 8 * t.size)).to_bytes(t.size, "big" if it.kind == "B" else "little")
     elif _is_number(value):
         store(value, t)
+    elif it.kind != "9":
+        store(_text_number(_bytes(value)), t)
     else:
-        n, negative = _digits(_bytes(value), 38 if it.kind != "9" else it.digits, it.scale)
+        n, negative = _digits(_bytes(value), it.digits, it.scale)
         t.store_unscaled(n, negative)
 
 
@@ -528,12 +606,12 @@ def store(value, *targets: Ref) -> None:
 
 def add(value, *targets: Ref) -> None:
     for t in targets:
-        store(number(t) + number(value), t)
+        store((value_of(t) if t.kind == "P" else number(t)) + value_of(value), t)
 
 
 def subtract(value, *targets: Ref) -> None:
     for t in targets:
-        store(number(t) - number(value), t)
+        store((value_of(t) if t.kind == "P" else number(t)) - value_of(value), t)
 
 
 def divide(value, by, quotient: Ref, remainder: Ref) -> None:

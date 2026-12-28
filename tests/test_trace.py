@@ -99,7 +99,7 @@ def test_failures_groups_repeats_and_points_into_the_translation():
     assert code[a - 1].startswith("def monthly_interest") and "round(" in code[b - 1]
 
 
-def test_coverage_and_trace_before_any_test(client):  # noqa: F811
+def test_coverage_and_trace_before_any_test(client, monkeypatch):  # noqa: F811
     c = client.get("/api/modules/CBACT04C/coverage").json()
     assert (c["tests"], c["line_pct"]) == (0, None)
     t = client.get("/api/modules/CBACT04C/trace").json()
@@ -107,6 +107,8 @@ def test_coverage_and_trace_before_any_test(client):  # noqa: F811
     assert t["line_status"] == {} and t["failing"] == [] and t["parity"] is None and t["translation"]["mappings"]
     assert client.get("/api/modules/NOPE/trace").status_code == 404
     assert client.get("/api/modules/CBACT04C/trace", params={"translation": "x"}).status_code == 400
+    assert client.get("/api/modules/COSGN00C/trace").json()["translation"]["mappings"]
+    monkeypatch.delitem(TRANSLATIONS, "COSGN00C")  # a program nobody translated
     assert client.get("/api/modules/COSGN00C/trace").json()["translation"] is None
 
 

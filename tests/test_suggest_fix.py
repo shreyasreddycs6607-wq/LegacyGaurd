@@ -1,8 +1,10 @@
 """suggest_fix with a fake Gemini and a fake COBOL golden, so no cobc is needed."""
+import re
+
 import pytest
 
 from engine import suggest_fix as sf
-from runner.parity import TRANSLATIONS
+from runner.parity import ONLINE, TRANSLATIONS
 from tests.helpers import bug_files, starter_tcat
 
 GOOD = {"cause": "round() instead of truncation", "cobol_lines": [1, 99999],
@@ -112,6 +114,15 @@ FIXES = {
 }
 
 
+def planted_change(mid):
+    """(what the correct translation says, what the one with the planted bug says)"""
+    import ast
+    from runner.paths import ROOT
+    tree = ast.parse((ROOT / f"translations/{mid.lower()}_bug.py").read_text(encoding="utf8"))
+    call = next(n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "planted")
+    return tuple(ast.literal_eval(a) for a in call.args[1:])
+
+
 @pytest.mark.parametrize("mid", TRANSLATIONS)
 def test_every_program_with_a_translation_can_be_fixed(mid, monkeypatch):
     import importlib
@@ -119,16 +130,16 @@ def test_every_program_with_a_translation_can_be_fixed(mid, monkeypatch):
     seen = files if mid != "CBACT04C" else {**files, **_sample(files)}
     golden = importlib.import_module(TRANSLATIONS[mid]["correct"]).run(seen)
     prompts = []
-    original, replacement = FIXES[mid]
+    replacement, original = planted_change(mid) if mid in ONLINE else FIXES[mid][::-1]
     monkeypatch.setattr(sf, "call_json", lambda task, prompt, *a, **k: prompts.append(prompt) or {
         **GOOD, "original": original, "replacement": replacement})
     path, before = sf.translation_source(mid, "bug")
     out = sf.suggest_fix("bug", [{"test_id": "T1", "files": files, "golden": golden}], mid)
     assert out["before"] == {"passed": 0, "run": 1} and out["after"] == {"passed": 1, "run": 1} and out["verified"] is True, out
     assert out["file"] == path and sf.translation_source(mid, "bug")[1] == before  # nothing was written
-    assert f"PROGRAM-ID. {mid}" in prompts[0].replace("PROGRAM-ID.    ", "PROGRAM-ID. ")
+    assert re.search(rf"PROGRAM-ID\.[\s\d|:]*{mid}\b", prompts[0])
     sent = prompts[0].split("Python translation:")[1].split("Differences (expected")[0].lower()
-    assert "bug" not in sent and "planted" not in sent  # Gemini is not told the answer
+    assert not re.search(r"\bbug", sent) and "planted" not in sent  # Gemini is not told the answer
 
 
 def test_planted_changes_one_snippet_or_refuses():

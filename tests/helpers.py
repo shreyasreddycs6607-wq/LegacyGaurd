@@ -46,4 +46,15 @@ def bug_files(mid: str) -> dict:
         first = next(r for r in t if r[:16] == xs[0][:16])
         return {"TRNXFILE": [first[:16] + f"{i:016d}" + first[32:] for i in range(12)] + [r for r in t if r[:16] == xs[1][:16]],
                 "XREFFILE": xs}
+    from runner.parity import ONLINE, TRANSLATIONS, check
+    if mid in ONLINE:  # LegacyGuard's own tests, until one shows the bug
+        import importlib
+        from engine.generate import encode_inputs
+        from engine.layout_inputs import layout_tests
+        ok = importlib.import_module(TRANSLATIONS[mid]["correct"])
+        for t in layout_tests(mid):
+            files = encode_inputs(t["inputs"], mid)
+            if check("bug", [{"test_id": "T", "files": files, "golden": ok.run(files)}], mod=mid)["tests_passed"] == 0:
+                return files
+        raise LookupError(f"no automatic test shows the planted bug of {mid}")
     return {}

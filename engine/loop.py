@@ -17,7 +17,7 @@ from runner.build import CompileError
 from runner.codec import decode, fmt
 from runner.copybook import layout
 from runner.mutate import catchers, source_of, try_code
-from runner.parity import MASKED, comparable, translations_for
+from runner.parity import ONLINE, MASKED, comparable, translations_for
 from runner.paths import IO_FAULT
 from runner.run import run_test
 
@@ -211,7 +211,7 @@ def run(job: dict | None = None, quiet: bool = False, translation_code: str | No
         """Change the translation one operator at a time and look for tests that notice. First among the records
         already tried above, then (ask) by asking the model for inputs. A test is kept only if it notices a change
         that no earlier test noticed. GnuCOBOL still decides every expected output."""
-        found = catchers(mid, comparable(cases))
+        found = catchers(mid, comparable(cases), first=True)
         left = {i: m for i, m in found.items() if not m["caught_by"]}
         if not found:  # nothing to change in the translation, so nothing can rank the boundary records: keep them all
             for t, r in spare:
@@ -371,7 +371,9 @@ def run(job: dict | None = None, quiet: bool = False, translation_code: str | No
                 log("Nothing new. Asking once more, with what the program said to these inputs.")
             else:
                 idle = 0
-        if config.MUTATION_ROUNDS and translations_for(mid) and comparable(cases):
+        # Not for the online programs: they have up to a thousand possible changes, and looking for tests that notice them
+        # made a run five times as long. Their mutation score is on the Parity screen.
+        if config.MUTATION_ROUNDS and mid not in ONLINE and translations_for(mid) and comparable(cases):
             mutation_step(ask=stop not in ("quota", "replay_miss"))
         if translation_code is not None:
             from runner.parity import check_code
