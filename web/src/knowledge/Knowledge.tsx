@@ -121,7 +121,7 @@ export default function Knowledge() {
   }
   function inspect(ref: Ref) {
     setSource(ref)
-    requestAnimationFrame(() => document.getElementById('ki-source')?.scrollIntoView({ block: 'nearest' }))
+    requestAnimationFrame(() => document.getElementById('ki-source')?.scrollIntoView({ block: 'center' }))
   }
   function showHistory(key: string) {
     run(async () =>
@@ -441,7 +441,7 @@ export default function Knowledge() {
             {tab === 1 && <Explorer s={s} inspect={inspect} review={review} />}
             {tab === 2 && (
               <>
-                <Workflow s={s} inspect={inspect} review={review} />
+                <Workflow key={s.project_id + s.source_revision} s={s} inspect={inspect} review={review} />
                 <Panel
                   title="Decision table & paths"
                   actions={<Button onClick={() => download(project + '.mmd', diagram(s))}>Export Mermaid</Button>}
@@ -925,9 +925,12 @@ export default function Knowledge() {
   )
 }
 function snippet(s: State, ref: Ref) {
+  // A single line says little on its own, so a short piece comes with the lines around it.
+  const around = ref.end_line - ref.start_line < 3 ? 3 : 0
+  const from = Math.max(1, ref.start_line - around)
   return s.files[ref.file_id]
     .split('\n')
-    .slice(ref.start_line - 1, ref.end_line)
-    .map((l, i) => String(ref.start_line + i).padStart(4) + '  ' + l)
+    .slice(from - 1, ref.end_line + around)
+    .map((l, i) => (around && from + i >= ref.start_line && from + i <= ref.end_line ? '> ' : '  ') + String(from + i).padStart(4) + '  ' + l)
     .join('\n')
 }

@@ -5,6 +5,7 @@ export type Node = {
   kind: string
   source_refs: Ref[]
   parent?: string
+  program_id?: string
   missing?: boolean
   pic?: string
   value?: string
@@ -49,7 +50,7 @@ export type Rule = {
   constants?: Constant[]
   category?: string
   source_refs: Ref[]
-  arms?: { label: string; action: string }[]
+  arms?: { label: string; action: string; start_line?: number | null; end_line?: number | null }[]
   tests: { test_id: string; comparison_status: string; differences: unknown[] }[]
   mappings: { target_file: string; start_line: number; end_line: number }[]
   notes?: { kind: string; text: string; actor: string }[]

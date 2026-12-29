@@ -19,6 +19,9 @@ The app opens with a sign-in page (`web/src/SignIn.tsx`). The signed-in ID is wr
 
 Signing out, and "About and settings" (models, key loaded or not, calls today), are at the bottom of the menu.
 
+Knowledge, Business model, shows a program as numbered steps in plain words. The words come from fixed patterns
+(`web/src/knowledge/plain.ts`), not from AI; a statement that no pattern covers is shown as its COBOL. A click opens the code there.
+
 A redesign with seven sections was tried on 29 Dec 2026 and taken back the same day. It is in the git history at `d617322`.
 
 ## Known limits
