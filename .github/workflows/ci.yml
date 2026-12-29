@@ -7,7 +7,8 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: newer Ubuntu versions bring GnuCOBOL 3.2, and everything here is verified on 3.1.2.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -15,7 +16,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gnucobol3 gcc libc6-dev
-          cobc --version
+          cobc --version | head -n 1 | grep -F "3.1.2"
 
       # The runner already has Java, Go, Rust, C, C++ and .NET. TypeScript runs directly on Node 22.18 or later.
       - uses: actions/setup-node@v4

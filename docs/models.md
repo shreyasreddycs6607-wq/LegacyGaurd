@@ -56,3 +56,22 @@ suggests inputs. Default model is `gpt-5-nano` (`LG_OPENAI_MODEL` to change it);
 account's available models first (`GET https://api.openai.com/v1/models`), since not every key can
 see every model id. Prices in `engine/config.py` are a placeholder - fill them from OpenAI's pricing
 page before relying on the cost figures in eval/.
+
+## How the app calls Gemini
+
+**Suggested fixes, measured live on 22 Dec 2026** (one call per program, one failing test each, planted-bug copies with
+comments removed): `gemini-3.5-flash` fixed 10 of 12, and the re-run verified those 10. Its patches for CBIMPORT and
+CBSTM03A ran but still differed, and were reported as not verified. An answer took 28 to 208 seconds. With
+`gemini-3.1-flash-lite` (about 5 seconds), CBACT04C was fixed and verified on its 14 accepted tests; for CBTRN02C it quoted
+code that is not in the file, so the patch was refused. A patch that does not pass now gets one retry, in which the model
+sees what still differed. Tried again that way, CBIMPORT was fixed and verified (65 seconds); CBSTM03A still was not, after two attempts.
+
+The defaults in `engine/config.py` are `gemini-3.5-flash` (analysis) and `gemini-3.1-flash-lite`
+(generation), both checked live on 22 Dec. The demo server sets its own values through `.env` or the
+Render environment settings.
+
+Every call goes through `engine/gemini_client.py`. It keeps a disk cache in `cache/`, supports replay mode
+(`LG_REPLAY=1`), retries 429 and 5xx errors four times with exponential backoff and jitter (or for as long as the free tier's per-minute
+limit asks), and logs each call
+to the `gemini_calls` table in `data/legacyguard.db`. The API key stays in the server's `.env`. It is never
+logged, returned by the API or shown in the UI. Only open-source CardDemo code is sent to the free tier.

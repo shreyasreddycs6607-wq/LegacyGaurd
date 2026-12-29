@@ -9,7 +9,7 @@ Use the existing environment. In WSL, from the repository root, use the normal p
 ```sh
 source ~/lg-venv/bin/activate
 python -m pip install -r requirements.txt
-bash run_api.sh
+bash scripts/run_api.sh
 ```
 
 In a second terminal run `cd web`, then `npm ci` if dependencies are absent, then `npm run dev`. Open [Knowledge](http://localhost:5173/knowledge). Use live API mode. VITE_API_BASE defaults to http://localhost:8000. No new required packages, lockfile changes, keys or infrastructure. The existing Gemini configuration is optional for bundled sample explanations. Set LG_DOMAIN_MODEL to a trained JSON path before starting the server to use local classification.

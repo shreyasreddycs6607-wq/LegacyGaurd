@@ -65,12 +65,14 @@ GnuCOBOL, produces the EXPECTED OUTPUTS. Gemini never decides expected outputs.
 
 ## Layout
 ```
-runner/        harness/*.cob, build.py, run.py, copybook.py, codec.py, branches.py, coverage.py, parity.py
-engine/        config.py, gemini_client.py, ollama_client.py, openai_client.py, analyze.py, generate.py, loop.py, baseline.py, prompts/
-api/           main.py
-web/           React app
-samples/       CBACT04C.cbl, cpy/, data/, LICENSE-CardDemo
-translations/  cbact04c.py (correct), cbact04c_bug.py (round() instead of truncation)
+runner/        COBOL parser, builds and runs, coverage, parity, planted bugs; harness/*.cob
+engine/        Gemini calls, test generation, repair loop; knowledge/ (rules, search), pipeline/ (Modernize)
+api/           main.py, pipeline.py, knowledge.py, signin.py, report_pdf.py
+web/           React app: src/SignIn.tsx, src/App.tsx (menu, routes), src/screens/, src/knowledge/; where every feature is: docs/feature-map.md
+samples/       the 44 CardDemo programs, cpy/, data/, pipeline/, LICENSE-CardDemo
+datasets/      enterprise_samples/ (made-up companies), evaluation_only/ (answers: never read by the app)
+translations/  <id>.py (correct), <id>_bug.py (planted bug), other languages
 eval.py        evaluation script; writes eval/results.json and eval/results.md
-docs/          contracts.md, checklist.md, models.md
+scripts/       setup_wsl.sh, run_api.sh
+docs/          README.md is the index; contracts.md, checklist.md, models.md, architecture.md; archive/ holds old notes
 ```

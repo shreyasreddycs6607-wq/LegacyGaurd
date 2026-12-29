@@ -139,7 +139,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
   try {
     res = await fetch(API_BASE + path, init)
   } catch {
-    throw new ApiError('network', `Cannot reach the LegacyGuard API at ${API_BASE}. Start it with "bash run_api.sh" in WSL.`)
+    throw new ApiError('network', `Cannot reach the LegacyGuard API at ${API_BASE}. Start it with "bash scripts/run_api.sh" in WSL.`)
   }
   const data = await res.json().catch(() => null)
   if (res.status === 401 && data?.error === 'sign_in' && path !== '/api/session') dispatchEvent(new Event(SIGNED_OUT))

@@ -4,7 +4,7 @@ The app opens with a sign-in page (`web/src/SignIn.tsx`). The signed-in ID is wr
 
 | Menu | Address | What it holds |
 | --- | --- | --- |
-| Load module | `/` | upload, all 44 CardDemo programs, program card, facts and news, CobolBot |
+| Load module | `/` | upload, all 44 CardDemo programs, program card, CobolBot |
 | Analysis | `/analysis` | what each paragraph, branch and file does |
 | Generate tests | `/generate` | test inputs, the repair loop, a test written by hand |
 | Review | `/review` | accept, reject or change each test |

@@ -3,8 +3,7 @@ web/dist
 .env
 build
 cache
-data/*.db
-data/creation_code.txt
+/data
 __pycache__
 .git
 datasets/evaluation_only
