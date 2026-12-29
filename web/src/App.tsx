@@ -38,14 +38,14 @@ export default function App() {
         <Link to="/" className="h-14 shrink-0 px-6 flex items-center gap-4 md:border-b border-side-line whitespace-nowrap">
           <Logo className="w-7 h-6" /><span className="font-brand text-[17px] tracking-wide text-[#f8f0ea]">LEGACY GUARD</span>
         </Link>
-        <div className="flex md:block md:flex-1 md:min-h-0 overflow-auto [scrollbar-width:none] md:px-2.5 md:py-3">
+        <div className="flex md:block md:flex-1 md:min-h-0 overflow-auto [scrollbar-width:none] md:px-2.5 md:py-3 md:short:py-2">
           <p className="hidden md:block text-[11px] font-semibold tracking-[0.12em] pb-2">WORKFLOW</p>
           {/* A narrow window shows only the start of this row, so Modernize comes first there */}
           <div className="md:hidden">{modernize}</div>
-          <ol className="flex md:block md:space-y-1">
+          <ol className="flex md:block md:space-y-1 md:short:space-y-0">
             {steps.map((st) => <li key={st.to}><Step {...st} /></li>)}
           </ol>
-          <div className="flex md:block md:space-y-1 md:mt-1.5 md:pt-1.5 md:border-t border-side-line">
+          <div className="flex md:block md:space-y-1 md:short:space-y-0 md:mt-1.5 md:pt-1.5 md:border-t border-side-line">
             <Step to="/trace" label="Line by line" proof="Coverage in the source" square />
             <Step to="/knowledge" label="Knowledge" proof="Rules, risk, search" square />
             <Step to="/portfolio" label="All programs" proof={s.modules.length ? `${s.modules.length} programs` : 'CardDemo and yours'} square />
@@ -54,7 +54,7 @@ export default function App() {
             <Step to="/activity" label="Activity" proof="Who did what, and when" square />
           </div>
         </div>
-        <div className="md:border-t border-side-line px-4 py-2 md:py-3.5 space-y-2.5">
+        <div className="md:border-t border-side-line px-4 py-2 md:py-3.5 md:short:py-2 space-y-2.5 md:short:space-y-1.5">
           <p className="hidden md:flex justify-between text-xs"><span>Engine</span><span className="font-mono text-[#f8f0ea]">{s.health ? `GnuCOBOL ${s.health.cobc_version.replace(/^cobc \(GnuCOBOL\) /, '').replace(/\.0$/, '')}` : '-'}</span></p>
           {me.id && <p className="flex justify-between gap-3 text-sm"><b className="text-[#f8f0ea] truncate" title="Signed in as">{me.id}</b><button onClick={me.signOut} className="underline whitespace-nowrap hover:text-white">Sign out</button></p>}
           <button onClick={() => setAbout(true)} className="w-full h-8 px-3 rounded-md border border-side-line text-left text-sm font-medium text-[#f8f0ea] whitespace-nowrap hover:bg-side-on">About and settings</button>
@@ -91,11 +91,11 @@ export default function App() {
 function Step({ to, label, proof, done, square, within }: { to: string; label: string; proof: string; done?: boolean; square?: boolean; within?: boolean }) {
   return (
     <NavLink to={to} end={!within} className={({ isActive }) =>
-      `flex items-start gap-3 px-3 py-2 whitespace-nowrap rounded-md border-l-[3px] ${isActive ? 'bg-side-on border-accent text-white' : 'border-transparent hover:bg-side-on'}`}>
+      `flex items-start gap-3 px-3 py-2 md:short:py-1 whitespace-nowrap rounded-md border-l-[3px] ${isActive ? 'bg-side-on border-accent text-white' : 'border-transparent hover:bg-side-on'}`}>
       {({ isActive }) => <>
         <span className={`w-2.5 h-2.5 mt-1 shrink-0 border-[1.5px] ${square ? 'rounded-[2px]' : 'rounded-full'} ${isActive ? 'bg-accent border-accent' : `border-current ${done ? 'bg-current' : ''}`}`}
           {...(done == null ? { 'aria-hidden': true } : { role: 'img', 'aria-label': done ? 'done' : 'not done' })} />
-        <span className="min-w-0"><span className={`block text-[15px] leading-5 ${isActive ? 'font-semibold' : 'font-medium'}`}>{label}</span><span className="hidden md:block text-xs leading-4 mt-0.5 text-side-text truncate max-w-48" title={proof}>{proof}</span></span>
+        <span className="min-w-0"><span className={`block text-[15px] leading-5 ${isActive ? 'font-semibold' : 'font-medium'}`}>{label}</span><span className={`hidden md:block text-xs leading-4 mt-0.5 md:short:mt-0 text-side-text truncate max-w-48 ${square ? 'md:short:hidden' : ''}`} title={proof}>{proof}</span></span>
       </>}
     </NavLink>
   )
