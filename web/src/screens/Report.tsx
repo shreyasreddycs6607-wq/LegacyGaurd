@@ -22,7 +22,7 @@ export default function Report() {
     <div className="px-4 lg:px-7 py-7 space-y-6 max-w-[1240px]">
       <header className="flex items-end gap-x-6 gap-y-3 flex-wrap">
         <div className="flex-1 basis-[28rem]">
-          <h1 className="text-3xl leading-tight">Program report</h1>
+          <h1 className="text-[2.4rem] leading-tight">Evaluation & Run Report</h1>
           <p className="text-base text-muted mt-1">{ready ? `Same module (${moduleRef.id}), three ways to get tests, all measured on GnuCOBOL.` : `The tests of ${moduleRef.id}, measured on GnuCOBOL.`}</p>
         </div>
         <div className="flex flex-wrap gap-2.5">

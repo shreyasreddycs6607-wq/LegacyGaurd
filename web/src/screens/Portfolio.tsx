@@ -19,14 +19,14 @@ export default function Portfolio() {
   useEffect(load, [])
   const counts = useMemo(() => (rows ?? []).reduce<Record<string, number>>((c, r) => ({ ...c, [r.status]: (c[r.status] ?? 0) + 1 }), {}), [rows])
   const shown = (rows ?? []).filter((r) => filter === 'all' || r.status === filter)
-  const open = (id: string) => { s.selectModule(id); nav('/programs') }
+  const open = (id: string) => { s.selectModule(id); nav('/') }
 
   return (
     <div className="px-4 lg:px-7 py-7 space-y-6 max-w-[1240px]">
       <header className="flex items-end gap-x-6 gap-y-3 flex-wrap">
         <div className="flex-1 basis-[28rem]">
-          <h1 className="text-3xl leading-tight">All programs compared</h1>
-          <p className="text-base text-muted mt-1">Coverage, verification and calls across the AWS CardDemo programs.</p>
+          <h1 className="text-[2.4rem] leading-tight">Portfolio: every program at once</h1>
+          <p className="text-base text-muted mt-1">Coverage, parity and calls across the AWS CardDemo programs.</p>
         </div>
         <div className="flex gap-2 flex-wrap" role="group" aria-label="Filter by status">
           {['all', 'ready', 'subroutine', 'unsupported', 'failed'].filter((k) => k === 'all' || counts[k]).map((k) => (

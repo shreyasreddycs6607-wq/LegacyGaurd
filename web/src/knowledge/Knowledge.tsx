@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { call, USE_FIXTURES } from '../api'
 import { Button, Panel, Chip } from '../ui'
 import { useStore } from '../store'
-import { knowledgeProject } from '../saved'
 import { useMe } from '../SignIn'
 import type { State, Rule, Ref, Doc, Result } from './types'
 import Explorer from './Explorer'
@@ -52,16 +51,15 @@ function diagram(s: State) {
   return lines.join('\n')
 }
 
-/** `start` is the tab to open with, `record` the project. Its saved record opens by itself, when there is one. */
-export default function Knowledge({ start = 0, record = '' }: { start?: number; record?: string }) {
+export default function Knowledge() {
   const store = useStore()
   const me = useMe()
-  const [project, setProject] = useState(() => record || localStorage.getItem('lg.knowledge') || store.currentId)
-  const [reviewer, setReviewer] = useState(() => localStorage.getItem('lg-engineer') ?? '')
+  const [project, setProject] = useState(() => localStorage.getItem('lg.knowledge') || store.currentId)
+  const [reviewer, setReviewer] = useState(me.id ?? '')
   const [files, setFiles] = useState<File[]>([])
   const [s, setState] = useState<State>()
-  const [tab, setTab] = useState(start)
-  const [id, setId] = useState(() => new URLSearchParams(window.location.search).get('rule') ?? '')
+  const [tab, setTab] = useState(0)
+  const [id, setId] = useState('')
   const [filter, setFilter] = useState('')
   const [term, setTerm] = useState('')
   const [source, setSource] = useState<Ref>()
@@ -105,10 +103,10 @@ export default function Knowledge({ start = 0, record = '' }: { start?: number; 
     setHistory('')
     setSource(undefined)
     setDoc(undefined)
-    knowledgeProject.set(next.project_id)
+    localStorage.setItem('lg.knowledge', next.project_id)
     if (next.source_revision !== s?.source_revision) {
-      setTab(s ? 0 : start)
-      if (s) setId('')
+      setTab(0)
+      setId('')
       setTerm('')
       setFilter('')
     }
@@ -179,23 +177,15 @@ export default function Knowledge({ start = 0, record = '' }: { start?: number; 
       setResults(Object.fromEntries(entries))
     })
   }
-  useEffect(() => {
-    let stop = false
-    if (!USE_FIXTURES)
-      call<State>('GET', path + '/analysis').then(
-        (x) => !stop && take(x),
-        () => {}, // nothing saved under this name yet: the screen offers to make it
-      )
-    return () => {
-      stop = true
-    }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (USE_FIXTURES) return <p className="p-8">Knowledge needs the live API. Disable fixture mode to continue.</p>
   return (
     <div className="ki p-4 md:p-7 max-w-[1500px] mx-auto space-y-5">
       <div className="flex flex-wrap justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-bold">Knowledge workspace</h1>
+          <div className="text-xs uppercase tracking-widest text-accent font-bold">
+            Source evidence / Engineer review
+          </div>
+          <h1 className="font-display text-3xl font-bold">Business knowledge</h1>
         </div>
         <label>
           Reviewer ID

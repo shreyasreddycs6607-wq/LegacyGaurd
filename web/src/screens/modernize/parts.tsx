@@ -1,5 +1,5 @@
-import { useMe } from '../../SignIn'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useMe } from '../../SignIn'
 import { Chip } from '../../ui'
 import type { Diff, Metrics } from './client'
 
@@ -60,10 +60,9 @@ export function Beside({ left, right, exact = true }: { left: string; right: str
   return <div className="grid lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-line border border-line rounded-md overflow-hidden">{col('Original (GnuCOBOL)', a, 'bg-pass-bg')}{col('Converted code (Python)', b, 'bg-fail-bg text-fail')}</div>
 }
 
-/** Code with line numbers; `mark` are line numbers to show in colour, `show` is the one to scroll to. */
-export function Code({ text, mark, label, tone = 'bg-warn-bg', show }: { text: string; mark?: (n: number) => boolean; label: string; tone?: string; show?: number }) {
-  const box = (el: HTMLPreElement | null) => { if (el && show && !el.dataset.shown) { el.dataset.shown = '1'; el.scrollTop = Math.max(0, (show - 4) * 20); el.scrollIntoView({ block: 'nearest' }) } }
-  return <pre ref={box} tabIndex={0} aria-label={label} className="font-mono text-[13px] leading-5 overflow-auto max-h-[40rem] py-2">{text.replace(/\n$/, '').split('\n').map((l, i) => (
+/** Code with line numbers; `mark` are line numbers to show in colour. */
+export function Code({ text, mark, label, tone = 'bg-warn-bg' }: { text: string; mark?: (n: number) => boolean; label: string; tone?: string }) {
+  return <pre tabIndex={0} aria-label={label} className="font-mono text-[13px] leading-5 overflow-auto max-h-[40rem] py-2">{text.replace(/\n$/, '').split('\n').map((l, i) => (
     <div key={i} className={`flex ${mark?.(i + 1) ? tone : ''}`}><span className="w-12 shrink-0 pr-3 text-right text-muted select-none">{i + 1}</span><span className="whitespace-pre pr-3">{l}</span></div>))}</pre>
 }
 

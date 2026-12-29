@@ -12,13 +12,13 @@ LegacyGuard was built for CODE RED '26, Niveus Solutions PS 01, "Verified AI Mod
 
 ## Finding your way around
 
-The app has seven sections: **Dashboard**, **Projects**, **Modernize**, **Knowledge**, **Reports**, **Settings** and **Activity**. Start a
-project, press **Start Modernization**, and it goes on until an engineer has to decide. Every part
-of a stage is always shown. [docs/feature-map.md](docs/feature-map.md) says where every feature is.
+After sign-in, the menu on the left has the six steps for one program (**Load module**, **Analysis**, **Generate tests**, **Review**,
+**Parity check**, **Report**) and below them **Line by line**, **Knowledge**, **All programs**, **Modernize**, **Convert code** and
+**Activity**. [docs/feature-map.md](docs/feature-map.md) says what each one holds.
 
 ## Where things stand
 
-All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Programs page (under Projects) lists each one with its status.
+All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lists each one with its status.
 
 - **13 batch programs run on GnuCOBOL**, end to end: analysis, test generation, review and report. Their files, keys and
   record layouts are read from each program's own `SELECT` and `FD` entries (`runner/programs.py`);
@@ -282,8 +282,7 @@ network and no view of the project. A container such as Render's cannot take the
 
 ### Modernizing a program step by step
 
-The Modernize section takes one COBOL program through five stages (Understand, Business rules, Convert, Test and verify, Review and
-finish). Behind them are 24 steps, from the source to an engineer's decision: rules and their
+The Modernize screen takes one COBOL program through 24 stages, from the source to an engineer's decision: rules and their
 review, conversion to Python that follows the approved rules, tests, both programs run side by side, diagnosis, corrected
 versions, new inputs, approval and seven Markdown documents. Every version, result and decision is kept, and a result is
 shown as out of date when something it was made from changed. It stops where an engineer has to decide.
@@ -299,7 +298,7 @@ both, and test results and accepted fixes go back to Knowledge. Details: [docs/p
 ### Sample companies
 
 `datasets/enterprise_samples/` holds three made-up companies (banking, payroll, insurance): COBOL programs, copybooks and
-policies. Choose one under Knowledge, or start a project with one of its programs under Modernize. The
+policies. Load one on the Knowledge screen, or start a project with one of its programs on the Modernize screen. The
 Policies tab compares the limits in the code with those in the policies. A difference waits for an engineer, and a decision
 never changes the program. The answers for scoring are in `datasets/evaluation_only/`, which the app does not read;
 `python eval_rules.py` measures the rule extraction and writes [eval/business_rules.md](eval/business_rules.md).

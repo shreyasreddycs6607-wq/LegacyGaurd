@@ -26,10 +26,10 @@ WORKFLOW = """1. Load module: pick one of the CardDemo programs, or upload a COB
 2. Analysis: the parser lists paragraphs, branches and line numbers; the AI model explains them.
 3. Generate tests: the AI model proposes test inputs for branches no test reaches yet. The original program, run on GnuCOBOL, gives every expected output.
 4. Review: read each test, then accept or reject it. You can edit the inputs, or write a test yourself.
-5. Behavior verification: the accepted tests run on a translation. "Correct translation" should match; "with planted bug" should fail.
+5. Parity check: the accepted tests run on a translation. "Correct translation" should match; "with planted bug" should fail.
 6. Report: coverage, tests and parity in one document, as a page, a PDF or a test pack that runs without the app.
 Line by line: the COBOL and its translation side by side, with the tests on every line. Convert code: translate a program into another language and check it by running both."""
-SCREENS = {"home": "Load module", "analysis": "Analysis", "generate": "Generate tests", "review": "Review", "parity": "Behavior verification",
+SCREENS = {"home": "Load module", "analysis": "Analysis", "generate": "Generate tests", "review": "Review", "parity": "Parity check",
            "report": "Report", "trace": "Line by line", "portfolio": "All programs", "translate": "Convert code"}
 
 
@@ -74,11 +74,11 @@ def why_failed(mid: str, t: dict) -> str:
     if not t["translation"]:
         return "This program has no translation in LegacyGuard, so there is no parity check to fail."
     if not t["parity"]:
-        return "No parity check has run: no test is accepted yet. Accept tests on **Review**, then open **Behavior verification**."
+        return "No parity check has run: no test is accepted yet. Accept tests on **Review**, then open **Parity check**."
     p, tr = t["parity"], t["translation"]
     if not t["failing"]:
         return (f"Nothing failed. `{tr['file']}` gave the same output as the COBOL on all {p['tests_run']} accepted tests. This is {EVIDENCE}."
-                + ("" if tr["translation"] == "bug" else " To see a failure, choose the translation with the planted bug on **Behavior verification**."))
+                + ("" if tr["translation"] == "bug" else " To see a failure, choose the translation with the planted bug on **Parity check**."))
     out = [f"{p['tests_run'] - p['tests_passed']} of {p['tests_run']} accepted tests found a difference in `{tr['file']}`."]
     seen = set()
     for f in t["failing"]:
@@ -120,7 +120,7 @@ def walkthrough(mid: str, t: dict) -> str:
     accepted = sum(x["decision"] == "accepted" for x in t["tests"])
     now = (f"{t['program_id']} has no tests yet: go to **Generate tests** next." if not t["tests"] else
            f"{t['program_id']} has {len(t['tests'])} tests and none is accepted: go to **Review** next." if not accepted else
-           f"{t['program_id']} has {accepted} accepted tests: go to **Behavior verification** next, or straight to **Report**.")
+           f"{t['program_id']} has {accepted} accepted tests: go to **Parity check** next, or straight to **Report**.")
     return f"{WORKFLOW}\n\n{now}"
 
 

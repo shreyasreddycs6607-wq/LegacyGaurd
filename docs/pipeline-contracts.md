@@ -38,7 +38,7 @@ Stage status: pending, running, completed, failed, blocked, requires_review, ski
 
 ## Routes, all under `/api/projects`
 
-`GET /api/system` (added 29 Dec, outside this prefix) returns `{storage, security, limits, domain_model}` for Settings: sizes, counts and switches, never a key or a path.
+`GET /api/system` (added 29 Dec, outside this prefix) returns `{storage, security, limits, domain_model}`: sizes, counts and switches, never a key or a path.
 
 Errors are `{error, message}` as everywhere else. `actor` is the name of the person, needed for reviews and decisions.
 

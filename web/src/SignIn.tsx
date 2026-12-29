@@ -56,7 +56,7 @@ function Door({ enter }: { enter: (s: Session) => void }) {
           <p className="hidden lg:block text-side-text text-lg leading-relaxed mt-5 mb-10 max-w-lg">The rules you approve, the tests you accept and the versions you release are logged under your reviewer ID.</p>
           <div aria-hidden="true" className="[--hole:var(--color-side)]">
             <div className="overflow-hidden px-2 sm:px-4"><div className={read ? 'card-read' : ''}><PunchCard text={typed ? `${START}${typed}.` : '       IDENTIFICATION DIVISION.'} live={typed ? START.length : undefined} /></div></div>
-            <div className="h-3 rounded-full bg-black/45 border-b border-side-line" />
+            <div className="h-3 rounded-full bg-side-on border border-side-line" />
           </div>
         </div>
       </section>

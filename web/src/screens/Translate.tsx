@@ -112,7 +112,7 @@ export default function Translate() {
 
   return (
     <div className="px-4 lg:px-10 py-8 space-y-5 max-w-[1500px]">
-      <h1 className="text-3xl leading-tight">Convert old code to a new language</h1>
+      <h1 className="text-[2.4rem] leading-tight">Convert old code to a new language</h1>
       <p className="text-muted max-w-3xl">Upload the old program. LegacyGuard recognises it, and the original, run here, decides what the right output is. The new code is compared with it on every test.</p>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">

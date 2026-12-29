@@ -124,8 +124,8 @@ export default function Home() {
   return (
     <div className="px-4 lg:px-7 pt-7 pb-10 max-w-[1240px] space-y-6">
       <header>
-        <Chip tone="accent">AWS CardDemo programs, run on GnuCOBOL</Chip>
-        <h1 className="mt-2 text-3xl leading-tight">Test the COBOL before you change it</h1>
+        <Chip tone="accent">AWS CARDDEMO · GNUCOBOL VERIFICATION</Chip>
+        <h1 className="mt-2 text-4xl lg:text-[2.95rem] leading-[1.15]">Test the COBOL before you change it</h1>
         <p className="text-base mt-2 text-muted">{s.ai} suggests inputs. The original program, run on GnuCOBOL, decides every expected output.</p>
         <p className="text-[13px] text-muted mt-1.5">{SCOPE_LINE}</p>
       </header>
