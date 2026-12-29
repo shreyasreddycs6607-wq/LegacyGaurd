@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ApiError, api, moduleRef, type ModuleInfo, type TranslateOptions } from '../api'
+import { ApiError, api, moduleRef, type ModuleInfo } from '../api'
 import { useStore } from '../store'
 import CobolBot from '../CobolBot'
 import Mascot, { type Mood } from '../Mascot'
-import FactsPanel from '../FactsPanel'
 import ProgramCard from '../ProgramCard'
 import { DOES, LINES, planFor, readFiles, toFiles, type Upload } from '../recognised'
 import { Chip, ErrorPanel, SCOPE_LINE, buttonClass } from '../ui'
@@ -14,9 +13,6 @@ const ORDER = { ready: 0, subroutine: 1, unsupported: 2, failed: 3 }
 /** Programs that run here first, then the subroutine, then those that need CICS, DB2, IMS or MQ. */
 export const sortModules = (ms: ModuleInfo[]) => [...ms].sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.id.localeCompare(b.id))
 
-/** The CardDemo files as AWS published them. The server shows some with a compatibility change, and a conversion starts from the original. */
-const ORIGINALS = import.meta.glob<string>('../../../samples/*.cbl', { query: '?raw', import: 'default' })
-
 export default function Home() {
   const s = useStore()
   const nav = useNavigate()
@@ -24,8 +20,6 @@ export default function Home() {
   const [err, setErr] = useState<{ at: 'file' | 'list'; error: unknown; retry?: () => void } | null>(null)
   const [find, setFind] = useState('')
   const [over, setOver] = useState(false)
-  const [opt, setOpt] = useState<TranslateOptions | null>(null)
-  const [hand, setHand] = useState<Upload | null>(null)
   const input = useRef<HTMLInputElement>(null), list = useRef<HTMLUListElement>(null)
   const current = s.modules.find((m) => m.id === s.currentId)
   const q = find.trim().toLowerCase()
@@ -34,8 +28,6 @@ export default function Home() {
   const count = (st: ModuleInfo['status']) => s.modules.filter((m) => m.status === st).length
   const standIn = s.modules.filter((m) => m.status === 'ready' && m.reason.includes('stand-in')).length
 
-  const options = () => api.translateOptions().then(setOpt)
-  useEffect(() => { options().catch(() => {}) }, [])
   // The chosen program is always in view in the list. Only the list scrolls, not the page.
   useEffect(() => {
     const row = list.current?.querySelector<HTMLElement>('[aria-pressed=true]')
@@ -61,7 +53,7 @@ export default function Home() {
 
   const open = async (files: File[]) => {
     if (!files.length || busy) return
-    setBusy('reading'); setErr(null); setHand(null)
+    setBusy('reading'); setErr(null)
     try {
       const got = await readFiles(files, s.upload)
       const what = await api.recognise(got.name, got.source, got.copybooks)
@@ -80,26 +72,7 @@ export default function Home() {
     else s.unload(u.before)
     s.setUpload(null); setErr(null)
   }
-  const pick = (id: string) => { s.setUpload(null); setHand(null); setErr(null); s.selectModule(id) }
-
-  /** A program picked by hand goes to Convert code too, so its file is read and recognised like an upload. */
-  const askConvert = async () => {
-    setErr(null)
-    const id = s.currentId
-    try {
-      if (!opt) await options()
-      const own = ORIGINALS[`../../../samples/${id}.cbl`]
-      const source = own ? await own() : (await api.source()).source
-      const what = await api.recognise(`${id}.cbl`, source, {})
-      if (moduleRef.id === id) setHand({ name: `${id}.cbl`, source, copybooks: {}, what, before: id, wasLoaded: true })
-    } catch (error) { setErr({ at: 'file', error, retry: askConvert }) }
-  }
-  const convert = (to: string) => {
-    const p = s.upload ?? hand
-    if (!p) return
-    s.setHandover({ name: p.name, source: p.source, copybooks: p.copybooks, what: p.what, to })
-    nav('/translate')
-  }
+  const pick = (id: string) => { s.setUpload(null); setErr(null); s.selectModule(id) }
 
   // The answer to an upload comes into view on a small screen.
   const answer = useRef<HTMLDivElement>(null)
@@ -147,13 +120,13 @@ export default function Home() {
         <p className="mx-4 mb-3 text-[13px] text-muted">
               {s.ai === 'Ollama'
                 ? `Analysis and test ideas use ${s.health?.models?.generation ?? 'a local model'} through Ollama on this machine or its private network. The source is not sent to a cloud service.`
-                : 'Uploading does not use Gemini. Analysis, test ideas and conversion send the source to Google Gemini on a free tier, so upload only code you are allowed to share.'}
+                : 'Uploading does not use Gemini. Analysis and test ideas send the source to Google Gemini on a free tier, so upload only code you are allowed to share.'}
         </p>
       </section>
 
-      <div ref={answer} className="scroll-my-4"><ProgramCard key={s.upload ? `${s.upload.name} ${s.upload.source.length} ${s.upload.what.match}` : s.currentId} upload={s.upload} id={s.currentId} loaded={s.moduleLoaded} busy={busy} opt={opt} load={loadButton}
-            info={s.modules.find((m) => m.id === (s.upload ? s.upload.what.module : s.currentId))} hand={hand && { what: hand.what, length: hand.source.length }}
-            onTest={() => s.moduleLoaded ? nav('/analysis') : load(s.currentId, '/analysis')} onConvert={convert} onAskConvert={askConvert}
+      <div ref={answer} className="scroll-my-4"><ProgramCard key={s.upload ? `${s.upload.name} ${s.upload.source.length} ${s.upload.what.match}` : s.currentId} upload={s.upload} id={s.currentId} loaded={s.moduleLoaded} busy={busy} load={loadButton}
+            info={s.modules.find((m) => m.id === (s.upload ? s.upload.what.module : s.currentId))}
+            onTest={() => s.moduleLoaded ? nav('/analysis') : load(s.currentId, '/analysis')}
             onOriginal={() => { const id = s.upload!.what.module!; s.setUpload(null); load(id) }} onUndo={undo} onAnother={() => input.current?.click()} /></div>
       {err?.at === 'list' && <ErrorPanel error={err.error} onRetry={err.retry} />}
 
@@ -181,13 +154,7 @@ export default function Home() {
         </div>
       </section>
 
-      <div className="grid gap-6 xl:grid-cols-2">
-        <CobolBot load={current?.status === 'ready' && !busy ? (to) => load(current.id, to) : null} />
-        <FactsPanel />
-      </div>
-      <p className="text-sm text-muted">
-        The programs are from <a className="text-accent underline" href="https://github.com/aws-samples/aws-mainframe-modernization-carddemo" target="_blank" rel="noreferrer">AWS CardDemo</a>, Apache-2.0.
-      </p>
+      <CobolBot load={current?.status === 'ready' && !busy ? (to) => load(current.id, to) : null} />
     </div>
   )
 }

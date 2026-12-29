@@ -1,11 +1,9 @@
-import { ApiError, type AnyLanguage, type Recognised, type TranslateOptions } from './api'
+import { ApiError, type Recognised } from './api'
 
 /** A program read from the person's computer: kept in the browser, never put in an address. */
 export type Program = { name: string; source: string; copybooks: Record<string, string> }
 /** An upload and what the server says it is. `before` is the module that was chosen, and whether it was loaded, for Undo. */
 export type Upload = Program & { what: Recognised; before: string; wasLoaded: boolean }
-/** What Home gives to Convert code: the program is not uploaded twice. */
-export type Handover = Program & { what: Recognised; to: string }
 
 /** What each program that runs here does, in a few words. */
 export const DOES: Record<string, string> = {
@@ -58,15 +56,6 @@ export function planFor(w: Recognised): Plan {
   return w.check ? 'convert' : 'stuck'
 }
 
-/** Why this server will not convert the program, or '' when it will. */
-export function notHere(opt: TranslateOptions, w: Recognised, length = 0): string {
-  if (w.language && !w.check) return w.reason
-  if (!opt.own_code && w.match !== 'same') return 'This server converts only the examples and unchanged CardDemo programs. To convert your own code, run LegacyGuard on your computer with LG_OWN_CODE=1.'
-  const most = opt.max_source * (w.check === 'records' ? 10 : 1)
-  return length > most ? `The program is longer than ${most.toLocaleString('en')} characters, the most this server converts.` : ''
-}
-
-/** What to do about a program that does not compile here. */
 export function nextStep(reason: string): string {
   const books = [...new Set([...reason.matchAll(/error: ([\w-]+)(?:\.\w+)?: No such file/g)].map((m) => m[1]).concat(/copybook is missing: ([\w-, ]+)/.exec(reason)?.[1].split(', ') ?? []))]
   if (books.length) return `Add the missing copybook${books.length > 1 ? 's' : ''} ${books.map((b) => `${b}.cpy`).join(', ')}: choose ${books.length > 1 ? 'them' : 'it'} with the button above. The program is still here.`
@@ -95,17 +84,6 @@ export async function readFiles(files: File[], before?: Program | null): Promise
 
 /** The files again, for the upload route, which takes only .cbl and .cob. */
 export const toFiles = (p: Program) => [new File([p.source], /\.(cbl|cob)$/i.test(p.name) ? p.name : `${p.name}.cbl`), ...Object.entries(p.copybooks).map(([n, t]) => new File([t], n))]
-
-export function Lang({ label, value, onChange, languages, disabled, choose }: { label: string; value: string; onChange: (v: string) => void; languages: AnyLanguage[]; disabled: boolean; choose?: boolean }) {
-  return (
-    <label className="block"><span className="font-semibold block mb-1.5">{label}</span>
-      <select className="h-9 px-2 rounded-md border border-rule bg-surface text-sm min-w-48 max-w-full" value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
-        {choose && <option value="" disabled>Choose a language</option>}
-        {languages.map((l) => <option key={l.id} value={l.id} disabled={!l.ready}>{l.name}{l.ready ? '' : `: ${l.reason || 'not on this server'}`}</option>)}
-      </select>
-    </label>
-  )
-}
 
 export function ReadsWrites({ what }: { what: Recognised }) {
   if (!what.reads.length && !what.writes.length) return null

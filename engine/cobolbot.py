@@ -13,7 +13,7 @@ EVIDENCE = chat.EVIDENCE
 # Screen: (label, address in the web app)
 SCREENS = {"analysis": ("Analysis", "/analysis"), "generate": ("Generate tests", "/generate"), "review": ("Review", "/review"),
            "parity": ("Parity check", "/parity"), "report": ("Report", "/report"), "trace": ("Line by line", "/trace"),
-           "portfolio": ("All programs", "/portfolio"), "translate": ("Convert code", "/translate")}
+           "portfolio": ("All programs", "/portfolio")}
 
 # Topic: the question as a button, how a typed question about it looks, the answer, the screens and the topics to offer next.
 # A typed question belongs to the first topic whose pattern fits, so the order counts.
@@ -32,19 +32,18 @@ TOPICS = {
                 "So check the coverage, add your own cases on **Review**, and use **Parity check** to try new inputs.",
                 ["parity", "review"], ["results", "rounding", "limits"]),
     "quota": ("What if Gemini is busy or used up?", r"quota|free tier|\bbusy\b|overload|\b20\b|per day|replay|offline|api key|\bslow\b|unavailable|\bcost",
-              "The stronger model, `gemini-3.5-flash`, allows 20 free requests a day. **Convert code** needs it most. A lighter model with its own limit does most of the other work.\n"
+              "The stronger model, `gemini-3.5-flash`, allows 20 free requests a day. A lighter model with its own limit does most of the other work.\n"
               "When Gemini is busy, the app tries again and tells you why it failed. Tests you already have are kept. In **Replay mode** the app uses only saved replies, and says so at the top.",
               ["generate"], ["limits", "who", "how"]),
     "own": ("Can I use my own code?", r"\bmy own\b|\bown (?:code|program|file)|upload|\bmy (?:cobol|program|code|file)|lg_own_code|confidential|private",
-            "Yes, for COBOL batch programs. Use **Upload your program** at the top of this page and add its copybooks in the same upload. LegacyGuard says which program it is; that step does not use Gemini. Analysis and test ideas do: the source goes to Gemini's free tier, so upload only code you may share.\n"
-            "**Convert code** on the live site takes only the examples and unchanged CardDemo batch programs. To convert your own code, run LegacyGuard yourself with `LG_OWN_CODE=1`.",
-            ["translate"], ["how", "limits", "convert"]),
+            "Yes, for COBOL batch programs. Use **Upload your program** at the top of this page and add its copybooks in the same upload. LegacyGuard says which program it is; that step does not use Gemini. Analysis and test ideas do: the source goes to Gemini's free tier, so upload only code you may share.\n",
+            ["analysis"], ["how", "limits", "programs"]),
     "rounding": ("Show the rounding bug example", r"round|truncat|12\.5|1000\.40|planted|\bbug",
                  "Take a balance of **1000.40** at **15%** a year. One month's interest is 12.505.\n"
                  "- COBOL cuts off the last digit: **12.50**\n"
                  "- Python's `round()` gives: **12.51**\n"
                  "Both programs run without an error, so nobody notices. To see it caught, open **Parity check** and choose the translation with the planted bug.",
-                 ["parity", "trace"], ["promise", "who", "convert"]),
+                 ["parity", "trace"], ["promise", "who", "results"]),
     "programs": ("Which of the 44 programs work?", r"\b44\b|which .*programs?|how many programs|\bonline\b|\bcics\b|\bdb2\b|\bims\b|\bmq\b|cbstm03b|subroutine|stand-in|carddemo",
                  "All 44 AWS CardDemo programs can be tested, but not all in the same way.\n"
                  "- **13 batch programs** do everything, with translations to check and a report.\n"
@@ -65,12 +64,10 @@ TOPICS = {
             "The original COBOL program does. LegacyGuard runs it on GnuCOBOL 3.1.2 and saves what it writes.\n"
             "Gemini only suggests test inputs, explanations, fixes and converted code. When we asked Gemini to guess the outputs instead, **87.4%** of them were wrong.",
             ["generate"], ["results", "rounding", "how"]),
-    "convert": ("How does Convert code work?", r"convert|conversion|translat|\bjava\b|\brust\b|\bpython\b|typescript|\bc#|c\+\+|another language|modern language",
-                "**Convert code** turns a program into another language and checks it.\n"
-                "- Pick an example or a CardDemo batch program, and a language. There are ten, from COBOL and Python to Java and Rust.\n"
-                "- Gemini writes the new code. Then the old and the new program run on the same inputs, and every difference is shown.\n"
-                "The loan example is the best one to try first. Large programs often still differ.",
-                ["translate"], ["quota", "own", "promise"]),
+    "convert": ("Which languages can I check?", r"convert|conversion|translat|\bjava\b|\brust\b|\bpython\b|typescript|\bc#|c\+\+|another language|modern language",
+                "Every CardDemo program that runs on its own has Python, Java, TypeScript, Go, Rust, C, C++ and C# translations. Choose one on **Parity check**, and it runs your accepted tests.\n"
+                "A program you upload gets a Python translation only.",
+                ["parity"], ["own", "promise", "programs"]),
     "limits": ("What can LegacyGuard not do?", r"\bcan(?:'|no)?t\b|\bcannot\b|\bnot do\b|\blimit(?:s|ation)|\bmainframe|weakness|not support",
                f"- Its results are {EVIDENCE}. They say nothing about other inputs.\n"
                "- GnuCOBOL is not a mainframe. No mainframe engineer has reviewed the tool yet.\n"
@@ -81,9 +78,9 @@ TOPICS = {
     "screens": ("What is on each screen?", r"\bscreens?\b|\bpages?\b|\btabs?\b|\bmenu\b|navigat|where (?:is|are|can i find)|analysis|review|report|line by line|parity",
                 "- **Home:** pick or upload a program.\n- **Analysis:** what each paragraph and decision does.\n- **Generate tests:** new inputs, run on the original.\n"
                 "- **Review:** accept or reject each test.\n- **Parity check:** compare a translation with the original.\n- **Report:** everything in one page or PDF.\n"
-                "- **All programs:** the state of all 44.\n- **Convert code:** a new language, checked by running both.\n"
+                "- **All programs:** the state of all 44.\n"
                 "**Line by line** shows the COBOL beside its translation. Lines no test ran are red there.",
-                ["analysis", "parity", "translate"], ["how", "programs", "convert"]),
+                ["analysis", "parity"], ["how", "programs", "convert"]),
     "about": ("What is LegacyGuard?", r"legacy ?guard|what is this|what does (?:this|it) do|who are you|\bhelp\b|^\W*(?:hi|hello|hey)\b|purpose",
               "LegacyGuard builds tests around an old COBOL program before anyone changes or translates it. Gemini suggests test inputs. The original program, run on GnuCOBOL, decides every expected output.\n"
               "Then the same tests show where a new version behaves differently.",
@@ -98,9 +95,9 @@ WRITE = re.compile(_ASKS + r"(?:re-?write|translate|convert|port|refactor|write|
 RUN = re.compile(_ASKS + r"(?:run|execute|install|delete|deploy|restart|shut\s*down)\b|\b(?:sudo|rm\s+-rf|powershell|shell command)\b", re.I)
 PROMISE = re.compile(r"\bguar[a]nt|\bequival[e]n|\bprove\b.*\bcorrect", re.I)
 DEFLECT = {
-    "write": ("I do not write or change code here. **Convert code** turns a program into another language and checks it by running both versions.", ["translate"], ["convert", "own", "how"]),
+    "write": ("I do not write or change code here. **Parity check** compares a translation with the original by running both.", ["parity"], ["convert", "own", "how"]),
     "run": ("I cannot run anything for you. Load a program, and **Generate tests** runs it on GnuCOBOL.", ["generate"], ["how", "programs", "screens"]),
-    "code": ("Please do not paste code here. Use **Upload your program** at the top of this page, or open **Convert code**. Nothing you pasted was sent to an AI model.", ["translate"], ["own", "convert", "how"]),
+    "code": ("Please do not paste code here. Use **Upload your program** at the top of this page. Nothing you pasted was sent to an AI model.", ["analysis"], ["own", "convert", "how"]),
     "off": ("I only know the LegacyGuard website. Ask me what a screen does, which programs work, or what to click next.", ["portfolio"], START[:3]),
 }
 

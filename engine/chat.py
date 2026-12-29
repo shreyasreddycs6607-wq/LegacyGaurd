@@ -28,9 +28,9 @@ WORKFLOW = """1. Load module: pick one of the CardDemo programs, or upload a COB
 4. Review: read each test, then accept or reject it. You can edit the inputs, or write a test yourself.
 5. Parity check: the accepted tests run on a translation. "Correct translation" should match; "with planted bug" should fail.
 6. Report: coverage, tests and parity in one document, as a page, a PDF or a test pack that runs without the app.
-Line by line: the COBOL and its translation side by side, with the tests on every line. Convert code: translate a program into another language and check it by running both."""
+Line by line: the COBOL and its translation side by side, with the tests on every line."""
 SCREENS = {"home": "Load module", "analysis": "Analysis", "generate": "Generate tests", "review": "Review", "parity": "Parity check",
-           "report": "Report", "trace": "Line by line", "portfolio": "All programs", "translate": "Convert code"}
+           "report": "Report", "trace": "Line by line", "portfolio": "All programs"}
 
 
 def cite(start: int, end: int | None = None, name: str | None = None) -> str:

@@ -13,7 +13,7 @@ LegacyGuard was built for CODE RED '26, Niveus Solutions PS 01, "Verified AI Mod
 ## Finding your way around
 
 After sign-in, the menu on the left has the six steps for one program (**Load module**, **Analysis**, **Generate tests**, **Review**,
-**Parity check**, **Report**) and below them **Line by line**, **Knowledge**, **All programs**, **Modernize**, **Convert code** and
+**Parity check**, **Report**) and below them **Line by line**, **Knowledge**, **All programs**, **Modernize** and
 **Activity**. [docs/feature-map.md](docs/feature-map.md) says what each one holds.
 
 ## Where things stand
@@ -58,7 +58,7 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
   by rule and without AI (`runner/polyglot.py`), each also with a planted bug. They compute everything themselves, and ask
   LegacyGuard only for what files, CICS, DB2, IMS and MQ answer: the same stand-in the original runs on. Suggested fixes, the mutation score and the test pack
   still work on the Python translation only.
-- **Convert old code to a new language.** On Convert code, upload a program. LegacyGuard recognises the CardDemo programs
+- **Convert old code to a new language.** Through `/api/translate` (the app has no screen for it), send a program. LegacyGuard recognises the CardDemo programs
   by their code, also when a copy was changed or renamed, and names the batch job that runs them. Then choose the new
   language, and either bring the new code or let Gemini write it. The original runs on test inputs and gives every
   expected output; where the new code differs, Gemini gets the difference and corrects it, up to three times. A version

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, moduleRef, type Analysis, type Coverage, type Health, type Job, type ModuleInfo, type ParityReport } from './api'
-import type { Handover, Upload } from './recognised'
+import type { Upload } from './recognised'
 
 type Snap = { source: string | null; moduleLoaded: boolean; analysis: Analysis | null; jobId: string | null
   job: Job | null; accepted: number; parity: ParityReport | null; reportReady: boolean }
@@ -22,11 +22,9 @@ type Store = {
   setLoaded: (source: string, quiet?: boolean) => void
   /** Take back a load: the program is not loaded any more, and the one chosen before is chosen again. */
   unload: (before: string) => void
-  /** The file opened on Home, and the one on its way to Convert code. Both stay in this browser's memory. */
+  /** The file opened on Home. It stays in this browser's memory. */
   upload: Upload | null
   setUpload: (u: Upload | null) => void
-  handover: Handover | null
-  setHandover: (h: Handover | null) => void
   analysis: Analysis | null
   setAnalysis: (a: Analysis) => void
   job: Job | null
@@ -71,7 +69,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [parity, setParity] = useState<ParityReport | null>(null)
   const [reportReady, setReportReady] = useState(false)
   const [upload, setUpload] = useState<Upload | null>(null)
-  const [handover, setHandover] = useState<Handover | null>(null)
   const quiet = useRef('')
 
   const refreshHealth = useCallback(() => {
@@ -186,7 +183,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     health, ai: health?.backend ?? 'Gemini', healthError, refreshHealth, source, moduleLoaded,
     // moduleRef, not currentId: the module may have been chosen a moment ago, in the same step
     setLoaded: (s, byItself = false) => { quiet.current = byItself ? moduleRef.id : ''; setSource(s); setModuleLoaded(true); localStorage.setItem('lg.module.' + moduleRef.id, '1') },
-    unload, upload, setUpload, handover, setHandover,
+    unload, upload, setUpload,
     analysis, setAnalysis,
     job, jobId, jobError,
     startJob: (id) => { setJob(null); setJobId(id); localStorage.setItem('lg.job.' + currentId, id) },
