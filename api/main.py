@@ -26,6 +26,7 @@ from runner import anylang, coverage, genrun, languages, programs, trace
 from runner.build import CompileError, build, cobc_version
 from runner.paths import CPY, ROOT, SOURCE
 from runner.mutate import NOTE as MUTATION_NOTE
+from runner import upload_translation
 from runner.parity import check, comparable, translations_for
 from engine.suggest_fix import suggest_fix, translation_source as translation_text
 from engine import modules as registry
@@ -434,6 +435,12 @@ def _not_compared(mid: str) -> int:
                     " AND json_extract(inputs, '$.IO_FAULT') IS NOT NULL", (mid,))[0]["n"]
 
 
+def _untranslated(mid: str) -> ApiError:
+    why = upload_translation.WHY.get(mid)
+    return ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet."
+                    + (f" The rule-based converter stopped: {why}" if why else ""))
+
+
 def _translation(body: dict, mid: str = "") -> str:
     """"correct" or "bug", or "java:bug" when the body names a language other than Python."""
     tr, lang = body.get("translation"), body.get("language", "python")
@@ -461,7 +468,7 @@ def module_languages(mid: str):
 def parity(mid: str, body: dict):
     _module(mid)
     if not translations_for(mid):
-        raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
+        raise _untranslated(mid)
     return {**check(_translation(body, mid), _parity_cases(mid), mod=mid), "not_compared": _not_compared(mid)}
 
 
@@ -470,7 +477,7 @@ def mutation(mid: str):
     """Mutation score of the correct translation against the accepted tests; the latest is kept for the Report."""
     _module(mid)
     if not translations_for(mid):
-        raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
+        raise _untranslated(mid)
     from runner.mutate import score
     res = score(mid, _parity_cases(mid))
     db.execute("INSERT INTO mutations (module, result) VALUES (?,?)", (mid, db.dumps(res)))
@@ -529,7 +536,7 @@ CODE_EDIT = os.getenv("LG_ALLOW_CODE_EDIT", "0") == "1"
 def translation_source(mid: str):
     _module(mid)
     if not translations_for(mid):
-        raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
+        raise _untranslated(mid)
     from runner.mutate import sites, source_of
     src = source_of(mid)
     return {"file": translations_for(mid)["correct"].replace(".", "/") + ".py", "source": src, "code_edit": CODE_EDIT,
@@ -541,7 +548,7 @@ def parity_try(mid: str, body: dict):
     """Accepted tests against one changed copy of the correct translation: a listed mutant, or one edited line."""
     _module(mid)
     if not translations_for(mid):
-        raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
+        raise _untranslated(mid)
     from runner.mutate import edit_line, mutant, sites, source_of, try_code
     src = source_of(mid)
     if isinstance(body.get("mutant"), int):
@@ -568,7 +575,7 @@ def parity_try(mid: str, body: dict):
 def parity_suggest_fix(mid: str, body: dict):
     _module(mid)
     if not translations_for(mid):
-        raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
+        raise _untranslated(mid)
     tr = _translation(body, mid)
     if ":" in tr:
         raise ApiError(400, "invalid_input", "A suggested fix is available for the Python translation only.")
@@ -581,7 +588,7 @@ def parity_smallest(mid: str, body: dict):
     _module(mid)
     tr = _translation(body, mid)
     if not translations_for(mid):
-        raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
+        raise _untranslated(mid)
     from runner.shrink import smallest
     small = smallest(mid, tr, _parity_cases(mid))
     if not small:
@@ -595,7 +602,7 @@ def parity_fresh(mid: str, body: dict):
     _module(mid)
     tr = _translation(body, mid)
     if not translations_for(mid):
-        raise ApiError(400, "invalid_input", f"No Python translation of {mid} has been checked against GnuCOBOL yet.")
+        raise _untranslated(mid)
     from engine.fresh import fresh
     return fresh(mid, tr, _parity_cases(mid))
 

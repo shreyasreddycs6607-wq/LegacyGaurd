@@ -222,6 +222,9 @@ def check(translation: str, cases: list[dict], mod: str = "CBACT04C", pymod=None
             "error": f"No translation for {mod}/{translation}",
         }
 
+    if pymod is None and module_path == f"translations.uploaded.{mod.lower()}":
+        from runner import isolated, upload_translation  # made from someone's upload: never imported here
+        pymod = isolated.Translation(mod, upload_translation.source(mod))
     pymod = pymod or importlib.import_module(module_path)
     diffs, passed = [], 0
     together = pymod.run_all([full_inputs(mod, c.get("files", {})) for c in cases]) if hasattr(pymod, "run_all") else None

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { api, type Range, type Trace as TraceT } from '../api'
+import { api, moduleRef, type Range, type Trace as TraceT } from '../api'
+import { BUGS } from './Parity'
 import CodeView from '../CodeView'
 import { Button, Chip, Empty, ErrorPanel, SkeletonRows } from '../ui'
 import { useStore } from '../store'
@@ -78,7 +79,7 @@ export default function Trace() {
         </select>
         {tr && (
           <div className="flex border border-rule rounded-md overflow-hidden" role="group" aria-label="Translation">
-            {([false, true] as const).map((b) => (
+            {(BUGS[moduleRef.id] ? [false, true] : [false]).map((b) => (
               <button key={String(b)} aria-pressed={bug === b} onClick={() => go({ t: b ? 'bug' : null, test: null, file: null, field: null })}
                 className={`px-3 h-9 text-sm ${bug === b ? 'bg-accent text-page' : 'bg-surface hover:bg-elevated'}`}>{b ? 'With planted bug' : 'Correct translation'}</button>
             ))}

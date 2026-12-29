@@ -18,7 +18,7 @@ from runner.build import cobc
 from runner.paths import BUILD, ROOT
 
 WORD = re.compile(r"""\s*(?:([XxGg]?'(?:[^']|'')*'|[Xx]?"(?:[^"]|"")*")|(\d*\.\d+|\d+(?![\w-]))|([A-Za-z0-9][\w-]*)|(>=|<=|<>|\*\*|[=<>+\-*/():.,;]))""")
-VERBS = set("""ACCEPT ADD CALL CLOSE COMPUTE CONTINUE DISPLAY DIVIDE ENTRY EVALUATE EXIT GO GOBACK IF INITIALIZE INSPECT MOVE OPEN
+VERBS = set("""ACCEPT ADD CALL CLOSE COMPUTE CONTINUE DISPLAY DIVIDE ENTRY EVALUATE EXIT GO GOBACK IF INITIALIZE INSPECT MOVE MULTIPLY OPEN
 PERFORM READ SEARCH SET STOP STRING SUBTRACT UNSTRING WRITE""".split())
 STOPS = {"ELSE", "WHEN", "."}
 FIG = {"SPACE": "SPACES", "SPACES": "SPACES", "ZERO": "ZEROS", "ZEROS": "ZEROS", "ZEROES": "ZEROS", "LOW-VALUE": "LOW_VALUES",
@@ -467,35 +467,112 @@ class Converter:
             self.stop("SET")
         return out
 
+    def values(self, *ends: str) -> list[str]:
+        """The operands of an arithmetic statement, up to one of its words."""
+        out = []
+        while self.tok not in ends and self.is_operand():
+            out.append(self.expression())
+        if not out:
+            self.stop("no value")
+        return out
+
+    def targets(self) -> tuple[list[str], str]:
+        """(the fields a result goes to, the function that stores it): ROUNDED is for all of them or none."""
+        out, rounded = [], []
+        while self.tok in self.layout.names or self.tok in self.layout.indexes or self.tok == "RETURN-CODE":
+            out.append(self.field())
+            rounded.append(bool(self.take("ROUNDED")))
+        if not out or len(set(rounded)) > 1:
+            self.stop("ROUNDED on some targets only" if out else "no fields")
+        if self.tok in ("ON", "NOT", "SIZE"):
+            self.stop("ON SIZE ERROR")
+        return out, "rounded" if rounded[0] else "store"
+
     def do_add(self):
-        value = self.expression()
-        self.need("TO")
-        out = [call(self.f("add"), [value, *self.fields()])]
+        values = self.values("TO", "GIVING")
+        to = self.take("TO")
+        if to and "GIVING" in self.toks[self.i:self.i + 4]:  # ADD a TO b GIVING c
+            values += self.values("GIVING")
+            to = False
+        if not to:
+            self.need("GIVING")
+            into, store = self.targets()
+            out = [call(self.f(store), [" + ".join(values), *into])]
+        else:
+            into, store = self.targets()
+            if store == "store":
+                out = [call(self.f("add"), [" + ".join(values), *into])]
+            else:
+                out = [call(self.f(store), [f"{t} + {' + '.join(values)}", t]) for t in into]
         self.take("END-ADD")
         return out
 
     def do_subtract(self):
-        value = self.expression()
+        values = self.values("FROM")
         self.need("FROM")
-        out = [call(self.f("subtract"), [value, *self.fields()])]
+        less = values[0] if len(values) == 1 else f"({' + '.join(values)})"
+        start = self.i
+        first = self.expression()
+        if self.take("GIVING"):
+            into, store = self.targets()
+            out = [call(self.f(store), [f"{first} - {less}", *into])]
+        else:
+            self.i = start
+            into, store = self.targets()
+            if store == "store":
+                out = [call(self.f("subtract"), [" + ".join(values), *into])]
+            else:
+                out = [call(self.f(store), [f"{t} - {less}", t]) for t in into]
         self.take("END-SUBTRACT")
         return out
 
+    def do_multiply(self):
+        a = self.expression()
+        self.need("BY")
+        start = self.i
+        b = self.expression()
+        if self.take("GIVING"):
+            into, store = self.targets()
+            out = [call(self.f(store), [f"({a}) * ({b})", *into])]
+        else:
+            self.i = start
+            into, store = self.targets()
+            out = [call(self.f(store), [f"{t} * ({a})", t]) for t in into]
+        self.take("END-MULTIPLY")
+        return out
+
     def do_compute(self):
-        targets = self.fields()
-        self.need("=")
-        out = [call(self.f("store"), [self.expression(), *targets])]
+        into, store = self.targets()
+        if not self.take("="):
+            self.need("EQUAL")
+        out = [call(self.f(store), [self.expression(), *into])]
+        if self.tok in ("ON", "NOT", "SIZE"):
+            self.stop("ON SIZE ERROR")
         self.take("END-COMPUTE")
         return out
 
     def do_divide(self):
         a = self.expression()
-        self.need("BY")
+        by = self.take("BY")
+        if not by:
+            self.need("INTO")
+        start = self.i
         b = self.expression()
-        self.need("GIVING")
-        q = self.field()
-        self.need("REMAINDER")
-        out = [call(self.f("divide"), [a, b, q, self.field()])]
+        dividend, divisor = (a, b) if by else (b, a)
+        if self.take("GIVING"):
+            into, store = self.targets()
+            if self.take("REMAINDER"):
+                if len(into) > 1 or store != "store":
+                    self.stop("DIVIDE with a remainder and several or rounded results")
+                out = [call(self.f("divide"), [dividend, divisor, into[0], self.field()])]
+            else:
+                out = [call(self.f("quotient"), [dividend, divisor, *into, *(["rounded_up=True"] if store == "rounded" else [])])]
+        else:
+            if by:
+                self.stop("DIVIDE BY without GIVING")
+            self.i = start
+            into, store = self.targets()
+            out = [call(self.f("quotient"), [t, divisor, t, *(["rounded_up=True"] if store == "rounded" else [])]) for t in into]
         self.take("END-DIVIDE")
         return out
 
@@ -721,17 +798,23 @@ class Converter:
         self.skip("NEXT", "RECORD")
         into = f", {self.field()}" if self.take("INTO") else ""
         out = [f'w.read("{fd}"{into})']
-        if self.take("AT", "END"):
-            out = [f"if not {out[0]}:", *indented(self.block())]
+        ended = self.block({"NOT"}) if self.take("AT", "END") else []
+        found = self.block() if self.take("NOT", "AT", "END") else []
+        if ended:
+            out = [f"if not {out[0]}:", *indented(ended), *(["else:", *indented(found)] if found else [])]
+        elif found:
+            out = [f"if {out[0]}:", *indented(found)]
         self.take("END-READ")
         return out
 
     def do_write(self):
         record = self.next()
-        if self.tok == "FROM":
-            self.stop("WRITE FROM")
+        fd = next((fd for fd, (_, r, _) in self.files.items() if r == record), None)
+        if fd is None:
+            self.stop("WRITE of a record that is not the first one of its file")
+        before = [call(self.f("move"), [self.expression(), f'w["{record}"]'])] if self.take("FROM") else []
         self.take("END-WRITE")
-        return [f'w.write("{next(fd for fd, (_, r, _) in self.files.items() if r == record)}")']
+        return [*before, f'w.write("{fd}")']
 
     # the program
     def convert(self) -> str:
@@ -797,10 +880,13 @@ class Converter:
         imports = sorted(self.used - {"Decimal"} | {"Program", "play"}, key=str.lower)
         head = [f'"""Python translation of {self.mid}{title}.', "",
                 "Written by rule by runner/cobol2py.py, not by hand and not by an AI: one function per paragraph, one statement per",
-                "statement. translations/_machine.py holds what the statements do. The commands to CICS, DB2, IMS and MQ go to",
-                'LegacyGuard\'s stand-in for them (runner/region.py), the same one the original runs on."""']
+                *(['statement. translations/_machine.py holds what the statements do."""'] if self.mid in programs.UPLOADED else [
+                    "statement. translations/_machine.py holds what the statements do. The commands to CICS, DB2, IMS and MQ go to",
+                    'LegacyGuard\'s stand-in for them (runner/region.py), the same one the original runs on."""'])]
         if "Decimal" in self.used:
             head += ["from decimal import Decimal", ""]
+        if '"""' in self.data:
+            raise Unknown(f"{self.mid}: a VALUE holds three quotes in a row")
         head += wrap("from translations._machine import (", imports, ")")
         head += ["", 'DATA = r"""', *self.data.split("\n"), '"""']
         tail = ["", "", *wrap(f'PROGRAM = Program("{self.mid}", DATA, [', listed, f"], using={tuple(using)!r}" + (f", files={self.files!r}" if self.files else "") + ")"),

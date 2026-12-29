@@ -9,6 +9,7 @@ import ast
 import copy
 import importlib
 import io
+import re
 import tokenize
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from engine import config
 from engine.analyze import numbered_source
 from engine.fresh import fresh_cases
 from engine.gemini_client import GeminiUnavailable, ReplayMiss, call_json, provider
-from runner import programs, trace
+from runner import programs, trace, upload_translation
 from runner.mutate import try_code
 from runner.parity import TRANSLATIONS, check
 from runner.shrink import as_text, smallest
@@ -37,6 +38,8 @@ def translation_source(mid: str, translation: str) -> tuple[str, str]:
     """(file, source) of a translation. A planted-bug copy keeps its whole program in SOURCE."""
     name = TRANSLATIONS[mid][translation]
     path = name.replace(".", "/") + ".py"
+    if upload_translation.is_uploaded(mid, translation):
+        return path, upload_translation.source(mid)
     return path, getattr(importlib.import_module(name), "SOURCE", None) or (ROOT / path).read_text(encoding="utf8")
 
 
@@ -88,8 +91,12 @@ Return JSON with:
 UNSAFE = ("import", "__", "open(", "eval", "exec", "os.", "sys.", "subprocess", "compile")
 
 
+# The translations written by rule run EXEC and OPEN statements through their machine, w: not Python's exec or open.
+MACHINE = re.compile(r"\bw\.(?:exec|open)\(")
+
+
 def apply_patch(py: str, original: str, replacement: str) -> str | None:
-    if any(w in replacement for w in UNSAFE):
+    if any(word in MACHINE.sub("(", replacement) for word in UNSAFE):
         return None
     return py.replace(original, replacement) if original and py.count(original) == 1 else None
 

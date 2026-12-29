@@ -14,3 +14,4 @@ carddemo-src/
 .claude/settings.local.json
 
 .env.txt
+translations/uploaded/
