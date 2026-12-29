@@ -43,7 +43,7 @@ def test_the_prompt_holds_the_program_its_outline_and_the_rules(client):
                                "paragraph": "1300-COMPUTE-INTEREST", "ok": True, "problem": None}]
     model, prompt, timeout = seen[0]
     for part in (" 464 ", "COMPUTE WS-MONTHLY-INT", "462-470 1300-COMPUTE-INTEREST", "PIC S9(09)V99", "translations/cbact04c.py", "earlier question",
-                 '"Parity check"', "evidence within the tested inputs", "What does 1300-COMPUTE-INTEREST do?"):
+                 '"Behavior verification"', "evidence within the tested inputs", "What does 1300-COMPUTE-INTEREST do?"):
         assert part in prompt, part
     assert timeout == chat.TIMEOUT
 
@@ -57,7 +57,7 @@ def test_wrong_citations_are_marked(client):
 
 
 def test_several_ranges_in_one_bracket_are_split(client):
-    gc._client = says("Rates [Lines 415-440, 1200-GET-INTEREST-RATE, 443-460, 1200-A-GET-DEFAULT-INT-RATE]. Tests [Lines 13-14, Parity check].")
+    gc._client = says("Rates [Lines 415-440, 1200-GET-INTEREST-RATE, 443-460, 1200-A-GET-DEFAULT-INT-RATE]. Tests [Lines 13-14, Behavior verification].")
     r = ask(client).json()
     assert "[Lines 415-440, 1200-GET-INTEREST-RATE], [Lines 443-460, 1200-A-GET-DEFAULT-INT-RATE]" in r["answer"]
     assert [(c["start"], c["ok"]) for c in r["citations"]] == [(415, True), (443, True), (13, False)]

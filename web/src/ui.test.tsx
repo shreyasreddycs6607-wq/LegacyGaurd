@@ -259,7 +259,7 @@ function contrast(a: string, b: string) {
 }
 
 describe('CobolBot', () => {
-  const reply = { answer: 'COBOL gives **12.50**.', links: [{ label: 'Parity check', to: '/parity' }, { label: 'All programs', to: '/portfolio' }], chips: [], source: 'facts' as const, model: null, problem: null }
+  const reply = { answer: 'COBOL gives **12.50**.', links: [{ label: 'Behavior verification', to: '/parity' }, { label: 'All programs', to: '/portfolio' }], chips: [], source: 'facts' as const, model: null, problem: null }
   const show = (r: Partial<typeof reply> | object, loaded: boolean) => html(<MemoryRouter><BotAnswer reply={{ ...reply, ...r }} loaded={loaded} program="CBACT04C" load={() => {}} /></MemoryRouter>)
 
   it('offers first questions the server answers without a model', () => {
@@ -270,7 +270,7 @@ describe('CobolBot', () => {
   it('links to a screen, and loads the program first where the screen needs one', () => {
     expect(show({}, true)).toContain('href="/parity"')
     const cold = show({}, false)
-    expect(cold).toContain('Load CBACT04C and open Parity check')
+    expect(cold).toContain('Load CBACT04C and open Behavior verification')
     expect(cold).not.toContain('href="/parity"')
     expect(cold).toContain('href="/portfolio"')
     expect(needsProgram('/translate')).toBe(false)

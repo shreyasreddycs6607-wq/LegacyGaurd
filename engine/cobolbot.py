@@ -12,7 +12,7 @@ MAX_QUESTION, TIMEOUT = 500, 12  # characters, seconds
 EVIDENCE = chat.EVIDENCE
 # Screen: (label, address in the web app)
 SCREENS = {"analysis": ("Analysis", "/analysis"), "generate": ("Generate tests", "/generate"), "review": ("Review", "/review"),
-           "parity": ("Parity check", "/parity"), "report": ("Report", "/report"), "trace": ("Line by line", "/trace"),
+           "parity": ("Behavior verification", "/parity"), "report": ("Report", "/report"), "trace": ("Line by line", "/trace"),
            "portfolio": ("All programs", "/portfolio"), "translate": ("Convert code", "/translate")}
 
 # Topic: the question as a button, how a typed question about it looks, the answer, the screens and the topics to offer next.
@@ -24,12 +24,12 @@ TOPICS = {
             "- **Analysis** explains its paragraphs and decisions.\n"
             "- **Generate tests** proposes inputs. The original program, run on GnuCOBOL, gives every expected output.\n"
             "- **Review** is where you accept or reject each test.\n"
-            "- **Parity check** runs the accepted tests on a translation.\n"
+            "- **Behavior verification** runs the accepted tests on a translation.\n"
             "- **Report** puts it all in one page or PDF.",
             ["generate", "review", "parity"], ["cbact04c", "who", "rounding"]),
     "promise": ("Is a matching translation always correct?", r"always (?:correct|right|the same|match)|100 ?%|\bsafe\b|\bproof\b|\bprove",
                 f"No test can promise that. When every accepted test matches, that is {EVIDENCE}. An input nobody tried could still differ.\n"
-                "So check the coverage, add your own cases on **Review**, and use **Parity check** to try new inputs.",
+                "So check the coverage, add your own cases on **Review**, and use **Behavior verification** to try new inputs.",
                 ["parity", "review"], ["results", "rounding", "limits"]),
     "quota": ("What if Gemini is busy or used up?", r"quota|free tier|\bbusy\b|overload|\b20\b|per day|replay|offline|api key|\bslow\b|unavailable|\bcost",
               "The stronger model, `gemini-3.5-flash`, allows 20 free requests a day. **Convert code** needs it most. A lighter model with its own limit does most of the other work.\n"
@@ -43,7 +43,7 @@ TOPICS = {
                  "Take a balance of **1000.40** at **15%** a year. One month's interest is 12.505.\n"
                  "- COBOL cuts off the last digit: **12.50**\n"
                  "- Python's `round()` gives: **12.51**\n"
-                 "Both programs run without an error, so nobody notices. To see it caught, open **Parity check** and choose the translation with the planted bug.",
+                 "Both programs run without an error, so nobody notices. To see it caught, open **Behavior verification** and choose the translation with the planted bug.",
                  ["parity", "trace"], ["promise", "who", "convert"]),
     "programs": ("Which of the 44 programs work?", r"\b44\b|which .*programs?|how many programs|\bonline\b|\bcics\b|\bdb2\b|\bims\b|\bmq\b|cbstm03b|subroutine|stand-in|carddemo",
                  "All 44 AWS CardDemo programs can be tested, but not all in the same way.\n"
@@ -79,8 +79,8 @@ TOPICS = {
                "- A restart of the live site clears its saved tests.",
                ["portfolio"], ["quota", "own", "programs"]),
     "screens": ("What is on each screen?", r"\bscreens?\b|\bpages?\b|\btabs?\b|\bmenu\b|navigat|where (?:is|are|can i find)|analysis|review|report|line by line|parity",
-                "- **Home:** pick or upload a program.\n- **Analysis:** what each paragraph and decision does.\n- **Generate tests:** new inputs, run on the original.\n"
-                "- **Review:** accept or reject each test.\n- **Parity check:** compare a translation with the original.\n- **Report:** everything in one page or PDF.\n"
+                "- **Programs:** pick or upload a program.\n- **Analysis:** what each paragraph and decision does.\n- **Generate tests:** new inputs, run on the original.\n"
+                "- **Review:** accept or reject each test.\n- **Behavior verification:** compare a translation with the original.\n- **Report:** everything in one page or PDF.\n"
                 "- **All programs:** the state of all 44.\n- **Convert code:** a new language, checked by running both.\n"
                 "**Line by line** shows the COBOL beside its translation. Lines no test ran are red there.",
                 ["analysis", "parity", "translate"], ["how", "programs", "convert"]),

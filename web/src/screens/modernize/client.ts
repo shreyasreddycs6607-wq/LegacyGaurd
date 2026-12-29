@@ -8,15 +8,17 @@ export type Metrics = {
   total: number; executed: number; comparable: number; passed: number; failed: number; execution_errors: number; unsupported: number; blocked: number; inconclusive: number
   rules: number; rules_tested: number; untested_rules: string[]; parity_pct: number | null; execution_pct: number | null; rule_pct: number | null; all_match: boolean
 }
-export type Runtimes = { cobol: Tool; python: Tool; isolation: { safe: boolean; text: string }; note: string }
+export type Runtimes = { cobol: Tool; python: Tool; isolation: { level?: string; safe: boolean; text: string }; note: string }
 type Tool = { ready: boolean; version: string | null; reason: string }
-export type ProjectRow = { project_id: string; name: string; kind: string; example: string | null; created_at: string; source_revision: string; status: string | null; current_stage: string | null; metrics: Metrics | null }
+export type ProjectRow = { project_id: string; name: string; kind: string; example: string | null; created_at: string; source_revision: string; status: string | null; current_stage: string | null; metrics: Metrics | null; updated_at: string; approved: boolean; knowledge_project?: string | null; /** Something was decided or changed since the run stopped. */ moved?: boolean }
+export type Sample = { domain: string; project_id: string; title: string; company: string; notice: string; programs: string[] }
 export type ProjectList = { projects: ProjectRow[]; runtimes: Runtimes; own_code: boolean; programs: string[]; knowledge: { connected: boolean; reason: string } }
 export type Decision = { decision: 'approved' | 'rejected' | 'changes_requested'; actor: string; comment: string; created_at: string; valid: boolean; changed: string[]; version: number }
 export type Project = {
   project_id: string; name: string; kind: 'console' | 'records' | 'unsupported'; module: string | null; example: string | null; source_revision: string; busy: boolean
   files: { file_id: string; file_name: string; content: string }[]
-  analysis: { program_id: string; lines: number; paragraphs: { name: string; start: number; end: number }[]; branches: { line: number; condition: string }[]; unresolved: string[]; unsupported: string[]; warnings: string[] }
+  analysis: { program_id: string; lines: number; paragraphs: { name: string; start: number; end: number }[]; branches: { id: string; line: number; condition: string; arms: { id: string; start: number | null; end: number | null; dead?: string }[] }[]
+    files: { key: string; fd: string; org: string; mode: string }[]; fields: { name: string; level: number; line: number; pic: string | null; copybook: string | null }[]; dependencies: { kind: string; name: string }[]; unresolved: string[]; unsupported: string[]; warnings: string[] }
   conversion: { version: number; origin: string; label: string; stale: string[] } | null
   suite: { version: number; tests: number; stale: string[] } | null
   parity: { version: number; metrics: Metrics; stale: string[] } | null
@@ -64,12 +66,19 @@ export type TraceRow = {
 export type Matrix = { rows: TraceRow[]; stale: string[]; origin: string; unmapped_code: { name: string; start: number; end: number }[]; summary: { rules: number; untested: string[]; unapproved: string[]; without_code: string[]; conditions_without_rule: number; mapped_pct: number | null } }
 export type Readiness = { conversion_version: number | null; metrics: Metrics | null; rules: { approved: number; pending: number; rejected: number }; blocking: string[]; open: string[]; limits: string[]; decision: Decision | null; history: Decision[] }
 export type Documents = { document: { version: number; created_at: string; files: Record<string, string>; stale: string[] } | null; versions: { version: number; created_at: string; stale: string[] }[] }
+export type Execution = { runtime: 'cobol' | 'python'; version: number; created_at: string; status: string; error: string; diagnostics: { line?: number; text?: string; message?: string }[]; source_revision: string; conversion_version: number | null; test_suite_version: number; tests: number }
+export type System = {
+  storage: { database_bytes: number; disk_free_bytes: number; projects: number; artifacts: number; events: number; tests: number }
+  security: { own_code: boolean; code_edit: boolean; debug: boolean; sign_in: boolean; isolation: { level: string; safe: boolean; text: string } }
+  limits: { source_characters: number; upload_bytes: number; copybooks: number }; domain_model: boolean
+}
 export type AuditEvent = { event_id: string; event_type: string; actor_id: string; artifact_type: string; artifact_id: string; artifact_version: number | null; timestamp: string; metadata: Record<string, unknown> }
 
 const at = (id: string, path = '') => `/api/projects/${encodeURIComponent(id)}${path}`
 export const get = <T,>(id: string, path = '') => call<T>('GET', at(id, path))
 export const post = <T,>(id: string, path: string, body: object = {}) => call<T>('POST', at(id, path), body)
 export const listProjects = () => call<ProjectList>('GET', '/api/projects')
-export const listSamples = () => call<{ domain: string; title: string; programs: string[] }[]>('GET', '/api/samples')
+export const listSamples = () => call<Sample[]>('GET', '/api/samples')
+export const getSystem = () => call<System>('GET', '/api/system')
 export const createProject = (body: object) => call<Project>('POST', '/api/projects', body)
 export const fileUrl = (id: string, path: string) => API_BASE + at(id, path)

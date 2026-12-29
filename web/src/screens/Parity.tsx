@@ -117,7 +117,7 @@ export default function Parity() {
 
   return (
     <div className="px-4 lg:px-7 py-7 space-y-5 max-w-[1240px]">
-      <h1 className="text-[2.4rem] leading-tight">Parity check: {name} translation vs. GnuCOBOL</h1>
+      <h1 className="text-3xl leading-tight">Behavior verification: {name} translation vs. GnuCOBOL</h1>
       <p className="text-muted max-w-3xl">The same accepted tests ran on GnuCOBOL (the old COBOL). Now they run on the new {name} code. Any difference is listed below.</p>
       {!bug ? <Panel><Empty>No Python translation of {mid} has been checked against GnuCOBOL yet. Parity runs for {Object.keys(BUGS).join(', ')}. The tests of {mid} can still be checked below, on the COBOL itself.</Empty></Panel> : <>
       <Panel title="Choose the new code to test">

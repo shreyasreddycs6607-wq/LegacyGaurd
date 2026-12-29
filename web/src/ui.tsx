@@ -36,8 +36,8 @@ export function Panel({ title, actions, children, className = '' }: { title?: Re
   return (
     <section className={`bg-surface border border-rule rounded-lg overflow-hidden ${className}`}>
       {(title || actions) && (
-        <header className="flex items-center gap-3 px-4 py-2.5 border-b border-line">
-          <h2 className="text-lg font-semibold flex-1">{title}</h2>{actions}
+        <header className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 border-b border-line">
+          <h2 className="text-lg font-semibold flex-1 min-w-48">{title}</h2>{actions}
         </header>
       )}
       <div className="overflow-x-auto">{children}</div>
@@ -60,6 +60,7 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 const ERROR_TITLE: Record<ErrorCode, string> = {
+  sign_in: 'Sign-in',
   invalid_input: 'The request was rejected as invalid input',
   compile_error: 'GnuCOBOL could not compile the program',
   gemini_unavailable: 'The AI model did not answer',
@@ -70,7 +71,7 @@ const ERROR_TITLE: Record<ErrorCode, string> = {
 const ERROR_HINT: Partial<Record<ErrorCode, string>> = {
   gemini_unavailable: 'The message below says why. Try again later; everything that does not need the model still works.',
   replay_miss: 'The server is set to saved replies only (LG_REPLAY=1). Turn that off to call the model live.',
-  not_found: 'Load a program on Home first.',
+  not_found: 'Load a program on the Programs page first.',
   compile_error: 'The compiler message below names the file and line.',
 }
 

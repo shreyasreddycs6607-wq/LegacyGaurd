@@ -5,7 +5,7 @@ the versions that count now.
 """
 import random
 
-from engine import translate
+from engine import accounts, translate
 from engine.pipeline import convert, diagnose, execute, knowledge, program, rules as rulebook, store, testgen
 from engine.pipeline.store import Problem
 
@@ -253,7 +253,7 @@ def readiness(project: dict) -> dict:
     last = decision(project, now)
     return {"basis": now, "conversion_version": now["conversion"], "metrics": p and p["metrics"], "rules": {"approved": count("approved"), "pending": count("pending", "needs_clarification"), "rejected": count("rejected"), "origin": listed["origin"]},
             "risk": risk, "blocking": blocking, "open": open_, "decision": last, "limits": [NOTE, "GnuCOBOL is not the IBM mainframe. Compare with the mainframe's own output before going live.",
-                                                                                          "LegacyGuard has no sign-in: the name of who decides is as stated."]}
+                                                                                          "The ID on a decision comes from sign-in. Accounts are made on this server; nobody checks who holds one." if accounts.on() else "Sign-in is off on this server: the name of who decides is as stated."]}
 
 
 def decision(project: dict, now: dict | None = None) -> dict | None:

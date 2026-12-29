@@ -10,9 +10,15 @@ and finds `12.51`.
 
 LegacyGuard was built for CODE RED '26, Niveus Solutions PS 01, "Verified AI Modernization of Legacy Code".
 
+## Finding your way around
+
+The app has six sections: **Dashboard**, **Projects**, **Modernize**, **Knowledge**, **Reports** and **Settings**. Start a
+project, press **Start Modernization**, and it goes on until an engineer has to decide. The **Simple / Advanced** switch at
+the top changes how much is shown, never the data. [docs/feature-map.md](docs/feature-map.md) says where every feature is.
+
 ## Where things stand
 
-All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lists each one with its status.
+All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Programs page (under Projects) lists each one with its status.
 
 - **13 batch programs run on GnuCOBOL**, end to end: analysis, test generation, review and report. Their files, keys and
   record layouts are read from each program's own `SELECT` and `FD` entries (`runner/programs.py`);
@@ -247,6 +253,18 @@ To look at the UI without the backend or GnuCOBOL:
 cd web && npm run dev -- --mode fixtures
 ```
 
+### Signing in, accounts and the activity log
+
+The app opens with a sign-in page. A new database gets four demo accounts, `REV001` to `REV004`, with the password `demo@123`. That
+password is public, so the demo accounts show who did what in a demo and protect nothing. For real use, set `LG_DEMO_PASSWORD`
+before the first start.
+
+- **More accounts:** "Create an account" on the sign-in page asks for an ID, a password and the creation code. The code is
+  `LG_CREATION_CODE`, or, when that is not set, a random one the server writes to `data/creation_code.txt` (never committed).
+- **Activity** in the menu lists every action with who and when, for everybody who is signed in. "Download Excel file" saves the
+  filtered lines and the history of every project. Lines are only added; the database refuses changes.
+- `LG_LOGIN=0` switches sign-in off, for scripts on your own computer.
+
 ### The translations in other languages
 
 They need their own tools; a language whose tool is missing is greyed out in the app. On Ubuntu 24.04:
@@ -264,7 +282,8 @@ network and no view of the project. A container such as Render's cannot take the
 
 ### Modernizing a program step by step
 
-The Modernize screen takes one COBOL program through 24 stages, from the source to an engineer's decision: rules and their
+The Modernize section takes one COBOL program through five stages (Understand, Business rules, Convert, Test and verify, Review and
+finish). Behind them are 24 steps, from the source to an engineer's decision: rules and their
 review, conversion to Python that follows the approved rules, tests, both programs run side by side, diagnosis, corrected
 versions, new inputs, approval and seven Markdown documents. Every version, result and decision is kept, and a result is
 shown as out of date when something it was made from changed. It stops where an engineer has to decide.
@@ -280,7 +299,7 @@ both, and test results and accepted fixes go back to Knowledge. Details: [docs/p
 ### Sample companies
 
 `datasets/enterprise_samples/` holds three made-up companies (banking, payroll, insurance): COBOL programs, copybooks and
-policies. Load one on the Knowledge screen, or start a project with one of its programs on the Modernize screen. The
+policies. Choose one under Knowledge, or start a project with one of its programs under Modernize. The
 Policies tab compares the limits in the code with those in the policies. A difference waits for an engineer, and a decision
 never changes the program. The answers for scoring are in `datasets/evaluation_only/`, which the app does not read;
 `python eval_rules.py` measures the rule extraction and writes [eval/business_rules.md](eval/business_rules.md).

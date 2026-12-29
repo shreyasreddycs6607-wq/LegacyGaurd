@@ -30,6 +30,7 @@ def test_their_rules_and_risk_reach_the_pipeline_and_the_example_brings_none_of_
     assert [st[i]["status"] for i in ("indexing", "risk", "rules", "model")] == ["completed"] * 4 and st["review"]["status"] == "requires_review"
     assert "Risk: low" in st["risk"]["detail"] and "knowledge service" in st["rules"]["detail"] and "data items" in st["model"]["detail"]
     r = api.get(f"/api/projects/{pid}/rules").json()
+    assert next(p for p in api.get("/api/projects").json()["projects"] if p["project_id"] == pid)["knowledge_project"] == pid
     assert r["editable"] and r["knowledge_project"] == pid and r["origin"] == "knowledge service"
     rule = rules_of(pid)[EQUAL]
     assert (rule["source_refs"][0]["start_line"], rule["source_refs"][0]["end_line"]) == (31, 36) and rule["source_revision"] == store.project(pid)["source_revision"]

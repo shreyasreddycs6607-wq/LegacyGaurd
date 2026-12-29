@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -15,11 +16,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from api import pipeline, report_html, report_pdf
+from api import pipeline, report_html, report_pdf, signin
 from api.knowledge import router as knowledge_router
 from api.samples import router as samples_router
-from engine import chat, cobolbot, config, db, gemini_client, loop, translate
+from engine import accounts, chat, cobolbot, config, db, gemini_client, loop, translate
 from engine.analyze import analyze, out_path
+from engine.pipeline import execute
 from engine.generate import encode_inputs
 from engine.cobol_module import recognise
 from runner import anylang, coverage, genrun, languages, programs, trace
@@ -33,9 +35,11 @@ from engine import modules as registry
 app = FastAPI(title="LegacyGuard API")
 app.include_router(knowledge_router)
 app.include_router(samples_router)
+app.include_router(signin.router)
+app.add_middleware(signin.Gate)  # added first, so it is the innermost and sees answers before they are compressed
 app.add_middleware(GZipMiddleware, minimum_size=10_000)  # records are mostly spaces
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-                   allow_methods=["*"], allow_headers=["*"])
+                   allow_methods=["*"], allow_headers=["*"], allow_credentials=True)
 app.include_router(pipeline.router)
 app.add_exception_handler(pipeline.Problem, pipeline.problem)
 JOBS: dict[str, dict] = {}
@@ -98,6 +102,18 @@ def health():
             "simulate_429": os.getenv("LG_SIMULATE_429", "0") == "1", "code_edit": CODE_EDIT, "debug": _debug(),
             "backend": gemini_client.provider(), "backend_problem": gemini_client.backend_problem(),
             "models": {"analysis": config.ANALYSIS_MODEL, "generation": config.generation_model()}}
+
+
+@app.get("/api/system")
+def system():
+    """For the Settings page: what is stored, how programs are shut in, and whether keys are there. Never a key, a path or a name."""
+    rows = lambda table: db.query(f"SELECT COUNT(*) AS n FROM {table}")[0]["n"] if db.query("SELECT 1 FROM sqlite_master WHERE name=?", (table,)) else 0
+    file = db.DB_PATH.stat().st_size if db.DB_PATH.exists() else 0
+    return {"storage": {"database_bytes": file, "disk_free_bytes": shutil.disk_usage(db.DB_PATH.parent if db.DB_PATH.parent.exists() else ROOT).free,
+                        "projects": rows("pl_projects"), "artifacts": rows("pl_artifacts"), "events": rows("pl_events"), "tests": rows("tests")},
+            "security": {"own_code": anylang.own_code(), "code_edit": CODE_EDIT, "debug": _debug(), "sign_in": accounts.on(), "isolation": execute.isolation()},
+            "limits": {"source_characters": pipeline.MAX_SOURCE, "upload_bytes": MAX_UPLOAD_BYTES, "copybooks": 50},
+            "domain_model": bool(os.getenv("LG_DOMAIN_MODEL"))}
 
 
 @app.post("/api/settings")

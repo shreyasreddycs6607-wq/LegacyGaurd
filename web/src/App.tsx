@@ -1,183 +1,167 @@
-import { useState, type ReactNode } from 'react'
-import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
+import { Component, Suspense, lazy, type ReactNode } from 'react'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import { USE_FIXTURES, api } from './api'
 import Logo from './Logo'
 import { LINES } from './recognised'
+import { currentProject, mode, useAdvanced } from './saved'
 import { useStore } from './store'
-import { Button, Chip, ErrorPanel, buttonClass, wholePct } from './ui'
-import Home from './screens/Home'
-import AnalysisScreen from './screens/Analysis'
-import Generate from './screens/Generate'
-import Review from './screens/Review'
-import Parity from './screens/Parity'
-import Report from './screens/Report'
-import Portfolio from './screens/Portfolio'
-import Translate from './screens/Translate'
-import Trace from './screens/Trace'
-import Modernize from './screens/Modernize'
-import Knowledge from './knowledge/Knowledge'
+import { Button, Chip, ErrorPanel, SkeletonRows, buttonClass, wholePct } from './ui'
+import { useAct } from './screens/modernize/parts'
+import Dashboard from './screens/Dashboard'
+import { useMe } from './SignIn'
+
+// Everything behind the first screen is loaded when it is opened, and the code editor only with the screens that show one.
+const editor = () => import('./monaco')
+const Programs = lazy(() => import('./screens/Home'))
+const Analysis = lazy(() => editor().then(() => import('./screens/Analysis')))
+const Generate = lazy(() => editor().then(() => import('./screens/Generate')))
+const Review = lazy(() => editor().then(() => import('./screens/Review')))
+const Parity = lazy(() => editor().then(() => import('./screens/Parity')))
+const Report = lazy(() => import('./screens/Report'))
+const Portfolio = lazy(() => import('./screens/Portfolio'))
+const Translate = lazy(() => editor().then(() => import('./screens/Translate')))
+const Trace = lazy(() => editor().then(() => import('./screens/Trace')))
+const Modernize = lazy(() => import('./screens/Modernize'))
+const Projects = lazy(() => import('./screens/Projects'))
+const Reviews = lazy(() => import('./screens/Reviews'))
+const KnowledgeHome = lazy(() => import('./screens/KnowledgeHome'))
+const Reports = lazy(() => import('./screens/Reports'))
+const Activity = lazy(() => import('./screens/Activity'))
+const Settings = lazy(() => import('./screens/Settings'))
+
+type Page = { to: string; label: string; title?: string }
+type Section = { to: string; label: string; note: string; pages: Page[] }
+/** The sections, and the screens inside each. Every address from before the redesign is still here. */
+export const SECTIONS: Section[] = [
+  { to: '/', label: 'Dashboard', note: 'What needs attention', pages: [] },
+  { to: '/projects', label: 'Projects', note: 'Your programs and samples', pages: [{ to: '/projects', label: 'Projects' }, { to: '/programs', label: 'Programs', title: 'Program registry: pick, upload and recognise a program' }, { to: '/portfolio', label: 'All programs', title: 'Portfolio' }] },
+  { to: '/modernize', label: 'Modernize', note: 'Five guided stages', pages: [{ to: '/modernize', label: 'Current project' }, { to: '/reviews', label: 'Review queue' }, { to: '/translate', label: 'Convert code', title: 'Any of ten languages, checked by running both programs' }, { to: '/analysis', label: 'Test lab', title: 'Test one CardDemo program in depth: analysis, tests, review, verification' }] },
+  { to: '/knowledge', label: 'Knowledge', note: 'Rules, documents, search', pages: [] },
+  { to: '/reports', label: 'Reports', note: 'For deciding and checking', pages: [{ to: '/reports', label: 'Project report' }, { to: '/report', label: 'Program report', title: 'Evaluation and run report of the program in the Test lab' }, { to: '/portfolio', label: 'All programs' }] },
+  { to: '/settings', label: 'Settings', note: 'AI, security, status', pages: [] },
+  { to: '/activity', label: 'Activity', note: 'Who did what, and when', pages: [] },
+]
+/** The steps of the Test lab, which works on one CardDemo program. */
+export const LAB = [['/analysis', 'Analysis'], ['/generate', 'Generate tests'], ['/review', 'Review'], ['/parity', 'Behavior verification'], ['/trace', 'Line by line']] as const
+const under = (at: string, to: string) => at === to || (to !== '/' && at.startsWith(`${to}/`))
+/** The section an address belongs to. */
+export const sectionOf = (at: string) => SECTIONS.find((s) => under(at, s.to) || s.pages.some((p) => under(at, p.to))) ?? SECTIONS.find((s) => s.to === '/modernize' && LAB.some(([to]) => under(at, to))) ?? null
 
 export default function App() {
-  const [about, setAbout] = useState(false)
-  const s = useStore()
-  const a = s.analysis, job = s.job, par = s.parity
-  const steps: { to: string; label: string; done: boolean; proof: string }[] = [
-    { to: '/', label: 'Load module', done: s.moduleLoaded, proof: s.moduleLoaded ? `${s.currentId} compiled` : 'Not loaded' },
-    { to: '/analysis', label: 'Analysis', done: !!a, proof: a ? `${a.paragraphs.length} para · ${a.branches.length} branches` : 'Parser and AI model' },
-    { to: '/generate', label: 'Generate tests', done: job?.status === 'done', proof: job ? job.arm_pct == null ? 'No branches in this program' : `${wholePct(job.arm_pct)} of arms covered` : 'Not started' },
-    { to: '/review', label: 'Review', done: s.accepted > 0, proof: s.accepted ? `${s.accepted} tests accepted` : 'No tests accepted' },
-    { to: '/parity', label: 'Parity check', done: !!par, proof: par ? `${par.translation === 'bug' ? 'Bug build' : 'Correct build'}: ${par.tests_passed}/${par.tests_run} match` : 'Not run' },
-    { to: '/report', label: 'Report', done: s.reportReady || s.accepted > 0, proof: s.coverage?.tests ? `Covers ${s.coverage.tests} tests` : s.reportReady ? 'Evaluation loaded' : 'No tests yet' },
-  ]
-  const modernize = <Step to="/modernize" label="Modernize" proof="Rules, code, tests, approval" square within />
+  const s = useStore(), at = useLocation().pathname, here = sectionOf(at), project = currentProject.use()
+  const inLab = LAB.some(([to]) => under(at, to))
   return (
     <div className="h-screen flex flex-col md:flex-row">
-      <nav className="md:w-[264px] shrink-0 bg-side text-side-text flex flex-col min-h-0" aria-label="Steps">
-        <Link to="/" className="h-14 shrink-0 px-6 flex items-center gap-4 md:border-b border-side-line whitespace-nowrap">
-          <Logo className="w-7 h-6" /><span className="font-brand text-[17px] tracking-wide text-[#f8f0ea]">LEGACY GUARD</span>
+      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:px-4 focus:py-2">Skip to the content</a>
+      <nav className="md:w-[220px] shrink-0 bg-side text-side-text flex flex-col min-h-0" aria-label="Main">
+        <Link to="/" className="h-14 shrink-0 px-5 flex items-center gap-3 md:border-b border-side-line whitespace-nowrap">
+          <Logo className="w-7 h-6" /><span className="font-brand text-[15px] tracking-wide text-white">LEGACY GUARD</span>
         </Link>
-        <div className="flex md:block md:flex-1 md:min-h-0 overflow-auto [scrollbar-width:none] md:px-2.5 md:py-3">
-          <p className="hidden md:block text-[11px] font-semibold tracking-[0.12em] pb-2">WORKFLOW</p>
-          {/* A narrow window shows only the start of this row, so Modernize comes first there */}
-          <div className="md:hidden">{modernize}</div>
-          <ol className="flex md:block md:space-y-1">
-            {steps.map((st) => <li key={st.to}><Step {...st} /></li>)}
-          </ol>
-          <div className="flex md:block md:space-y-1 md:mt-1.5 md:pt-1.5 md:border-t border-side-line">
-            <Step to="/trace" label="Line by line" proof="Coverage in the source" square />
-            <Step to="/knowledge" label="Knowledge" proof="Rules, risk, search" square />
-            <Step to="/portfolio" label="All programs" proof={s.modules.length ? `${s.modules.length} programs` : 'CardDemo and yours'} square />
-            <div className="hidden md:block">{modernize}</div>
-            <Step to="/translate" label="Convert code" proof="Multi-language tool" square />
-          </div>
-        </div>
-        <div className="md:border-t border-side-line px-4 py-2 md:py-3.5 space-y-2.5">
-          <p className="hidden md:flex justify-between text-xs"><span>Engine</span><span className="font-mono text-[#f8f0ea]">{s.health ? `GnuCOBOL ${s.health.cobc_version.replace(/^cobc \(GnuCOBOL\) /, '').replace(/\.0$/, '')}` : '-'}</span></p>
-          <button onClick={() => setAbout(true)} className="w-full h-8 px-3 rounded-md border border-side-line text-left text-sm font-medium text-[#f8f0ea] whitespace-nowrap hover:bg-side-on">About and settings</button>
-        </div>
+        <ul className="flex md:block md:flex-1 overflow-auto [scrollbar-width:none] px-2 pb-1.5 md:py-3 md:space-y-1">{SECTIONS.map((x) => (
+          <li key={x.to}><Link to={x.to === '/modernize' && project ? `/modernize/${project}` : x.to} aria-current={here === x ? 'page' : undefined} className={`block px-3 py-2 rounded-md whitespace-nowrap ${here === x ? 'bg-side-on text-white' : 'hover:bg-side-on'}`}>
+            <span className={`block text-[15px] leading-5 ${here === x ? 'font-semibold' : 'font-medium'}`}>{x.label}</span><span className="hidden md:block text-xs leading-4 mt-0.5 text-side-text">{x.note}</span></Link></li>))}</ul>
+        <p className="hidden md:flex justify-between text-xs border-t border-side-line px-5 py-3"><span>Engine</span><span className="font-mono text-white">{s.health ? `GnuCOBOL ${s.health.cobc_version.replace(/^cobc \(GnuCOBOL\) /, '').replace(/\.0$/, '')}` : '-'}</span></p>
       </nav>
       <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-        <StatusBar />
-        <main className="relative flex-1 min-w-0 overflow-auto">
+        <TopBar pages={here?.pages ?? []} project={project} inLab={inLab} />
+        {(inLab || at === '/report') && <LabBar />}
+        <main id="content" className="relative flex-1 min-w-0 overflow-auto">
           {s.healthError && <div className="p-3"><ErrorPanel error={s.healthError} onRetry={s.refreshHealth} /></div>}
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/analysis" element={<NeedsModule><AnalysisScreen /></NeedsModule>} />
+          <Caught key={at}><Suspense fallback={<div className="p-8" role="status" aria-label="Loading"><SkeletonRows /></div>}><Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/projects" element={<Projects />} />
+            <Route path="/programs" element={<Programs />} />
+            <Route path="/analysis" element={<NeedsModule><Analysis /></NeedsModule>} />
             <Route path="/generate" element={<NeedsModule><Generate /></NeedsModule>} />
             <Route path="/review" element={<NeedsModule><Review /></NeedsModule>} />
             <Route path="/parity" element={<NeedsModule><Parity /></NeedsModule>} />
             <Route path="/trace" element={<NeedsModule><Trace key={s.currentId} /></NeedsModule>} />
             <Route path="/report" element={<Report />} />
             <Route path="/portfolio" element={<Portfolio />} />
-            <Route path="/knowledge" element={<Knowledge key={s.currentId} />} />
+            <Route path="/knowledge" element={<KnowledgeHome />} />
+            <Route path="/knowledge/:view" element={<KnowledgeHome />} />
             <Route path="/translate" element={<Translate />} />
             <Route path="/modernize" element={<Modernize />} />
             <Route path="/modernize/:id" element={<Modernize />} />
             <Route path="/modernize/:id/:tab" element={<Modernize />} />
-          </Routes>
+            <Route path="/reviews" element={<Reviews />} />
+            <Route path="/reports" element={<Reports />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/settings/:part" element={<Settings />} />
+            <Route path="/activity" element={<Activity />} />
+            <Route path="*" element={<Nowhere />} />
+          </Routes></Suspense></Caught>
         </main>
       </div>
-      {about && <About onClose={() => setAbout(false)} />}
     </div>
   )
 }
 
-/** One line of the side menu. The marker is filled when the step is done, and crimson on the open screen. */
-function Step({ to, label, proof, done, square, within }: { to: string; label: string; proof: string; done?: boolean; square?: boolean; within?: boolean }) {
-  return (
-    <NavLink to={to} end={!within} className={({ isActive }) =>
-      `flex items-start gap-3 px-3 py-2 whitespace-nowrap rounded-md border-l-[3px] ${isActive ? 'bg-side-on border-accent text-white' : 'border-transparent hover:bg-side-on'}`}>
-      {({ isActive }) => <>
-        <span className={`w-2.5 h-2.5 mt-1 shrink-0 border-[1.5px] ${square ? 'rounded-[2px]' : 'rounded-full'} ${isActive ? 'bg-accent border-accent' : `border-current ${done ? 'bg-current' : ''}`}`}
-          {...(done == null ? { 'aria-hidden': true } : { role: 'img', 'aria-label': done ? 'done' : 'not done' })} />
-        <span className="min-w-0"><span className={`block text-[15px] leading-5 ${isActive ? 'font-semibold' : 'font-medium'}`}>{label}</span><span className="hidden md:block text-xs leading-4 mt-0.5 text-side-text truncate max-w-48" title={proof}>{proof}</span></span>
-      </>}
-    </NavLink>
-  )
+/** A screen that breaks, or whose code cannot be fetched, says so and leaves the rest usable. */
+class Caught extends Component<{ children: ReactNode }, { error: unknown }> {
+  state = { error: null as unknown }
+  static getDerivedStateFromError(error: unknown) { return { error } }
+  render() {
+    if (!this.state.error) return this.props.children
+    return <div className="p-8 space-y-3 max-w-2xl" role="alert"><h1 className="text-2xl">This screen could not be shown</h1><p>Your data on the server is untouched. If a new version was just installed, loading the page again helps.</p><pre className="font-mono text-[13px] text-fail whitespace-pre-wrap">{String(this.state.error)}</pre><Button onClick={() => window.location.reload()}>Load the page again</Button></div>
+  }
+}
+
+function Nowhere() {
+  const { '*': path } = useParams()
+  return <div className="p-8 space-y-2"><h1 className="text-2xl">There is no page called /{path}</h1><p><Link className="text-accent underline" to="/">Go to the Dashboard</Link></p></div>
 }
 
 function NeedsModule({ children }: { children: ReactNode }) {
   const s = useStore()
-  if (!s.moduleLoaded) return <div className="p-10 text-muted">No module loaded. <NavLink to="/" className="text-accent underline">Load the sample to begin.</NavLink></div>
+  const { busy, err, act } = useAct(() => {})
+  const id = s.currentId, info = s.modules.find((m) => m.id === id)
+  const load = () => act('load', async () => { await api.loadSample(id); s.setLoaded((await api.source()).source, true) })
+  if (!s.moduleLoaded) return (
+    <div className="p-8 space-y-4 max-w-2xl"><h1 className="text-2xl">The Test lab works on one CardDemo program</h1>
+      <p className="text-muted">It writes tests for the program, measures how much of it they reach, and checks translations against it. {info?.status === 'ready' ? `${id} is chosen but not loaded.` : `${id} is chosen, and it cannot be loaded here.`}</p>
+      <div className="flex flex-wrap gap-3">{info?.status === 'ready' && <Button disabled={!!busy} onClick={load}>{busy ? 'Loading and compiling…' : `Load ${id}`}</Button>}<Link className={buttonClass('secondary')} to="/programs">Choose another program</Link></div><ErrorPanel error={err} /></div>)
   if (!s.source) return <div className="p-8 text-muted">Loading the COBOL source…</div>
   return <>{children}</>
 }
 
-/** The strip on top: which program, how big it is, and how much of it the tests reach. */
-function StatusBar() {
-  const { health, healthError, ai, job, coverage, moduleLoaded, currentId, modules, source, analysis, reportReady } = useStore()
-  const at = useLocation().pathname
-  // While a job runs, its own live figures; otherwise every test there is, those written by hand included.
-  const now = job?.status === 'running' || job?.status === 'queued' || !coverage?.tests ? job : coverage
-  const title = now === coverage && coverage ? `Reached by ${coverage.tests} tests${coverage.by_hand ? `, ${coverage.by_hand} written by hand` : ''}` : undefined
+/** The screens of the open section, how much detail is shown, and whether the server is there. */
+function TopBar({ pages, project, inLab }: { pages: Page[]; project: string; inLab: boolean }) {
+  const { health, healthError, ai } = useStore(), advanced = useAdvanced(), me = useMe()
   const bad = health && (health.backend_problem ?? (ai === 'Gemini' && !health.gemini_key_loaded && 'API key missing'))
-  const all = at === '/portfolio', own = at.startsWith('/modernize') // a project is not the module loaded on Home
-  const lines = source ? source.replace(/\n$/, '').split('\n').length : LINES[currentId]
-  const arms = analysis?.branches.reduce((n, b) => n + b.arms.length, 0)
-  const facts: { text: string; title?: string; good?: boolean }[] = own ? [] : all
-    ? [{ text: `${modules.filter((m) => m.status === 'ready').length} run on GnuCOBOL` }]
-    : [
-        ...(lines ? [{ text: `${lines} lines` }] : []),
-        ...(arms ? [{ text: `${arms} branch arms` }] : []),
-        ...(now?.line_pct != null ? [{ text: `${wholePct(now.line_pct)} of lines covered`, title, good: true }] : []),
-        ...(now?.arm_pct != null ? [{ text: `${wholePct(now.arm_pct)} of arms covered`, title, good: true }] : []),
-      ]
   return (
-    <header className="h-14 shrink-0 bg-surface border-b border-line px-4 lg:px-7 flex items-center gap-4 overflow-x-auto [scrollbar-width:none] whitespace-nowrap">
-      <span className="text-[11px] font-semibold tracking-[0.1em] text-muted">{own ? 'MODERNIZE' : all ? 'PORTFOLIO' : 'MODULE'}</span>
-      {own ? null : all ? <Chip tone="accent">{modules.length} programs</Chip> : <Chip tone="accent" title={moduleLoaded ? 'Loaded and compiled' : 'Not loaded yet'}>{currentId}</Chip>}
-      {!all && !own && !moduleLoaded && <span className="text-sm text-muted">not loaded</span>}
-      {facts.map((f) => <span key={f.text} title={f.title} className={`pl-4 border-l border-line font-mono text-[13px] font-medium ${f.good ? 'text-pass' : ''}`}>{f.text}</span>)}
+    <header className="min-h-14 shrink-0 bg-surface border-b border-line px-4 lg:px-8 flex flex-wrap items-center gap-x-4 gap-y-1">
+      <nav aria-label="Section" className="flex overflow-x-auto [scrollbar-width:none] self-stretch max-w-full">{pages.map((p) => <NavLink key={p.to} title={p.title} to={p.to === '/modernize' && project ? `/modernize/${project}` : p.to} className={({ isActive }) => `px-3 min-h-12 flex items-center text-sm whitespace-nowrap border-b-[3px] ${isActive || (p.to === '/analysis' && inLab) ? 'border-accent text-accent font-semibold' : 'border-transparent text-muted hover:text-ink'}`}>{p.label}</NavLink>)}</nav>
       <span className="flex-1" />
-      {ai === 'Ollama' && <Chip tone="accent" title={health?.models?.generation}>Local model</Chip>}
-      {bad && <Chip tone="fail" title={bad}>{ai === 'Ollama' ? 'Local model not ready' : 'API key missing'}</Chip>}
-      {USE_FIXTURES && <Chip tone="accent">Fixture data, not live</Chip>}
-      {health?.simulate_429 && <Chip tone="warn">429 failure demo on</Chip>}
-      {health?.replay_mode && <Chip tone="warn">Replay mode</Chip>}
-      {healthError ? <Chip tone="fail">● Server not reachable</Chip> : health && <Chip tone="pass">● {at === '/report' && reportReady ? 'Evaluation loaded' : 'GnuCOBOL online'}</Chip>}
-      {all ? <a className={buttonClass('secondary')} href={api.portfolioPdfUrl()} download>Download as PDF</a> : !own && at !== '/report' && <Link className={buttonClass('secondary')} to="/report">View report</Link>}
+      <div className="flex flex-wrap items-center gap-2 py-1.5">
+        {ai === 'Ollama' && <Chip tone="accent" title={health?.models?.generation}>Local model</Chip>}
+        {bad && <Chip tone="fail" title={bad}>{ai === 'Ollama' ? 'Local model not ready' : 'API key missing'}</Chip>}
+        {USE_FIXTURES && <Chip tone="accent">Fixture data, not live</Chip>}
+        {health?.simulate_429 && <Chip tone="warn">429 failure demo on</Chip>}
+        {health?.replay_mode && <Chip tone="warn">Replay mode</Chip>}
+        <Link to="/settings/status">{healthError ? <Chip tone="fail">Server not reachable</Chip> : health && <Chip tone="pass">Server online</Chip>}</Link>
+        <div role="group" aria-label="Detail" className="inline-flex border border-rule rounded-md overflow-hidden">{(['simple', 'advanced'] as const).map((m) => <button key={m} aria-pressed={advanced === (m === 'advanced')} title={m === 'simple' ? 'What is needed for the next step' : 'Every technical part of a stage'} onClick={() => mode.set(m)} className={`h-8 px-3 text-[13px] font-semibold ${advanced === (m === 'advanced') ? 'bg-ink text-surface' : 'bg-surface text-muted hover:bg-elevated'}`}>{m === 'simple' ? 'Simple' : 'Advanced'}</button>)}</div>
+        {me.id && <span className="flex items-center gap-2 text-sm"><b title="Signed in as">{me.id}</b><button className="text-accent underline" onClick={me.signOut}>Sign out</button></span>}
+      </div>
     </header>
   )
 }
 
-function About({ onClose }: { onClose: () => void }) {
-  const { health, ai, refreshHealth, job } = useStore()
-  const [err, setErr] = useState<unknown>(null)
-  const toggle = () => api.setReplay(!health?.replay_mode).then(refreshHealth).catch(setErr)
-  const rows = [
-    ['Analysis', 'One-line purpose per paragraph, a plain-English rule per branch arm, the purpose of each file. Line numbers come from the parser; line claims by the model are checked.', health?.models?.analysis],
-    ['Test generation', 'Test INPUTS as JSON field values aimed at target arms. Never expected outputs: GnuCOBOL produces those.', health?.models?.generation],
-    ['Repair loop', 'Uncovered arms and failed attempts go back to the model, up to 4 rounds. Then up to 2 rounds ask for inputs that expose changes to the translation no test noticed.', health?.models?.generation],
-    ['Baseline (evaluation only)', 'One-shot: 10 tests with guessed outputs, scored field by field against GnuCOBOL.', health?.models?.generation],
-  ]
+/** The Test lab: which program, its steps, and how much of it the tests reach. */
+function LabBar() {
+  const s = useStore(), go = useNavigate(), { job, coverage, currentId, source, analysis } = s
+  // While a job runs, its own live figures; otherwise every test there is, those written by hand included.
+  const now = job?.status === 'running' || job?.status === 'queued' || !coverage?.tests ? job : coverage
+  const title = now === coverage && coverage ? `Reached by ${coverage.tests} tests${coverage.by_hand ? `, ${coverage.by_hand} written by hand` : ''}` : undefined
+  const lines = source ? source.replace(/\n$/, '').split('\n').length : LINES[currentId]
+  const arms = analysis?.branches.reduce((n, b) => n + b.arms.length, 0)
+  const done: Record<string, boolean> = { '/analysis': !!analysis, '/generate': job?.status === 'done', '/review': s.accepted > 0, '/parity': !!s.parity }
   return (
-    <div className="fixed inset-0 bg-ink/30 flex items-center justify-center z-50" onClick={onClose}>
-      <div className="bg-surface border border-line w-[720px] max-w-[95vw] max-h-[85vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
-        <header className="flex items-center px-4 py-3 border-b border-line"><h2 className="font-semibold flex-1">About LegacyGuard</h2><Button variant="secondary" onClick={onClose}>Close</Button></header>
-        <div className="p-4 space-y-4">
-          <div>
-            <h3 className="font-semibold text-sm mb-2">Where {ai} is used</h3>
-            <table className="data"><thead><tr><th>Task</th><th>What {ai} does</th><th>Model</th></tr></thead>
-              <tbody>{rows.map(([t, d, m]) => <tr key={t}><td className="font-medium">{t}</td><td>{d}</td><td className="font-mono">{m ?? '-'}</td></tr>)}</tbody></table>
-            <p className="text-sm text-muted mt-2">{ai === 'Ollama' && 'The model runs on this machine or its private network; no source code goes to a cloud service. '}The API key stays in the server's .env file. This page only ever sees whether a key is loaded.</p>
-          </div>
-          <p className="font-mono text-sm text-muted">GnuCOBOL {health?.cobc_version.replace(/^cobc \(GnuCOBOL\) /, '') ?? '-'}. {ai === 'Ollama' ? `Ollama ${health?.backend_problem ? 'not ready: ' + health.backend_problem : 'ready'}` : `API key ${health ? (health.gemini_key_loaded ? 'loaded' : 'missing') : '-'}`}. Model calls today {health?.gemini_calls_today ?? '-'}. {job ? `Round ${job.round} of ${job.max_rounds}.` : ''}</p>
-          {health?.debug && <div>
-            <h3 className="font-semibold text-sm mb-2">Replay mode</h3>
-            <div className="flex items-center gap-3">
-              <Button variant={health?.replay_mode ? 'primary' : 'secondary'} onClick={toggle}>{health?.replay_mode ? 'Replay mode is ON - turn off' : 'Replay mode is OFF - turn on'}</Button>
-              <span className="text-sm text-muted">When on, only saved replies are used and an amber badge shows in the status bar.</span>
-            </div>
-            <div className="mt-2"><ErrorPanel error={err} /></div>
-          </div>}
-          <div className="text-sm">
-            <h3 className="font-semibold mb-1">Documentation</h3>
-            <a className="text-accent underline" href="https://github.com/aws-samples/aws-mainframe-modernization-carddemo" target="_blank" rel="noreferrer">AWS CardDemo sample (Apache-2.0)</a>
-            {'. '}README.md in the repository root: setup, models, where AI is used, sample licence.
-            <p className="text-muted mt-2">The Render deployment is a demo host, not a production service.</p>
-          </div>
-        </div>
-      </div>
+    <div className="shrink-0 bg-surface border-b border-line px-4 lg:px-8 flex items-center gap-x-4 overflow-x-auto [scrollbar-width:none] whitespace-nowrap text-sm">
+      <button className="py-2" onClick={() => go('/programs')} title="Choose another program"><Chip tone="accent">{currentId}</Chip>{!s.moduleLoaded && <span className="text-muted ml-2">not loaded</span>}</button>
+      <nav aria-label="Test lab" className="flex">{LAB.map(([to, label]) => <NavLink key={to} to={to} className={({ isActive }) => `px-2.5 py-2 ${isActive ? 'text-accent font-semibold' : 'text-muted hover:text-ink'}`}>{label}{done[to] && <span className="text-pass"> <span aria-hidden="true">✓</span><span className="sr-only">done</span></span>}</NavLink>)}<NavLink to="/report" className={({ isActive }) => `px-2.5 py-2 ${isActive ? 'text-accent font-semibold' : 'text-muted hover:text-ink'}`}>Report</NavLink></nav>
+      <span className="flex-1" />
+      <span className="font-mono text-[13px] text-muted py-2" title={title}>{[lines && `${lines} lines`, arms && `${arms} branch arms`, now?.line_pct != null && `${wholePct(now.line_pct)} of lines covered`, now?.arm_pct != null && `${wholePct(now.arm_pct)} of arms covered`].filter(Boolean).join(', ')}</span>
     </div>
   )
 }

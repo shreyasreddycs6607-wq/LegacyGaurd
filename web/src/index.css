@@ -5,21 +5,21 @@
   --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-brand: "Russo One", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --color-side: #000000;
-  --color-side-on: #1a1918;
-  --color-side-line: #33283a;
-  --color-side-text: #b8abc0;
-  --color-page: #ffffff;
+  --color-side: #10203a;
+  --color-side-on: #1e3355;
+  --color-side-line: #2d4469;
+  --color-side-text: #b7c3d7;
+  --color-page: #f6f8fa;
   --color-surface: #ffffff;
-  --color-elevated: #eee9e3;
-  --color-line: #ddd5ce;
-  --color-rule: #b8ada5;
-  --color-ink: #1f1722;
-  --color-muted: #5f5566;
-  --color-accent: #b31d4a;
-  --color-accent-dark: #8a1238;
-  --color-tint: #f8e3ea;
-  --color-tint-border: #e3a5b8;
+  --color-elevated: #edf1f5;
+  --color-line: #dfe5eb;
+  --color-rule: #bac4cf;
+  --color-ink: #15223b;
+  --color-muted: #55617a;
+  --color-accent: #1c5d9c;
+  --color-accent-dark: #144673;
+  --color-tint: #e7f0f9;
+  --color-tint-border: #a9c6e2;
   --color-pass: #1c6b4f;
   --color-pass-bg: #e1f2ea;
   --color-pass-border: #86c4ac;
@@ -33,7 +33,7 @@
   --color-card-print: #7a5a1c;
   --color-map-hit: #2a8a63;
   --color-map-miss: #dc5a3a;
-  --color-map-other: #cec5bc;
+  --color-map-other: #c8d0d9;
   --color-warn-border: #dcb45c;
 }
 
@@ -41,7 +41,7 @@ html { font-size: 15px; }
 body { background: var(--color-page); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; color: var(--color-ink); text-wrap: balance; }
-h1 { font-style: italic; font-weight: 500; letter-spacing: -0.025em; }
+h1 { font-weight: 650; letter-spacing: -0.02em; }
 .tnum { font-variant-numeric: tabular-nums; }
 
 table.data { font-size: 13px; border-collapse: collapse; width: 100%; }
@@ -58,6 +58,11 @@ table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }
 @keyframes pulse-bg { 0%, 100% { opacity: 1 } 50% { opacity: .45 } }
 .skeleton { background: var(--color-elevated); border-radius: 2px; height: 12px; animation: pulse-bg 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } * { transition: none !important; } }
+
+/* The five stages: the part that is running moves */
+@keyframes going { 50% { opacity: .35 } }
+.going { animation: going 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .going { animation: none; } }
 
 /* A card is punched one column at a time, only when the selected program changes */
 @keyframes punch { from { opacity: 0 } to { opacity: 1 } }
@@ -91,7 +96,10 @@ table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }
 .lg-part { background: rgba(201, 138, 18, 0.24); }
 .lg-part-glyph { background: #c98a12; width: 4px !important; margin-left: 3px; }
 .lg-wrong { text-decoration: underline wavy var(--color-fail); text-underline-offset: 3px; }
-.lg-focus { background: rgba(31, 23, 34, 0.16); }
+.lg-focus { background: rgba(21, 34, 59, 0.16); }
 .lg-hit-glyph { background: var(--color-map-hit); width: 4px !important; margin-left: 3px; }
 .lg-miss-glyph { background: var(--color-map-miss); width: 4px !important; margin-left: 3px; }
 @media (prefers-reduced-motion: reduce) { .punch { animation: none; } }
+
+/* A heading that opens and closes: the marker stays beside the text */
+summary { cursor: pointer; }

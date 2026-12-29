@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { call, USE_FIXTURES } from '../api'
 import { Button, Panel, Chip } from '../ui'
 import { useStore } from '../store'
+import { knowledgeProject } from '../saved'
+import { useMe } from '../SignIn'
 import type { State, Rule, Ref, Doc, Result } from './types'
 import Explorer from './Explorer'
 import Workflow from './Workflow'
@@ -50,14 +52,16 @@ function diagram(s: State) {
   return lines.join('\n')
 }
 
-export default function Knowledge() {
+/** `start` is the tab to open with, `record` the project. Its saved record opens by itself, when there is one. */
+export default function Knowledge({ start = 0, record = '' }: { start?: number; record?: string }) {
   const store = useStore()
-  const [project, setProject] = useState(() => localStorage.getItem('lg.knowledge') || store.currentId)
-  const [reviewer, setReviewer] = useState('')
+  const me = useMe()
+  const [project, setProject] = useState(() => record || localStorage.getItem('lg.knowledge') || store.currentId)
+  const [reviewer, setReviewer] = useState(() => localStorage.getItem('lg-engineer') ?? '')
   const [files, setFiles] = useState<File[]>([])
   const [s, setState] = useState<State>()
-  const [tab, setTab] = useState(0)
-  const [id, setId] = useState('')
+  const [tab, setTab] = useState(start)
+  const [id, setId] = useState(() => new URLSearchParams(window.location.search).get('rule') ?? '')
   const [filter, setFilter] = useState('')
   const [term, setTerm] = useState('')
   const [source, setSource] = useState<Ref>()
@@ -101,10 +105,10 @@ export default function Knowledge() {
     setHistory('')
     setSource(undefined)
     setDoc(undefined)
-    localStorage.setItem('lg.knowledge', next.project_id)
+    knowledgeProject.set(next.project_id)
     if (next.source_revision !== s?.source_revision) {
-      setTab(0)
-      setId('')
+      setTab(s ? 0 : start)
+      if (s) setId('')
       setTerm('')
       setFilter('')
     }
@@ -175,19 +179,27 @@ export default function Knowledge() {
       setResults(Object.fromEntries(entries))
     })
   }
+  useEffect(() => {
+    let stop = false
+    if (!USE_FIXTURES)
+      call<State>('GET', path + '/analysis').then(
+        (x) => !stop && take(x),
+        () => {}, // nothing saved under this name yet: the screen offers to make it
+      )
+    return () => {
+      stop = true
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (USE_FIXTURES) return <p className="p-8">Knowledge needs the live API. Disable fixture mode to continue.</p>
   return (
     <div className="ki p-4 md:p-7 max-w-[1500px] mx-auto space-y-5">
       <div className="flex flex-wrap justify-between gap-3">
         <div>
-          <div className="text-xs uppercase tracking-widest text-accent font-bold">
-            Source evidence / Engineer review
-          </div>
-          <h1 className="font-display text-3xl font-bold">Business knowledge</h1>
+          <h1 className="font-display text-3xl font-bold">Knowledge workspace</h1>
         </div>
         <label>
           Reviewer ID
-          <input placeholder="Self-reported name" value={reviewer} onChange={(e) => setReviewer(e.target.value)} />
+          <input placeholder="Self-reported name" readOnly={!!me.id} value={reviewer} onChange={(e) => setReviewer(e.target.value)} />
         </label>
       </div>
       <fieldset disabled={busy} className="min-w-0 space-y-4">
