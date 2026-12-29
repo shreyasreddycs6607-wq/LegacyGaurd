@@ -12,9 +12,9 @@ LegacyGuard was built for CODE RED '26, Niveus Solutions PS 01, "Verified AI Mod
 
 ## Finding your way around
 
-The app has six sections: **Dashboard**, **Projects**, **Modernize**, **Knowledge**, **Reports** and **Settings**. Start a
-project, press **Start Modernization**, and it goes on until an engineer has to decide. The **Simple / Advanced** switch at
-the top changes how much is shown, never the data. [docs/feature-map.md](docs/feature-map.md) says where every feature is.
+The app has seven sections: **Dashboard**, **Projects**, **Modernize**, **Knowledge**, **Reports**, **Settings** and **Activity**. Start a
+project, press **Start Modernization**, and it goes on until an engineer has to decide. Every part
+of a stage is always shown. [docs/feature-map.md](docs/feature-map.md) says where every feature is.
 
 ## Where things stand
 

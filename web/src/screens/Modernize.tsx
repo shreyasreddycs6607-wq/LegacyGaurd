@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError } from '../api'
-import { currentProject, useAdvanced } from '../saved'
+import { currentProject } from '../saved'
 import { useStore } from '../store'
 import { Button, Chip, ErrorPanel, Panel, SkeletonRows, buttonClass } from '../ui'
 import { CodeTab, RulesTab, TestsTab } from './modernize/build'
@@ -44,8 +44,6 @@ function Workspace({ id }: { id: string }) {
   const { ai } = useStore()
   const { tab = '' } = useParams()
   const go = useNavigate()
-  const advanced = useAdvanced()
-  const [more, setMore] = useState(false)
   const [tick, setTick] = useState(0)
   const [who, setWho] = useState(savedName)
   const p = useLoad(() => get<Project>(id), tick)
@@ -69,23 +67,21 @@ function Workspace({ id }: { id: string }) {
   const d = p.data, open = (t: string) => go(`/modernize/${id}${t && `/${t}`}`)
   const props = { p: d, who: who.trim(), tick, changed, open }
   const stage = stageOf(tab), part = partOf(tab)?.tab ?? '', states = stageStates(d, run), v = projectVerdict(d, run)
-  const hidden = stage?.parts.filter((x) => x.advanced && x.tab !== part) ?? [], all = advanced || more
   const help = HELP[run?.current_stage ?? ''], moved = hasMoved(run), still = tab !== '' && halted(run) && help && (moved || help.tab !== part)
   const at = 'px-3 py-2 text-sm whitespace-nowrap border-b-[3px]', on = 'border-accent text-accent font-semibold', off = 'border-transparent text-muted hover:text-ink'
   return (
     <div className="px-4 lg:px-8 py-5 space-y-4 max-w-[1600px]">
       <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
         <div className="flex-1 min-w-64"><div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className="text-3xl leading-tight">{d.name}</h1><Chip tone={v.tone}>{v.text}</Chip></div>
-          <p className="text-sm text-muted mt-1">{d.conversion ? `Code version ${d.conversion.version}.` : 'Not converted yet.'} {d.suite ? `${d.suite.tests} tests.` : 'No tests yet.'} {d.parity ? `${d.parity.metrics.passed} of ${d.parity.metrics.total} match${d.parity.stale.length ? ' (out of date)' : ''}.` : ''} {d.approval ? `${d.approval.valid ? '' : 'No longer valid: '}${words(d.approval.decision)} by ${d.approval.actor}.` : ''}{advanced && <span className="font-mono"> {d.project_id}, source {d.source_revision}</span>} <Link className="text-accent underline" to="/projects">Change project</Link></p></div>
+          <p className="text-sm text-muted mt-1">{d.conversion ? `Code version ${d.conversion.version}.` : 'Not converted yet.'} {d.suite ? `${d.suite.tests} tests.` : 'No tests yet.'} {d.parity ? `${d.parity.metrics.passed} of ${d.parity.metrics.total} match${d.parity.stale.length ? ' (out of date)' : ''}.` : ''} {d.approval ? `${d.approval.valid ? '' : 'No longer valid: '}${words(d.approval.decision)} by ${d.approval.actor}.` : ''}<span className="font-mono"> {d.project_id}, source {d.source_revision}</span> <Link className="text-accent underline" to="/projects">Change project</Link></p></div>
         <Reviewer who={who} setWho={setWho} />
       </div>
       <nav aria-label="Stages" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 border border-rule rounded-lg bg-surface overflow-hidden">
         <StageLink title="Overview" note={run?.status === 'running' ? 'Running' : 'Start and progress'} here={!tab} onClick={() => open('')} />
-        {STAGES.map((s, i) => <StageLink key={s.id} n={i + 1} title={s.title} note={STATE_WORDS[states[s.id]]} state={states[s.id]} here={stage === s} onClick={() => { setMore(false); open(s.parts[0].tab) }} />)}
+        {STAGES.map((s, i) => <StageLink key={s.id} n={i + 1} title={s.title} note={STATE_WORDS[states[s.id]]} state={states[s.id]} here={stage === s} onClick={() => open(s.parts[0].tab)} />)}
       </nav>
       {stage && stage.parts.length > 1 && <nav aria-label={stage.title} className="flex overflow-x-auto overflow-y-hidden [scrollbar-width:thin] border-b border-rule">
-        {stage.parts.filter((x) => all || !x.advanced || x.tab === part).map((x) => <button key={x.tab} title={x.term} aria-current={part === x.tab ? 'page' : undefined} onClick={() => open(x.tab)} className={`${at} ${part === x.tab ? on : off}`}>{x.label}</button>)}
-        {!all && hidden.length > 0 && <button onClick={() => setMore(true)} aria-expanded={false} className={`${at} ${off} underline`}>More: {hidden.map((x) => x.label.toLowerCase()).join(', ')}</button>}
+        {stage.parts.map((x) => <button key={x.tab} title={x.term} aria-current={part === x.tab ? 'page' : undefined} onClick={() => open(x.tab)} className={`${at} ${part === x.tab ? on : off}`}>{x.label}</button>)}
       </nav>}
       <ErrorPanel error={runErr ?? p.err} onRetry={changed} />
       {d.busy && tab !== '' && <p role="status" className="text-sm font-medium text-accent">The pipeline is running. Changes are possible again when it stops.</p>}

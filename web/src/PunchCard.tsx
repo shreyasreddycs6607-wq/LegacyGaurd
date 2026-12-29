@@ -15,8 +15,9 @@ const X = (col: number) => 22 + col * 9.6
 const Y = (row: number) => 50 + row * 13
 const SCALE = '01······10········20········30········40········50········60········70········80'
 
-/** An 80-column card punched with one line of COBOL. A new line punches a new card, column by column. */
-export default function PunchCard({ text }: { text: string }) {
+/** An 80-column card punched with one line of COBOL. A new line punches a new card, column by column.
+ *  `live` is the column where typing starts: from there on, each character is punched the moment it is typed. */
+export default function PunchCard({ text, live }: { text: string; live?: number }) {
   const line = text.slice(0, 80)
   return (
     <svg viewBox="0 0 816 238" className="w-full h-auto block" role="img" aria-label={`Punched card reading: ${line.trim()}`}>
@@ -25,10 +26,10 @@ export default function PunchCard({ text }: { text: string }) {
       <text x={X(0)} y={24} fontSize="16" fontFamily="var(--font-mono)" fontWeight="700" letterSpacing=".6" fill="var(--color-card-print)">{line.trim().replace(/\s+/g, ' ').slice(0, 58)}</text>
       <text x={X(79) + 6} y={23} fontSize="12" textAnchor="end" fontFamily="var(--font-mono)" fontWeight="600" fill="var(--color-card-print)">80-COL CARD</text>
       <path d="M18 34H794" stroke="var(--color-card-edge)" />
-      <g key={line}>
+      <g key={live == null ? line : 'live'}>
         {[...line].map((ch, col) => (
-          <g key={col} className="punch" style={{ animationDelay: `${col * 9}ms` }}>
-            {hollerith(ch).map((r) => <rect key={r} x={X(col)} y={Y(ROWS.indexOf(r))} width={6} height={10} rx={0.8} fill="var(--color-surface)" stroke="var(--color-card-edge)" />)}
+          <g key={col} className="punch" style={{ animationDelay: `${live != null && col >= live ? 0 : col * 9}ms` }}>
+            {hollerith(ch).map((r) => <rect key={r} x={X(col)} y={Y(ROWS.indexOf(r))} width={6} height={10} rx={0.8} fill="var(--hole, var(--color-surface))" stroke="var(--color-card-edge)" />)}
           </g>
         ))}
       </g>

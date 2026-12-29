@@ -61,7 +61,6 @@ The app opens with a sign-in page (`web/src/SignIn.tsx`). The signed-in ID is wr
 - **Coverage**, **Test strength**, **Repair history** and **Runtime details** of a project, from results that were already stored.
 - **Ask** in plain words. It quotes stored evidence; no AI model writes the answer.
 - **Executive** and **Technical** view of a project's report.
-- **Simple** and **Advanced**: Simple puts some parts behind "More". Failures, warnings and server problems show in both.
 
 ## Names
 

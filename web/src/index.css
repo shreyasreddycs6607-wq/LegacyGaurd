@@ -68,6 +68,10 @@ table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }
 @keyframes punch { from { opacity: 0 } to { opacity: 1 } }
 .punch { animation: punch 1ms linear backwards; }
 
+/* After sign-in the reader takes the card in */
+@keyframes card-read { to { transform: translateY(102%) } }
+.card-read { animation: card-read .45s ease-in forwards; }
+
 /* A new item in the facts panel fades in */
 @keyframes fact-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
 .fact-in { animation: fact-in .45s ease-out; }
@@ -99,7 +103,7 @@ table.data td.font-mono, table.data th.font-mono { font-size: 12.5px; }
 .lg-focus { background: rgba(21, 34, 59, 0.16); }
 .lg-hit-glyph { background: var(--color-map-hit); width: 4px !important; margin-left: 3px; }
 .lg-miss-glyph { background: var(--color-map-miss); width: 4px !important; margin-left: 3px; }
-@media (prefers-reduced-motion: reduce) { .punch { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .punch, .card-read { animation: none; } }
 
 /* A heading that opens and closes: the marker stays beside the text */
 summary { cursor: pointer; }

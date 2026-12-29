@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { WithState } from '../knowledge/state'
 import { api } from '../api'
-import { currentProject, useAdvanced } from '../saved'
+import { currentProject } from '../saved'
 import { Button, Chip, Empty, ErrorPanel, Panel, SkeletonRows, buttonClass } from '../ui'
 import { DocumentsTab, HistoryTab, TraceabilityTab } from './modernize/check'
 import { fileUrl, get, listProjects, post, type Pipeline, type Project, type Readiness, type Rules } from './modernize/client'
@@ -15,10 +15,10 @@ const PARTS = [['technical', 'Technical analysis'], ['conversion', 'Conversion']
 
 /** Every report in one place: a page for people who decide, and the evidence for people who check. */
 export default function Reports() {
-  const list = useLoad(listProjects, 0), saved = currentProject.use(), advanced = useAdvanced()
+  const list = useLoad(listProjects, 0), saved = currentProject.use()
   const [q, setQ] = useSearchParams()
   const id = list.data?.projects.find((p) => p.project_id === (q.get('project') ?? saved))?.project_id ?? list.data?.projects[0]?.project_id ?? ''
-  const view = q.get('view') ?? (advanced ? 'technical' : 'executive')
+  const view = q.get('view') ?? 'executive'
   const set = (k: string, v: string) => setQ((o) => { const n = new URLSearchParams(o); n.set(k, v); return n }, { replace: true })
   return (
     <div className="px-4 lg:px-8 py-7 space-y-5 max-w-[1400px]">

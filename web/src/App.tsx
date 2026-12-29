@@ -3,7 +3,7 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } fro
 import { USE_FIXTURES, api } from './api'
 import Logo from './Logo'
 import { LINES } from './recognised'
-import { currentProject, mode, useAdvanced } from './saved'
+import { currentProject } from './saved'
 import { useStore } from './store'
 import { Button, Chip, ErrorPanel, SkeletonRows, buttonClass, wholePct } from './ui'
 import { useAct } from './screens/modernize/parts'
@@ -127,7 +127,7 @@ function NeedsModule({ children }: { children: ReactNode }) {
 
 /** The screens of the open section, how much detail is shown, and whether the server is there. */
 function TopBar({ pages, project, inLab }: { pages: Page[]; project: string; inLab: boolean }) {
-  const { health, healthError, ai } = useStore(), advanced = useAdvanced(), me = useMe()
+  const { health, healthError, ai } = useStore(), me = useMe()
   const bad = health && (health.backend_problem ?? (ai === 'Gemini' && !health.gemini_key_loaded && 'API key missing'))
   return (
     <header className="min-h-14 shrink-0 bg-surface border-b border-line px-4 lg:px-8 flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -140,7 +140,6 @@ function TopBar({ pages, project, inLab }: { pages: Page[]; project: string; inL
         {health?.simulate_429 && <Chip tone="warn">429 failure demo on</Chip>}
         {health?.replay_mode && <Chip tone="warn">Replay mode</Chip>}
         <Link to="/settings/status">{healthError ? <Chip tone="fail">Server not reachable</Chip> : health && <Chip tone="pass">Server online</Chip>}</Link>
-        <div role="group" aria-label="Detail" className="inline-flex border border-rule rounded-md overflow-hidden">{(['simple', 'advanced'] as const).map((m) => <button key={m} aria-pressed={advanced === (m === 'advanced')} title={m === 'simple' ? 'What is needed for the next step' : 'Every technical part of a stage'} onClick={() => mode.set(m)} className={`h-8 px-3 text-[13px] font-semibold ${advanced === (m === 'advanced') ? 'bg-ink text-surface' : 'bg-surface text-muted hover:bg-elevated'}`}>{m === 'simple' ? 'Simple' : 'Advanced'}</button>)}</div>
         {me.id && <span className="flex items-center gap-2 text-sm"><b title="Signed in as">{me.id}</b><button className="text-accent underline" onClick={me.signOut}>Sign out</button></span>}
       </div>
     </header>

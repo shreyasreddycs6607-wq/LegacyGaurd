@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { USE_FIXTURES, api } from '../api'
-import { currentProject, mode, useAdvanced } from '../saved'
+import { currentProject } from '../saved'
 import { useStore } from '../store'
 import { Button, Chip, ErrorPanel, Panel, SkeletonRows } from '../ui'
 import { getSystem, listProjects } from './modernize/client'
@@ -76,10 +76,9 @@ export function Storage() {
 }
 
 function WorkspacePart() {
-  const [who, setWho] = useState(savedName), advanced = useAdvanced(), id = currentProject.use()
+  const [who, setWho] = useState(savedName), id = currentProject.use()
   return <Panel title="User and workspace"><Rows of={[
     ['Reviewer', <span key="n"><Reviewer bare who={who} setWho={setWho} /><span className="block text-muted mt-1">Written beside every decision you make.</span></span>],
-    ['Detail', <span key="d" className="space-y-1 block">{(['simple', 'advanced'] as const).map((m) => <label key={m} className="flex gap-2"><input type="radio" name="mode" checked={advanced === (m === 'advanced')} onChange={() => mode.set(m)} /><span><b>{m === 'simple' ? 'Simple' : 'Advanced'}</b> {m === 'simple' ? 'shows what is needed for the next step. Failures and warnings are always shown.' : 'also shows every technical part of a stage at once.'}</span></label>)}</span>],
     ['Current project', id ? <Link key="p" className="text-accent underline font-mono" to={`/modernize/${id}`}>{id}</Link> : 'None chosen yet'],
     ['Accounts', 'More accounts are made on the sign-in page with the creation code. Whoever runs the server has it: LG_CREATION_CODE, or data/creation_code.txt beside the database.'],
     ['Roles', 'None. Everybody who signs in sees every project and the whole activity log, and can decide.']]} /></Panel>

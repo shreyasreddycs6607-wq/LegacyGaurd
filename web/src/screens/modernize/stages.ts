@@ -2,8 +2,8 @@
 import type { Pipeline, Project, ProjectRow, StageStatus } from './client'
 
 export type StageId = 'understand' | 'knowledge' | 'convert' | 'verify' | 'finalize'
-/** A part of a stage: its address, its name, whether only Advanced shows it at once, and the engine's own word for it. */
-type Part = { tab: string; label: string; advanced?: boolean; term?: string }
+/** A part of a stage: its address, its name, and the engine's own word for it. */
+type Part = { tab: string; label: string; term?: string }
 export type Stage = { id: StageId; title: string; does: string; steps: string[]; parts: Part[] }
 
 export const STAGES: Stage[] = [
@@ -14,10 +14,10 @@ export const STAGES: Stage[] = [
   { id: 'convert', title: 'Convert', does: 'New code from the source and the approved rules.', steps: ['conversion'], parts: [{ tab: 'code', label: 'Code' }] },
   { id: 'verify', title: 'Test and verify', does: 'Both programs run on the same inputs. The original decides what is right.', steps: ['tests', 'compile', 'cobol', 'python', 'parity', 'diagnosis', 'correction', 'regeneration', 'regression'],
     parts: [{ tab: 'verify', label: 'Results', term: 'Behavior verification (parity engine)' }, { tab: 'tests', label: 'Test cases' }, { tab: 'failures', label: 'Failures and fixes', term: 'Failure diagnosis and suggested fixes (repair loop)' },
-      { tab: 'comparison', label: 'Side by side', advanced: true, term: 'Parity engine: every test, comparison rules, new inputs, unusual runs' }, { tab: 'coverage', label: 'Coverage', advanced: true }, { tab: 'strength', label: 'Test strength', advanced: true, term: 'Mutation testing' },
-      { tab: 'repairs', label: 'Repair history', advanced: true }, { tab: 'logs', label: 'Runtime details', advanced: true, term: 'Execution diagnostics' }] },
+      { tab: 'comparison', label: 'Side by side', term: 'Parity engine: every test, comparison rules, new inputs, unusual runs' }, { tab: 'coverage', label: 'Coverage' }, { tab: 'strength', label: 'Test strength', term: 'Mutation testing' },
+      { tab: 'repairs', label: 'Repair history' }, { tab: 'logs', label: 'Runtime details', term: 'Execution diagnostics' }] },
   { id: 'finalize', title: 'Review and finish', does: 'What is open, who decides, and the report to hand over.', steps: ['approval', 'documents', 'knowledge', 'done'],
-    parts: [{ tab: 'approval', label: 'Decision' }, { tab: 'documents', label: 'Report and export' }, { tab: 'traceability', label: 'Traceability', advanced: true }, { tab: 'history', label: 'History', advanced: true, term: 'Audit trail' }] },
+    parts: [{ tab: 'approval', label: 'Decision' }, { tab: 'documents', label: 'Report and export' }, { tab: 'traceability', label: 'Traceability' }, { tab: 'history', label: 'History', term: 'Audit trail' }] },
 ]
 
 /** The stage a tab belongs to. The names of the tabs before the redesign are parts now, so old addresses still open. */
