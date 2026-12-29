@@ -38,11 +38,13 @@ Stage status: pending, running, completed, failed, blocked, requires_review, ski
 
 ## Routes, all under `/api/projects`
 
+`GET /api/system` (added 29 Dec, outside this prefix) returns `{storage, security, limits, domain_model}`: sizes, counts and switches, never a key or a path.
+
 Errors are `{error, message}` as everywhere else. `actor` is the name of the person, needed for reviews and decisions.
 
 | Method and path | Body | Returns |
 | --- | --- | --- |
-| `GET /` | | projects, what can run here, whether the knowledge service is connected |
+| `GET /` | | projects, what can run here, whether the knowledge service is connected. Each project also has `updated_at`, `approved` (an approval that still counts), `moved` (something was decided or changed since the run stopped) and `knowledge_project` (added 29 Dec) |
 | `POST /` | `{example: "withdraw"}`, `{module}`, `{sample: "banking/LOANELIG"}` or `{source, file_name, copybooks}` | the project |
 | `GET /{id}` | | the project with what counts now |
 | `POST /{id}/source` | `{source, copybooks, reason, actor}` | the project with a new source revision |
@@ -70,3 +72,18 @@ Errors are `{error, message}` as everywhere else. `actor` is the name of the per
 | `GET /{id}/audit?event_type=&actor=&artifact_type=` | | events, newest first |
 
 In `metrics` a percentage is `null` when there is nothing to divide by. A test that crashed, timed out or could not run never counts as a match.
+
+## Sign-in and activity
+
+With sign-in on (the default), every `/api/` route except `GET /api/health`, `/api/session` and `POST /api/accounts` answers 401
+`{"error": "sign_in", "message"}` without a session. The session is an HttpOnly cookie that lasts 12 hours. The server replaces
+`actor` and `reviewer_id` in a request with the signed-in ID.
+
+| Method | Route | What |
+| --- | --- | --- |
+| GET | /api/session | `{login, id}`: whether sign-in is on, and who is signed in |
+| POST | /api/session | `{id, password}` signs in. 401 when refused; ten wrong tries mean five minutes of waiting |
+| DELETE | /api/session | signs out |
+| POST | /api/accounts | `{id, password, code}` creates an account with the creation code |
+| GET | /api/activity | `{rows: [{seq, at, who, action, place, details, outcome}], more, people, actions, total}`, newest first. Filters: `who, action, text, since, until, before, limit` |
+| GET | /api/activity/export | the same filters as an .xlsx file, with the history of every project on a second sheet. `minutes` is the reader's distance from UTC |

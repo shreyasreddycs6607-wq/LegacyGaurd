@@ -274,3 +274,9 @@ def test_cbimport_matches_on_bytes_that_are_not_what_the_field_expects():
     from runner.parity import check
     case = {"test_id": "T", "files": files, "golden": {**raw_outputs(got, "CBIMPORT"), "rc": got["rc"]}}
     assert check("correct", [case], mod="CBIMPORT")["diffs"] == []
+
+
+def test_called_programs_are_found_with_either_quote():
+    line = lambda s: " " * 11 + s
+    text = "\n".join([line("CALL 'RATEA' USING X"), line('CALL "RATEB" USING X')])
+    assert programs.dependencies(text, set())["calls"] == ["RATEA", "RATEB"]

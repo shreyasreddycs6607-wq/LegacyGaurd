@@ -68,7 +68,7 @@ GnuCOBOL, produces the EXPECTED OUTPUTS. Gemini never decides expected outputs.
 runner/        harness/*.cob, build.py, run.py, copybook.py, codec.py, branches.py, coverage.py, parity.py, trace.py
 engine/        config.py, gemini_client.py, ollama_client.py, openai_client.py, analyze.py, chat.py, cobolbot.py, code_checks.py, generate.py, loop.py, baseline.py, prompts/
 api/           main.py
-web/           React app
+web/           React app: src/SignIn.tsx, src/App.tsx (menu, routes), src/screens/, src/knowledge/; where every feature is: docs/feature-map.md
 samples/       CBACT04C.cbl, cpy/, data/, LICENSE-CardDemo
 translations/  cbact04c.py (correct), cbact04c_bug.py (round() instead of truncation)
 eval.py        evaluation script; writes eval/results.json and eval/results.md

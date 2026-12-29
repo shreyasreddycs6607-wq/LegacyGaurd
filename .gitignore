@@ -1,6 +1,7 @@
 .env
 cache/
 data/*.db
+data/creation_code.txt
 build/
 eval/runs/
 __pycache__/

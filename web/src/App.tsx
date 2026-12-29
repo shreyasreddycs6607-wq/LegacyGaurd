@@ -15,11 +15,13 @@ import Portfolio from './screens/Portfolio'
 import Translate from './screens/Translate'
 import Trace from './screens/Trace'
 import Modernize from './screens/Modernize'
+import Activity from './screens/Activity'
 import Knowledge from './knowledge/Knowledge'
+import { useMe } from './SignIn'
 
 export default function App() {
   const [about, setAbout] = useState(false)
-  const s = useStore()
+  const s = useStore(), me = useMe()
   const a = s.analysis, job = s.job, par = s.parity
   const steps: { to: string; label: string; done: boolean; proof: string }[] = [
     { to: '/', label: 'Load module', done: s.moduleLoaded, proof: s.moduleLoaded ? `${s.currentId} compiled` : 'Not loaded' },
@@ -36,23 +38,25 @@ export default function App() {
         <Link to="/" className="h-14 shrink-0 px-6 flex items-center gap-4 md:border-b border-side-line whitespace-nowrap">
           <Logo className="w-7 h-6" /><span className="font-brand text-[17px] tracking-wide text-[#f8f0ea]">LEGACY GUARD</span>
         </Link>
-        <div className="flex md:block md:flex-1 md:min-h-0 overflow-auto [scrollbar-width:none] md:px-2.5 md:py-3">
+        <div className="flex md:block md:flex-1 md:min-h-0 overflow-auto [scrollbar-width:none] md:px-2.5 md:py-3 md:short:py-2">
           <p className="hidden md:block text-[11px] font-semibold tracking-[0.12em] pb-2">WORKFLOW</p>
           {/* A narrow window shows only the start of this row, so Modernize comes first there */}
           <div className="md:hidden">{modernize}</div>
-          <ol className="flex md:block md:space-y-1">
+          <ol className="flex md:block md:space-y-1 md:short:space-y-0">
             {steps.map((st) => <li key={st.to}><Step {...st} /></li>)}
           </ol>
-          <div className="flex md:block md:space-y-1 md:mt-1.5 md:pt-1.5 md:border-t border-side-line">
+          <div className="flex md:block md:space-y-1 md:short:space-y-0 md:mt-1.5 md:pt-1.5 md:border-t border-side-line">
             <Step to="/trace" label="Line by line" proof="Coverage in the source" square />
             <Step to="/knowledge" label="Knowledge" proof="Rules, risk, search" square />
             <Step to="/portfolio" label="All programs" proof={s.modules.length ? `${s.modules.length} programs` : 'CardDemo and yours'} square />
             <div className="hidden md:block">{modernize}</div>
             <Step to="/translate" label="Convert code" proof="Multi-language tool" square />
+            <Step to="/activity" label="Activity" proof="Who did what, and when" square />
           </div>
         </div>
-        <div className="md:border-t border-side-line px-4 py-2 md:py-3.5 space-y-2.5">
+        <div className="md:border-t border-side-line px-4 py-2 md:py-3.5 md:short:py-2 space-y-2.5 md:short:space-y-1.5">
           <p className="hidden md:flex justify-between text-xs"><span>Engine</span><span className="font-mono text-[#f8f0ea]">{s.health ? `GnuCOBOL ${s.health.cobc_version.replace(/^cobc \(GnuCOBOL\) /, '').replace(/\.0$/, '')}` : '-'}</span></p>
+          {me.id && <p className="flex justify-between gap-3 text-sm"><b className="text-[#f8f0ea] truncate" title="Signed in as">{me.id}</b><button onClick={me.signOut} className="underline whitespace-nowrap hover:text-white">Sign out</button></p>}
           <button onClick={() => setAbout(true)} className="w-full h-8 px-3 rounded-md border border-side-line text-left text-sm font-medium text-[#f8f0ea] whitespace-nowrap hover:bg-side-on">About and settings</button>
         </div>
       </nav>
@@ -71,6 +75,7 @@ export default function App() {
             <Route path="/portfolio" element={<Portfolio />} />
             <Route path="/knowledge" element={<Knowledge key={s.currentId} />} />
             <Route path="/translate" element={<Translate />} />
+            <Route path="/activity" element={<Activity />} />
             <Route path="/modernize" element={<Modernize />} />
             <Route path="/modernize/:id" element={<Modernize />} />
             <Route path="/modernize/:id/:tab" element={<Modernize />} />
@@ -86,11 +91,11 @@ export default function App() {
 function Step({ to, label, proof, done, square, within }: { to: string; label: string; proof: string; done?: boolean; square?: boolean; within?: boolean }) {
   return (
     <NavLink to={to} end={!within} className={({ isActive }) =>
-      `flex items-start gap-3 px-3 py-2 whitespace-nowrap rounded-md border-l-[3px] ${isActive ? 'bg-side-on border-accent text-white' : 'border-transparent hover:bg-side-on'}`}>
+      `flex items-start gap-3 px-3 py-2 md:short:py-1 whitespace-nowrap rounded-md border-l-[3px] ${isActive ? 'bg-side-on border-accent text-white' : 'border-transparent hover:bg-side-on'}`}>
       {({ isActive }) => <>
         <span className={`w-2.5 h-2.5 mt-1 shrink-0 border-[1.5px] ${square ? 'rounded-[2px]' : 'rounded-full'} ${isActive ? 'bg-accent border-accent' : `border-current ${done ? 'bg-current' : ''}`}`}
           {...(done == null ? { 'aria-hidden': true } : { role: 'img', 'aria-label': done ? 'done' : 'not done' })} />
-        <span className="min-w-0"><span className={`block text-[15px] leading-5 ${isActive ? 'font-semibold' : 'font-medium'}`}>{label}</span><span className="hidden md:block text-xs leading-4 mt-0.5 text-side-text truncate max-w-48" title={proof}>{proof}</span></span>
+        <span className="min-w-0"><span className={`block text-[15px] leading-5 ${isActive ? 'font-semibold' : 'font-medium'}`}>{label}</span><span className={`hidden md:block text-xs leading-4 mt-0.5 md:short:mt-0 text-side-text truncate max-w-48 ${square ? 'md:short:hidden' : ''}`} title={proof}>{proof}</span></span>
       </>}
     </NavLink>
   )
@@ -111,7 +116,7 @@ function StatusBar() {
   const now = job?.status === 'running' || job?.status === 'queued' || !coverage?.tests ? job : coverage
   const title = now === coverage && coverage ? `Reached by ${coverage.tests} tests${coverage.by_hand ? `, ${coverage.by_hand} written by hand` : ''}` : undefined
   const bad = health && (health.backend_problem ?? (ai === 'Gemini' && !health.gemini_key_loaded && 'API key missing'))
-  const all = at === '/portfolio', own = at.startsWith('/modernize') // a project is not the module loaded on Home
+  const all = at === '/portfolio', log = at === '/activity', own = log || at.startsWith('/modernize') // these are not about the module loaded on Home
   const lines = source ? source.replace(/\n$/, '').split('\n').length : LINES[currentId]
   const arms = analysis?.branches.reduce((n, b) => n + b.arms.length, 0)
   const facts: { text: string; title?: string; good?: boolean }[] = own ? [] : all
@@ -124,7 +129,7 @@ function StatusBar() {
       ]
   return (
     <header className="h-14 shrink-0 bg-surface border-b border-line px-4 lg:px-7 flex items-center gap-4 overflow-x-auto [scrollbar-width:none] whitespace-nowrap">
-      <span className="text-[11px] font-semibold tracking-[0.1em] text-muted">{own ? 'MODERNIZE' : all ? 'PORTFOLIO' : 'MODULE'}</span>
+      <span className="text-[11px] font-semibold tracking-[0.1em] text-muted">{log ? 'ACTIVITY' : own ? 'MODERNIZE' : all ? 'PORTFOLIO' : 'MODULE'}</span>
       {own ? null : all ? <Chip tone="accent">{modules.length} programs</Chip> : <Chip tone="accent" title={moduleLoaded ? 'Loaded and compiled' : 'Not loaded yet'}>{currentId}</Chip>}
       {!all && !own && !moduleLoaded && <span className="text-sm text-muted">not loaded</span>}
       {facts.map((f) => <span key={f.text} title={f.title} className={`pl-4 border-l border-line font-mono text-[13px] font-medium ${f.good ? 'text-pass' : ''}`}>{f.text}</span>)}

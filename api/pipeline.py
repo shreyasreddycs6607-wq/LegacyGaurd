@@ -91,9 +91,13 @@ def list_projects():
     out = []
     for r in store.projects():
         p = store.project(r["project_id"])
-        run, e = (flow.runs(p["project_id"]) or [None])[0], validate.latest_parity(p)
+        run, e = flow.status(p), validate.latest_parity(p)
+        run = run if run["pipeline_run_id"] else None
+        last, final = store.events(p["project_id"], limit=1), validate.decision(p)
         out.append({**{k: p[k] for k in ("project_id", "name", "kind", "example", "created_at", "source_revision")}, "status": run and run["status"], "current_stage": run and run["current_stage"],
-                    "metrics": e and not e["stale"] and e["metrics"] or None})
+                    "moved": bool(run) and any(s["id"] == run["current_stage"] and s["status"] == "stale" for s in run["stages"]),
+                    "metrics": e and not e["stale"] and e["metrics"] or None, "updated_at": last[0]["timestamp"] if last else p["created_at"],
+                    "approved": bool(final and final["valid"] and final["decision"] == "approved"), "knowledge_project": _knowledge_project(p)})
     return {"projects": out, "runtimes": execute.runtimes(), "own_code": anylang.own_code(), "programs": [m for m in BATCH if not programs.classify_needs(programs.source_path(m).read_text(encoding="latin-1"))], "knowledge": {"connected": knowledge.connected(), "reason": "" if knowledge.connected() else knowledge.WHY_NOT}}
 
 

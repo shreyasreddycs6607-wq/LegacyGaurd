@@ -46,6 +46,14 @@ CREATE TABLE IF NOT EXISTS jobs (
   job_id TEXT PRIMARY KEY, module TEXT, status TEXT, stop_reason TEXT, line_pct REAL,
   arm_pct REAL, rounds INTEGER, gemini_calls INTEGER, tokens_in INTEGER, tokens_out INTEGER,
   seconds REAL, error TEXT, snapshot TEXT, created_at TEXT DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS accounts (
+  id TEXT PRIMARY KEY, salt TEXT, hash TEXT, created_by TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY, account_id TEXT, expires_at TEXT);
+CREATE TABLE IF NOT EXISTS activity (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, who TEXT, action TEXT, place TEXT, details TEXT, outcome TEXT);
+CREATE TRIGGER IF NOT EXISTS activity_keep BEFORE UPDATE ON activity BEGIN SELECT RAISE(ABORT, 'the activity log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS activity_stay BEFORE DELETE ON activity BEGIN SELECT RAISE(ABORT, 'the activity log is append-only'); END;
 """
 # Columns added after a table existed: CREATE TABLE IF NOT EXISTS does not add them to old databases.
 MIGRATIONS = ("ALTER TABLE jobs ADD COLUMN snapshot TEXT",)

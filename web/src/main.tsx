@@ -1,17 +1,10 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router'
-import { loader } from '@monaco-editor/react'
-import * as monaco from 'monaco-editor/editor/editor.api'
-import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import './index.css'
-import App from './App.tsx'
-import { StoreProvider } from './store.tsx'
+import SignIn from './SignIn.tsx'
 
-// Bundle Monaco locally so the demo does not depend on a CDN.
-self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
-loader.config({ monaco })
+const Workbench = lazy(() => import('./Workbench.tsx'))
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode><BrowserRouter><StoreProvider><App /></StoreProvider></BrowserRouter></StrictMode>,
+  <StrictMode><SignIn><Suspense fallback={<p role="status" className="p-8 text-muted">Opening…</p>}><Workbench /></Suspense></SignIn></StrictMode>,
 )

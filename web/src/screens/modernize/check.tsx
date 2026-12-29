@@ -214,7 +214,7 @@ export function HistoryTab({ p, tick }: TabProps) {
     <Panel title="History" actions={<>
       <label className="text-sm flex items-center gap-2">Event<select className={FIELD} value={type} onChange={(e) => setType(e.target.value)}><option value="">All</option>{data.types.map((t) => <option key={t} value={t}>{words(t.toLowerCase())}</option>)}</select></label>
       <label className="text-sm flex items-center gap-2">Who<select className={FIELD} value={actor} onChange={(e) => setActor(e.target.value)}><option value="">Everyone</option>{people.map((x) => <option key={x}>{x}</option>)}</select></label></>}>
-      <p className="px-4 py-2 text-sm text-muted border-b border-line">Events are only ever added. Names are as people gave them; LegacyGuard has no sign-in.</p>
+      <p className="px-4 py-2 text-sm text-muted border-b border-line">Events are only ever added. Names from before sign-in are as people typed them.</p>
       {rows.length ? <table className="data"><thead><tr><th>When</th><th>What happened</th><th>Who</th><th>About</th><th>Details</th></tr></thead><tbody>{rows.map((e) => <tr key={e.event_id}><td className="whitespace-nowrap">{day(e.timestamp)}</td><td className="font-medium whitespace-nowrap">{words(e.event_type.toLowerCase())}</td><td>{e.actor_id}</td><td className="font-mono whitespace-nowrap">{e.artifact_id}{e.artifact_version != null && ` v${e.artifact_version}`}</td><td className="break-words max-w-xl">{about(e)}</td></tr>)}</tbody></table> : <Empty>No event fits.</Empty>}
     </Panel>
   )

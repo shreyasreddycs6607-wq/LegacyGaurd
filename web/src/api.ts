@@ -17,7 +17,7 @@ export type ModuleStatus = 'ready' | 'subroutine' | 'unsupported' | 'failed'
 export type ModuleInfo = { id: string; name: string; status: ModuleStatus; reason: string }
 
 // ---------- shapes ----------
-export type ErrorCode = 'invalid_input' | 'compile_error' | 'gemini_unavailable' | 'replay_miss' | 'not_found' | 'network'
+export type ErrorCode = 'sign_in' | 'invalid_input' | 'compile_error' | 'gemini_unavailable' | 'replay_miss' | 'not_found' | 'network'
 export type Health = {
   gemini_key_loaded: boolean; backend?: string; backend_problem?: string | null; cobc_version: string; replay_mode: boolean; gemini_calls_today: number
   simulate_429?: boolean; debug?: boolean; models?: { analysis: string; generation: string }
@@ -128,9 +128,11 @@ export class ApiError extends Error {
 }
 
 // ---------- transport ----------
+/** Told to the page when the session ended, so that it shows the sign-in again. */
+export const SIGNED_OUT = 'lg-signed-out'
 export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (USE_FIXTURES) return fixture<T>(method, path, body)
-  const init: RequestInit = { method }
+  const init: RequestInit = { method, credentials: 'include' }
   if (body instanceof FormData) init.body = body
   else if (body !== undefined) { init.body = JSON.stringify(body); init.headers = { 'Content-Type': 'application/json' } }
   let res: Response
@@ -140,6 +142,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
     throw new ApiError('network', `Cannot reach the LegacyGuard API at ${API_BASE}. Start it with "bash run_api.sh" in WSL.`)
   }
   const data = await res.json().catch(() => null)
+  if (res.status === 401 && data?.error === 'sign_in' && path !== '/api/session') dispatchEvent(new Event(SIGNED_OUT))
   if (!res.ok) throw new ApiError((data?.error ?? 'network') as ErrorCode, data?.message ?? data?.detail ?? `HTTP ${res.status}`)
   return data as T
 }

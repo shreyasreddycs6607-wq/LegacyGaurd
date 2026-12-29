@@ -591,3 +591,32 @@ def test_every_batch_program_offered_can_start_a_project():
     offered = api.get("/api/projects").json()["programs"]
     kinds = {m: api.post("/api/projects", json={"module": m}).json().get("kind") for m in offered}
     assert "CBACT04C" in offered and set(kinds.values()) <= {"records", "console"} and len(offered) >= 13, kinds
+
+
+def test_the_project_list_says_when_something_last_happened_and_whether_the_approval_counts():
+    pid = example()
+    row = lambda: next(p for p in api.get("/api/projects").json()["projects"] if p["project_id"] == pid)
+    first = row()
+    assert first["updated_at"] >= first["created_at"] and first["approved"] is False
+    api.post(f"/api/projects/{pid}/convert", json={"bundled": "reference", "actor": WHO})
+    assert row()["updated_at"] > first["updated_at"]
+
+
+def test_the_project_list_says_when_something_changed_since_the_run_stopped(monkeypatch):
+    pid = example()
+    run = {"pipeline_run_id": "R", "status": "waiting", "current_stage": "review", "stages": [{"id": "review", "status": "stale"}]}
+    monkeypatch.setattr(flow, "status", lambda p: run)
+    moved = lambda: next(p for p in api.get("/api/projects").json()["projects"] if p["project_id"] == pid)["moved"]
+    assert moved() is True
+    run["stages"][0]["status"] = "requires_review"
+    assert moved() is False
+
+
+def test_system_facts_hold_no_key_and_no_path(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaSECRET")
+    monkeypatch.setenv("LG_DOMAIN_MODEL", "/secret/model.json")
+    example()
+    r = api.get("/api/system").json()
+    assert r["storage"]["projects"] == 1 and r["storage"]["events"] > 0 and r["storage"]["artifacts"] > 0 and r["storage"]["database_bytes"] > 0
+    assert r["security"]["sign_in"] is False and r["security"]["isolation"]["text"] and r["domain_model"] is True
+    assert "AIza" not in str(r) and "/secret" not in str(r) and str(db.DB_PATH.parent) not in str(r)

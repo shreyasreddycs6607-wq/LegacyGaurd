@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { call, USE_FIXTURES } from '../api'
 import { Button, Panel, Chip } from '../ui'
 import { useStore } from '../store'
+import { useMe } from '../SignIn'
 import type { State, Rule, Ref, Doc, Result } from './types'
 import Explorer from './Explorer'
 import Workflow from './Workflow'
@@ -52,8 +53,9 @@ function diagram(s: State) {
 
 export default function Knowledge() {
   const store = useStore()
+  const me = useMe()
   const [project, setProject] = useState(() => localStorage.getItem('lg.knowledge') || store.currentId)
-  const [reviewer, setReviewer] = useState('')
+  const [reviewer, setReviewer] = useState(me.id ?? '')
   const [files, setFiles] = useState<File[]>([])
   const [s, setState] = useState<State>()
   const [tab, setTab] = useState(0)
@@ -187,7 +189,7 @@ export default function Knowledge() {
         </div>
         <label>
           Reviewer ID
-          <input placeholder="Self-reported name" value={reviewer} onChange={(e) => setReviewer(e.target.value)} />
+          <input placeholder="Self-reported name" readOnly={!!me.id} value={reviewer} onChange={(e) => setReviewer(e.target.value)} />
         </label>
       </div>
       <fieldset disabled={busy} className="min-w-0 space-y-4">

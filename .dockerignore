@@ -4,6 +4,7 @@ web/dist
 build
 cache
 data/*.db
+data/creation_code.txt
 __pycache__
 .git
 datasets/evaluation_only

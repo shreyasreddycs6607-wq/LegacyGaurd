@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useMe } from '../../SignIn'
 import { Chip } from '../../ui'
 import type { Diff, Metrics } from './client'
 
@@ -133,3 +134,11 @@ export const saveName = (v: string) => { try { localStorage.setItem(WHO, v) } ca
 export const day = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 export const FIELD = 'h-9 px-2 rounded-md border border-rule bg-surface text-sm'
 export const AREA = 'w-full rounded-md border border-rule bg-surface p-2 text-sm'
+
+/** Who decides: the signed-in reviewer, or a name to type on a server without sign-in. */
+export function Reviewer({ who, setWho, bare = false }: { who: string; setWho: (v: string) => void; bare?: boolean }) {
+  const { id } = useMe()
+  if (id) return bare ? <b>{id}</b> : <p className="text-sm"><span className="block text-muted mb-1">Decisions are signed by</span><b className="h-9 flex items-center">{id}</b></p>
+  const field = <input aria-label="Your name" className={`${FIELD} w-64 max-w-full`} value={who} placeholder="Name of the engineer" onChange={(e) => { setWho(e.target.value); saveName(e.target.value) }} />
+  return bare ? field : <label className="text-sm"><span className="block text-muted mb-1">Your name, for decisions and the history</span>{field}</label>
+}

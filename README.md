@@ -10,6 +10,12 @@ and finds `12.51`.
 
 LegacyGuard was built for CODE RED '26, Niveus Solutions PS 01, "Verified AI Modernization of Legacy Code".
 
+## Finding your way around
+
+After sign-in, the menu on the left has the six steps for one program (**Load module**, **Analysis**, **Generate tests**, **Review**,
+**Parity check**, **Report**) and below them **Line by line**, **Knowledge**, **All programs**, **Modernize**, **Convert code** and
+**Activity**. [docs/feature-map.md](docs/feature-map.md) says what each one holds.
+
 ## Where things stand
 
 All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lists each one with its status.
@@ -246,6 +252,18 @@ To look at the UI without the backend or GnuCOBOL:
 ```bash
 cd web && npm run dev -- --mode fixtures
 ```
+
+### Signing in, accounts and the activity log
+
+The app opens with a sign-in page. A new database gets four demo accounts, `REV001` to `REV004`, with the password `demo@123`. That
+password is public, so the demo accounts show who did what in a demo and protect nothing. For real use, set `LG_DEMO_PASSWORD`
+before the first start.
+
+- **More accounts:** "Create an account" on the sign-in page asks for an ID, a password and the creation code. The code is
+  `LG_CREATION_CODE`, or, when that is not set, a random one the server writes to `data/creation_code.txt` (never committed).
+- **Activity** in the menu lists every action with who and when, for everybody who is signed in. "Download Excel file" saves the
+  filtered lines and the history of every project. Lines are only added; the database refuses changes.
+- `LG_LOGIN=0` switches sign-in off, for scripts on your own computer.
 
 ### The translations in other languages
 

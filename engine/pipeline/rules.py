@@ -18,7 +18,7 @@ DECISIONS = {"approved": "RULE_APPROVED", "rejected": "RULE_REJECTED", "needs_cl
 
 
 def person(name) -> str:
-    """The reviewer's name as they gave it. LegacyGuard has no sign-in, so it is stated, not proven, and the audit says so."""
+    """The reviewer's name as they gave it. With sign-in on, api/signin.py has already put the signed-in reviewer's ID here."""
     name = " ".join(str(name or "").split())
     if not 2 <= len(name) <= 80:
         raise Problem("Give the name of the engineer who decides.")

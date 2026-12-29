@@ -6,7 +6,7 @@ import { Button, Chip, Empty, ErrorPanel, Panel, SkeletonRows } from '../ui'
 import { CodeTab, PipelineTab, RulesTab, TestsTab } from './modernize/build'
 import { ApprovalTab, ComparisonTab, DocumentsTab, FailuresTab, HistoryTab, TraceabilityTab } from './modernize/check'
 import { createProject, get, listProjects, listSamples, post, type Pipeline, type Project, type Runtimes } from './modernize/client'
-import { Code, FIELD, Status, day, saveName, savedName, share, useAct, useLoad, words } from './modernize/parts'
+import { Code, FIELD, Reviewer, Status, day, savedName, share, useAct, useLoad, words } from './modernize/parts'
 
 const TABS = [['', 'Pipeline'], ['source', 'Source'], ['rules', 'Rules'], ['code', 'Code'], ['tests', 'Tests'], ['comparison', 'Comparison'], ['failures', 'Failures'], ['traceability', 'Traceability'], ['approval', 'Approval'], ['documents', 'Documents'], ['history', 'History']] as const
 
@@ -80,7 +80,7 @@ function Workspace({ id }: { id: string }) {
       <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
         <div className="flex-1 min-w-64"><Link className="text-sm text-accent underline" to="/modernize">All projects</Link><h1 className="text-3xl leading-tight">{d.name}</h1>
           <p className="text-sm text-muted mt-1">Source {d.source_revision}. {d.conversion ? `Code version ${d.conversion.version}.` : 'Not converted yet.'} {d.suite ? `${d.suite.tests} tests.` : ''} {d.parity ? `${d.parity.metrics.passed} of ${d.parity.metrics.total} match${d.parity.stale.length ? ' (out of date)' : ''}.` : ''} {d.approval ? `${d.approval.valid ? '' : 'No longer valid: '}${words(d.approval.decision)} by ${d.approval.actor}.` : ''}</p></div>
-        <label className="text-sm"><span className="block text-muted mb-1">Your name, for decisions and the history</span><input className={`${FIELD} w-64`} value={who} placeholder="Name of the engineer" onChange={(e) => { setWho(e.target.value); saveName(e.target.value) }} /></label>
+        <Reviewer who={who} setWho={setWho} />
       </div>
       <nav aria-label="Project" className="flex overflow-x-auto overflow-y-hidden [scrollbar-width:thin] border-b border-rule">{TABS.map(([k, label]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => open(k)} className={`px-3.5 py-2 text-sm whitespace-nowrap border-b-[3px] ${tab === k ? 'border-accent text-accent font-semibold' : 'border-transparent text-muted hover:text-ink'}`}>{label}{waits[k] && <span role="img" aria-label="needs attention" className="inline-block w-2 h-2 rounded-full bg-warn ml-1.5 align-middle" />}</button>)}</nav>
       <ErrorPanel error={runErr ?? p.err} onRetry={changed} />

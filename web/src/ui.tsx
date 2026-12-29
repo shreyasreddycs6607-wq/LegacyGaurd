@@ -60,6 +60,7 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 const ERROR_TITLE: Record<ErrorCode, string> = {
+  sign_in: 'Sign-in',
   invalid_input: 'The request was rejected as invalid input',
   compile_error: 'GnuCOBOL could not compile the program',
   gemini_unavailable: 'The AI model did not answer',
