@@ -119,7 +119,7 @@ def test_the_buttons_under_a_model_answer_are_the_screens_it_names(client):
     gc._client = says("Red lines are on **Line by line**.", "screens")
     assert [x["to"] for x in ask(client, "where are untested lines").json()["links"]] == ["/trace"]
     gc._client = says("It depends.", "screens")
-    assert [x["to"] for x in ask(client, "and now").json()["links"]] == ["/analysis", "/parity", "/translate"]
+    assert [x["to"] for x in ask(client, "and now").json()["links"]] == ["/analysis", "/parity"]
 
 
 # --- the limits ---

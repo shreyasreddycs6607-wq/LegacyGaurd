@@ -79,10 +79,13 @@ export default function Parity() {
   const [fresh, setFresh] = useState<FreshResult | null>(null)
   const res = s.parity?.translation === tr && (s.parity.language ?? 'python') === lang ? s.parity : null
   const mid = moduleRef.id
-  const bug = BUGS[mid]
+  // An uploaded program has no planted bug, only the translation the server wrote for it by rule, if it could.
+  const [own, setOwn] = useState<{ id: string; why?: string } | null>(null)
+  const uploaded = !BUGS[mid] && own?.id === mid && !own.why
+  const bug = BUGS[mid] ?? (uploaded ? ['', ''] : undefined)
   const other = langs.find((l) => l.id === lang)
   const name = other?.name ?? 'Python'
-  const file = other?.file ?? `translations/${mid.toLowerCase()}${tr === 'bug' ? '_bug' : ''}.py`
+  const file = other?.file ?? `translations/${uploaded ? 'uploaded/' : ''}${mid.toLowerCase()}${tr === 'bug' ? '_bug' : ''}.py`
 
   const run = async (which = tr, on = lang) => {
     setBusy(true); setErr(null)
@@ -93,7 +96,13 @@ export default function Parity() {
   useEffect(() => { api.languages().then(setLangs).catch(setErr) }, [])
 
   // Arriving with accepted tests and no result: run the selected translation rather than show an empty panel.
-  useEffect(() => { if (!s.parity && s.accepted > 0 && bug) run() }, [s.accepted]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!s.parity && s.accepted > 0 && bug) run() }, [s.accepted, uploaded]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (BUGS[mid]) return
+    setTr('correct')
+    api.translation().then(() => setOwn({ id: mid })).catch((e) => setOwn({ id: mid, why: e instanceof Error ? e.message : String(e) }))
+  }, [mid])
 
   const mutate = async () => {
     setBusy(true); setErr(null)
@@ -119,7 +128,7 @@ export default function Parity() {
     <div className="px-4 lg:px-7 py-7 space-y-5 max-w-[1240px]">
       <h1 className="text-[2.4rem] leading-tight">Parity check: {name} translation vs. GnuCOBOL</h1>
       <p className="text-muted max-w-3xl">The same accepted tests ran on GnuCOBOL (the old COBOL). Now they run on the new {name} code. Any difference is listed below.</p>
-      {!bug ? <Panel><Empty>No Python translation of {mid} has been checked against GnuCOBOL yet. Parity runs for {Object.keys(BUGS).join(', ')}. The tests of {mid} can still be checked below, on the COBOL itself.</Empty></Panel> : <>
+      {!bug ? <Panel><Empty>{own?.id === mid && own.why ? own.why : `No Python translation of ${mid} has been checked against GnuCOBOL yet.`} The tests of {mid} can still be checked below, on the COBOL itself.</Empty></Panel> : <>
       <Panel title="Choose the new code to test">
         {langs.length > 0 && (
           <div className="p-3 pb-0 flex items-center gap-2 flex-wrap" role="group" aria-label="Language of the translation">
@@ -131,7 +140,7 @@ export default function Parity() {
         )}
         <div className="p-3 flex items-center gap-4 flex-wrap">
           <div className="flex border border-rule rounded-md overflow-hidden">
-            {(['correct', 'bug'] as const).map((k) => (
+            {(uploaded ? ['correct'] as const : ['correct', 'bug'] as const).map((k) => (
               <button key={k} onClick={() => { setTr(k); run(k) }}
                 className={`px-3 py-1.5 text-sm ${tr === k ? 'bg-accent text-page' : 'bg-surface hover:bg-elevated'}`}>
                 {k === 'correct' ? 'Correct translation' : `Translation with planted ${other && OTHER_BUGS[mid] ? 'bug' : bug[0]}`}
@@ -142,7 +151,7 @@ export default function Parity() {
           <Button variant="secondary" onClick={() => run()} disabled={busy}>{busy ? 'Running…' : 'Re-run'}</Button>
         </div>
         <p className="px-3 pb-3 text-sm text-muted">
-          {other ? (tr === 'bug' ? `The same program with line ${other.bug.line} changed. ${OTHER_BUGS[mid] ?? bug[1]} It still compiles and runs.` : mid !== 'CBACT04C' ? `Written from the COBOL by rule, paragraph by paragraph. No AI wrote it. The ${name} program works out every value itself. Only for files and for CICS, DB2, IMS and MQ does it ask the stand-in the original also runs on.` : 'A separate program that reads the same input files and writes its own output files. It works in whole cents and cuts off the rest, like COBOL COMPUTE without ROUNDED.') : tr === 'bug' ? bug[1] : mid === 'CBACT04C' ? 'Uses Decimal with ROUND_DOWN, like COBOL COMPUTE without ROUNDED.' : 'Matches GnuCOBOL on the sample data; the accepted tests check it further.'}
+          {other ? (tr === 'bug' ? `The same program with line ${other.bug.line} changed. ${OTHER_BUGS[mid] ?? bug[1]} It still compiles and runs.` : mid !== 'CBACT04C' ? `Written from the COBOL by rule, paragraph by paragraph. No AI wrote it. The ${name} program works out every value itself. Only for files and for CICS, DB2, IMS and MQ does it ask the stand-in the original also runs on.` : 'A separate program that reads the same input files and writes its own output files. It works in whole cents and cuts off the rest, like COBOL COMPUTE without ROUNDED.') : uploaded ? 'Written from your program by rule, not by AI. Parity is the check that it behaves like the original.' : tr === 'bug' ? bug[1] : mid === 'CBACT04C' ? 'Uses Decimal with ROUND_DOWN, like COBOL COMPUTE without ROUNDED.' : 'Matches GnuCOBOL on the sample data; the accepted tests check it further.'}
         </p>
         {other && tr === 'bug' && (
           <div className="px-3 pb-3 space-y-1">

@@ -8,3 +8,5 @@ data/creation_code.txt
 __pycache__
 .git
 datasets/evaluation_only
+
+translations/uploaded

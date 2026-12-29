@@ -8,7 +8,7 @@ the original runs on: parity compares the programs, not the stand-in. No AI here
 import datetime
 import importlib
 import re
-from decimal import ROUND_DOWN, Decimal, localcontext
+from decimal import ROUND_DOWN, Decimal, localcontext, ROUND_HALF_UP
 from functools import lru_cache
 
 NEG = {c: i for i, c in enumerate(b"}JKLMNOPQR")}
@@ -625,6 +625,20 @@ def store(value, *targets: Ref) -> None:
             t.store_unscaled(int(Decimal(n).scaleb(t.item.scale).to_integral_value(ROUND_DOWN)) if t.item.scale or isinstance(n, Decimal) else n)
         else:
             move(n, t)
+
+
+def rounded(value, *targets: Ref) -> None:
+    """ROUNDED: the first digit that does not fit rounds the one before it, away from zero from 5 up."""
+    n = number(value)
+    for t in targets:
+        store(Decimal(str(n)).quantize(Decimal(1).scaleb(-t.item.scale), ROUND_HALF_UP), t)
+
+
+def quotient(value, by, *targets: Ref, rounded_up: bool = False) -> None:
+    """DIVIDE without a remainder. A division by zero leaves the targets as they are."""
+    a, b = number(value), number(by)
+    if b:
+        (rounded if rounded_up else store)(Decimal(str(a)) / Decimal(str(b)), *targets)
 
 
 def add(value, *targets: Ref) -> None:

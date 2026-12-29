@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
 import { USE_FIXTURES, api } from './api'
 import Logo from './Logo'
-import { LINES } from './recognised'
 import { useStore } from './store'
 import { Button, Chip, ErrorPanel, buttonClass, wholePct } from './ui'
 import Home from './screens/Home'
@@ -12,7 +11,6 @@ import Review from './screens/Review'
 import Parity from './screens/Parity'
 import Report from './screens/Report'
 import Portfolio from './screens/Portfolio'
-import Translate from './screens/Translate'
 import Trace from './screens/Trace'
 import Modernize from './screens/Modernize'
 import Activity from './screens/Activity'
@@ -50,7 +48,6 @@ export default function App() {
             <Step to="/knowledge" label="Knowledge" proof="Rules, risk, search" square />
             <Step to="/portfolio" label="All programs" proof={s.modules.length ? `${s.modules.length} programs` : 'CardDemo and yours'} square />
             <div className="hidden md:block">{modernize}</div>
-            <Step to="/translate" label="Convert code" proof="Multi-language tool" square />
             <Step to="/activity" label="Activity" proof="Who did what, and when" square />
           </div>
         </div>
@@ -74,7 +71,6 @@ export default function App() {
             <Route path="/report" element={<Report />} />
             <Route path="/portfolio" element={<Portfolio />} />
             <Route path="/knowledge" element={<Knowledge key={s.currentId} />} />
-            <Route path="/translate" element={<Translate />} />
             <Route path="/activity" element={<Activity />} />
             <Route path="/modernize" element={<Modernize />} />
             <Route path="/modernize/:id" element={<Modernize />} />
@@ -110,19 +106,17 @@ function NeedsModule({ children }: { children: ReactNode }) {
 
 /** The strip on top: which program, how big it is, and how much of it the tests reach. */
 function StatusBar() {
-  const { health, healthError, ai, job, coverage, moduleLoaded, currentId, modules, source, analysis, reportReady } = useStore()
+  const { health, healthError, ai, job, coverage, moduleLoaded, currentId, modules, analysis, reportReady } = useStore()
   const at = useLocation().pathname
   // While a job runs, its own live figures; otherwise every test there is, those written by hand included.
   const now = job?.status === 'running' || job?.status === 'queued' || !coverage?.tests ? job : coverage
   const title = now === coverage && coverage ? `Reached by ${coverage.tests} tests${coverage.by_hand ? `, ${coverage.by_hand} written by hand` : ''}` : undefined
   const bad = health && (health.backend_problem ?? (ai === 'Gemini' && !health.gemini_key_loaded && 'API key missing'))
   const all = at === '/portfolio', log = at === '/activity', own = log || at.startsWith('/modernize') // these are not about the module loaded on Home
-  const lines = source ? source.replace(/\n$/, '').split('\n').length : LINES[currentId]
   const arms = analysis?.branches.reduce((n, b) => n + b.arms.length, 0)
   const facts: { text: string; title?: string; good?: boolean }[] = own ? [] : all
     ? [{ text: `${modules.filter((m) => m.status === 'ready').length} run on GnuCOBOL` }]
     : [
-        ...(lines ? [{ text: `${lines} lines` }] : []),
         ...(arms ? [{ text: `${arms} branch arms` }] : []),
         ...(now?.line_pct != null ? [{ text: `${wholePct(now.line_pct)} of lines covered`, title, good: true }] : []),
         ...(now?.arm_pct != null ? [{ text: `${wholePct(now.arm_pct)} of arms covered`, title, good: true }] : []),

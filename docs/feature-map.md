@@ -14,7 +14,6 @@ The app opens with a sign-in page (`web/src/SignIn.tsx`). The signed-in ID is wr
 | Knowledge | `/knowledge` | rules, dependencies, business model, engineer review, documents, search, assistant, policies, sample companies |
 | All programs | `/portfolio` | every program compared, the call map |
 | Modernize | `/modernize` | projects; pipeline, source, rules, code, tests, comparison, failures, traceability, approval, documents, history |
-| Convert code | `/translate` | conversion between ten languages |
 | Activity | `/activity` | who did what and when, filters, Excel download |
 
 Signing out, and "About and settings" (models, key loaded or not, calls today), are at the bottom of the menu.
@@ -28,5 +27,5 @@ A redesign with seven sections was tried on 29 Dec 2026 and taken back the same 
 
 - There are accounts but no roles: everybody who signs in sees everything and can decide. The four demo accounts share a password that is public with the source code.
 - The activity log lists actions, not opened screens. It is in the database, so on the free Render plan a deploy erases it.
-- Modernize converts to Python only. Other languages go through Convert code, and their result is not part of the project.
+- Modernize converts to Python only. Other languages go through `/api/translate`, which has no screen, and their result is not part of the project.
 - A project cannot be made from a source whose copybook is missing, because GnuCOBOL refuses it. The message names the copybook.

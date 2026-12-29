@@ -114,6 +114,8 @@ def make(mid: str, cases: list[dict], aims: dict[str, str]) -> bytes:
     for folder in FOLDERS:
         for p in sorted((ROOT / folder).rglob("*")):
             name = p.relative_to(ROOT).as_posix()
+            if name.startswith("translations/uploaded/") and name != f"translations/uploaded/{mid.lower()}.py":
+                continue  # another upload's code stays on the server
             if p.is_file() and not SECRET.search(name):
                 files[name] = p.read_bytes()
     guarded = {n: hashlib.sha256(b).hexdigest() for n, b in sorted(files.items()) if n.startswith(("tests/", "program/", "samples/"))}

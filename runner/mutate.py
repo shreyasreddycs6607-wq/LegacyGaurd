@@ -10,7 +10,9 @@ import re
 import threading
 import time
 import types
+from concurrent.futures import ThreadPoolExecutor
 
+from runner import isolated, upload_translation
 from runner.parity import TRANSLATIONS, check, crash
 
 PARALLEL = max(1, min(4, (os.cpu_count() or 1) // 2))  # mutants run at once
@@ -119,7 +121,9 @@ def mutants(source: str) -> list[tuple[int, str, str]]:
     return [(line, what, mutant(source, i)) for i, (line, what) in enumerate(sites(source))]
 
 
-def _module_from(name: str, code: str) -> types.ModuleType:
+def _module_from(name: str, code: str, mid: str = "") -> types.ModuleType:
+    if upload_translation.is_uploaded(mid):  # changed or not, it runs in a process of its own
+        return isolated.Translation(mid, code)
     mod = types.ModuleType(name)
     exec(compile("import decimal\n" + code, name, "exec"), mod.__dict__)  # decimal: for the rounding mutant
     return mod
@@ -155,7 +159,7 @@ def _notices(mid: str, mod, case: dict) -> tuple[bool, list[dict]]:
 def _child_catchers(conn, mid, source, i, cases):
     """Sends one answer per test, so that a hang is blamed on the test that caused it."""
     try:
-        mod = _module_from("changed", mutant(source, i))
+        mod = _module_from("changed", mutant(source, i), mid)
         conn.send("ready")
     except Exception:  # it does not even load
         mod = None
@@ -170,19 +174,45 @@ def catchers(mid: str, cases: list[dict], ids: list[int] | None = None, limit: i
     at most `limit` of them, evenly spaced. A test on which a mutant runs far longer than the translation itself
     (and at least `timeout` seconds) counts as noticing it; the tests after that one are not tried on that mutant.
     first: stop at the first test that notices, for callers that only ask whether one does."""
+    if upload_translation.is_uploaded(mid):  # a helper process would not know of the upload, and would run it unrestricted
+        return _upload_catchers(mid, cases, ids, limit, first)
     return _isolated(_catchers, mid, cases, ids, limit, timeout, first)
+
+
+def _sample(all_m: list, limit: int) -> list[int]:
+    """At most limit mutant ids, evenly spaced."""
+    step = max(1, len(all_m) / limit)
+    return [int(i * step) for i in range(min(limit, len(all_m)))]
+
+
+def _upload_catchers(mid, cases, ids, limit, first) -> dict[int, dict]:
+    """catchers() for an uploaded program: each mutant gets one restricted process (runner/isolated.py), which has its
+    own time limit, so nothing has to be forked here."""
+    source = source_of(mid)
+    all_m = sites(source)
+
+    def one(i: int) -> tuple[int, dict]:
+        try:
+            r = check("changed", cases, mod=mid, pymod=isolated.Translation(mid, mutant(source, i)))
+            failed = {d["test_id"] for d in r["diffs"]}
+        except Exception:  # it cannot even be tried: every test notices
+            failed = {c["test_id"] for c in cases}
+        caught = [c["test_id"] for c in cases if c["test_id"] in failed]
+        return i, {"line": all_m[i][0], "change": all_m[i][1], "caught_by": caught[:1] if first else caught}
+
+    with ThreadPoolExecutor(PARALLEL) as pool:
+        return dict(pool.map(one, _sample(all_m, limit) if ids is None else ids))
 
 
 def _catchers(mid, cases, ids, limit, timeout, first=False) -> dict[int, dict]:
     source = source_of(mid)
-    all_m, original = sites(source), importlib.import_module(TRANSLATIONS[mid]["correct"])
+    all_m = sites(source)
+    original = isolated.Translation(mid, source) if upload_translation.is_uploaded(mid) else importlib.import_module(TRANSLATIONS[mid]["correct"])
     for c in cases:  # the machine's own speed today decides what "far longer" means
         t0 = time.perf_counter()
         _notices(mid, original, c)
         timeout = max(timeout, 20 * (time.perf_counter() - t0))
-    if ids is None:
-        step = max(1, len(all_m) / limit)
-        ids = [int(i * step) for i in range(min(limit, len(all_m)))]
+    ids = _sample(all_m, limit) if ids is None else ids
     ctx, out = mp.get_context("fork"), {}
     for k in range(0, len(ids), PARALLEL):
         started = []
@@ -227,6 +257,8 @@ def score(mid: str, cases: list[dict], limit: int = 60, timeout: float = 2.0) ->
 
 
 def source_of(mid: str) -> str:
+    if upload_translation.is_uploaded(mid):
+        return upload_translation.source(mid)
     return inspect.getsource(importlib.import_module(TRANSLATIONS[mid]["correct"]))
 
 
@@ -248,7 +280,7 @@ def _try(mid: str, code: str, cases: list[dict]) -> dict:
     """Every case through the changed code, one at a time, so a crash is pinned to the test that caused it."""
     caught, diffs = [], []
     try:
-        mod = _module_from("changed", code)
+        mod = _module_from("changed", code, mid)
     except Exception as e:  # it does not even load: every test fails the same way
         ids = [c["test_id"] for c in cases]
         return {"tests_run": len(ids), "tests_passed": 0, "caught_by": ids, "diffs": [crash(t, e) for t in ids]}
@@ -267,6 +299,8 @@ def _try_child(conn, mid, code, cases):
 def try_code(mid: str, code: str, cases: list[dict], timeout: float = 30.0) -> dict:
     """Run the accepted tests against a changed copy of the translation, in a separate process with a timeout.
     The real translation file is never written."""
+    if upload_translation.is_uploaded(mid):  # _try only starts restricted processes for it, each with its time limit
+        return _try(mid, code, cases)
     ctx = mp.get_context("forkserver")
     a, b = ctx.Pipe(duplex=False)
     p = ctx.Process(target=_try_child, args=(b, mid, code, cases))

@@ -52,6 +52,13 @@ def test_unsafe_and_unmatched_patches_are_not_applied(cases, monkeypatch):
     assert out["verified"] is False and "exactly once" in out["problem"]
 
 
+def test_a_patch_may_use_the_machines_exec_and_open_but_not_pythons():
+    for ok in ("w.exec('X:1', w['A'])", 'w.open("F", "INPUT")'):
+        assert sf.apply_patch("a", "a", ok) == ok
+    for bad in ("exec('x')", "open('.env')", "raw.exec('x')", "w.exec(__import__('os'))", "w.open(open('.env').read())"):
+        assert sf.apply_patch("a", "a", bad) is None, bad
+
+
 def test_cited_lines_are_checked_against_source(cases, monkeypatch):
     _fake(monkeypatch, {**GOOD, "original": "this text is not in the file"})
     assert 99999 not in sf.suggest_fix("bug", cases)["cobol_lines"]

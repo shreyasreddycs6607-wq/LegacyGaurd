@@ -8,8 +8,8 @@ import re
 import subprocess
 from pathlib import Path
 
-from engine import db
-from runner import programs
+from engine import analyze, db
+from runner import programs, upload_translation
 from runner.paths import CPY
 
 BUNDLED = {c["id"]: c for c in programs.catalog()}
@@ -40,6 +40,7 @@ def ensure_bundled() -> None:
         if r["id"] not in programs.UPLOADED:
             if r["source_path"] and Path(r["source_path"]).is_file():
                 programs.add_upload(r["id"], Path(r["source_path"]), Path(r["copy_dir"]))
+                upload_translation.restore(r["id"])
             else:  # its stored source is gone (a new deploy wipes the data folder)
                 db.execute("UPDATE modules SET status='unsupported', reason=? WHERE id=?",
                            ("Its uploaded source is no longer on the server. Upload it again.", r["id"]))
@@ -67,6 +68,15 @@ def outside_copy(*texts: str) -> bool:
     return any(re.search(r"\bCOPY\b[^.]*/", t if re.search(r">>|\$SET", t) else programs._code(t), re.I) for t in texts)
 
 
+def _forget_results(mid: str) -> None:
+    """Delete the tests, runs and measurements of a program whose source was replaced."""
+    db.execute("DELETE FROM runs WHERE test_id IN (SELECT id FROM tests WHERE module=?)", (mid,))
+    db.execute("DELETE FROM rounds WHERE job_id IN (SELECT job_id FROM jobs WHERE module=?)", (mid,))
+    for table in ("tests", "jobs", "mutations", "cobol_mutations", "lost_digits", "executable_lines", "understandings"):
+        db.execute(f"DELETE FROM {table} WHERE module=?", (mid,))
+    analyze.out_path(mid).unlink(missing_ok=True)
+
+
 def register_upload(filename: str, text: str, copybooks: dict[str, str]) -> dict:
     """Store an uploaded program, decide its status, and return the registry row."""
     mid = upload_id(filename, text)
@@ -75,9 +85,13 @@ def register_upload(filename: str, text: str, copybooks: dict[str, str]) -> dict
     root = store_dir() / mid
     (root / "cpy").mkdir(parents=True, exist_ok=True)
     src = root / f"{mid}.cbl"
+    before = [src, *sorted((root / "cpy").iterdir())]
+    before = [p.read_text() for p in before] if src.is_file() else None
     src.write_text(text)
     for n, body in copybooks.items():
         (root / "cpy" / Path(n).name).write_text(body)
+    if before is not None and before != [p.read_text() for p in [src, *sorted((root / "cpy").iterdir())]]:
+        _forget_results(mid)  # what was measured on the old source says nothing about the new one
     status, reason = programs.classify(text)
     if outside_copy(text, *copybooks.values()):
         status, reason = "failed", "A COPY statement names a folder. Use only the copybook's name and upload the copybook with the program."
@@ -94,4 +108,8 @@ def register_upload(filename: str, text: str, copybooks: dict[str, str]) -> dict
                 programs.CALLEES.pop(mid, None)
                 programs.spec.cache_clear()
     _upsert(mid, mid, src, root / "cpy", status, reason)
+    if status == "ready":
+        upload_translation.make(mid)
+    else:
+        upload_translation.forget(mid)
     return get(mid)

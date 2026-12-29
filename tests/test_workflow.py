@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from api import main
 from engine import config, db, generate, gemini_client, understand
 from engine import staged_translation as translate
-from runner import parity, staged
+from runner import parity, programs, staged
 from runner.branches import program_map
 
 SOURCE = """       IDENTIFICATION DIVISION.
@@ -31,6 +31,9 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(gemini_client, "CACHE", tmp_path / "cache")
     monkeypatch.setattr(gemini_client, "_client", lambda *a: (_ for _ in ()).throw(AssertionError("Unexpected model call")))
     monkeypatch.setattr(main, "JOBS", {})
+    yield
+    monkeypatch.undo()  # a test may have replaced spec itself
+    programs.spec.cache_clear()  # these tests swap in SOURCE, and a description cached from it must not outlive them
 
 
 @pytest.mark.parametrize("lo,hi,status", [(4, 6, "verified"), (4, 999, "unverified"),

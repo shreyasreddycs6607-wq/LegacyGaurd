@@ -203,7 +203,7 @@ def convert_project(pid: str, body: dict | None = None):
     body, p = body or {}, _free(store.project(pid))
     actor = _text(body, "actor", 80) or "not given"
     if body.get("target_language", "python") != "python":
-        raise Problem("The pipeline checks Python. For the other languages use Convert code.")
+        raise Problem("The pipeline checks Python. For the other languages use Parity check.")
     if body.get("bundled"):
         return convert.bundled(p, body["bundled"], actor)
     if "source" in body:
