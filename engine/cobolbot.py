@@ -47,9 +47,10 @@ TOPICS = {
                  ["parity", "trace"], ["promise", "who", "convert"]),
     "programs": ("Which of the 44 programs work?", r"\b44\b|which .*programs?|how many programs|\bonline\b|\bcics\b|\bdb2\b|\bims\b|\bmq\b|cbstm03b|subroutine|stand-in|carddemo",
                  "All 44 AWS CardDemo programs can be tested, but not all in the same way.\n"
-                 "- **13 batch programs** do everything, with a Python translation to check and a report.\n"
-                 "- **30 online programs** use CICS, DB2, IMS or MQ. They run on a stand-in we wrote, not on the IBM products. Each has a Python translation, which a rule-based converter wrote, without AI. It uses the same stand-in, so parity checks the program and not the stand-in.\n"
-                 "- **1 subroutine**, `CBSTM03B`, is tested through `CBSTM03A`, which calls it.",
+                 "- **13 batch programs** do everything, with translations to check and a report.\n"
+                 "- **30 online programs** use CICS, DB2, IMS or MQ. They run on a stand-in we wrote, not on the IBM products. A rule-based converter translated each to Python, without AI. The translations use the same stand-in, so parity checks the program and not the stand-in.\n"
+                 "- **1 subroutine**, `CBSTM03B`, is tested through `CBSTM03A`, which calls it.\n"
+                 "Every program that runs on its own also has Java, TypeScript, Go, Rust, C, C++ and C# translations on Parity.",
                  ["portfolio"], ["limits", "own", "cbact04c"]),
     "cbact04c": ("What does CBACT04C do?", r"cbact04c|interest calc",
                  "**CBACT04C** is the interest calculator, and our main example. It reads each account's balances, looks up the interest rate, and writes one interest transaction for each balance.\n"

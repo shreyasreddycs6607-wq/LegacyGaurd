@@ -1,7 +1,8 @@
 """How the translations made by runner/cobol2py.py do against GnuCOBOL, before they are added to runner/parity.py.
 
-    python -m runner.cobol2py_check                 all 30 programs, about a minute
+    python -m runner.cobol2py_check                 all 42 programs, about a minute
     python -m runner.cobol2py_check COTRTLIC        one
+    python -m runner.cobol2py_check --languages     also in every other language (runner/polyglot.py), about five minutes
 
 Each program gets LegacyGuard's written candidates and 30 random inputs (seeded). The original decides what is right.
 """
@@ -14,7 +15,7 @@ import types
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
-from runner import cobol2py, genrun, mainframe, parity, programs
+from runner import cobol2py, genrun, languages, mainframe, parity, programs
 from runner.run import run_test
 
 
@@ -60,17 +61,25 @@ def compare(mid: str, cases: list[dict]) -> tuple[int, collections.Counter]:
     return ok, why
 
 
-def report(mid: str) -> str:
+def report(mid: str, others: bool = False) -> str:
     cases = golden(mid)
     ok, why = compare(mid, cases)
-    return "\n".join([f"{mid:9} {ok}/{len(cases)} match", *(f"          {n:4} x {w}" for w, n in why.most_common(4))])
+    out = [f"{mid:9} {ok}/{len(cases)} match", *(f"          {n:4} x {w}" for w, n in why.most_common(4))]
+    for lang in languages.LANGS if others else []:
+        good, bad = (parity.check(f"{lang}:{w}", cases, mod=mid)["tests_passed"] for w in ("correct", "bug"))
+        out.append(f"          {lang:10} {good}/{len(cases)} match, planted bug found by {len(cases) - bad}")
+    return "\n".join(out)
 
 
 if __name__ == "__main__":
-    mids = [m.upper() for m in sys.argv[1:]] or cobol2py.converted()
+    others = "--languages" in sys.argv
+    mids = [m.upper() for m in sys.argv[1:] if m != "--languages"] or [m for m in (*cobol2py.converted(), *cobol2py.batch()) if m in programs.BATCH]
+    for lang in languages.LANGS if others else []:
+        languages.build_programs(lang)
     mainframe.write_copybooks()
     for m in mids:  # one at a time: they share the build folder, and some call each other
         genrun.build(m)
-    with ProcessPoolExecutor(4) as jobs:
-        for line in jobs.map(report, mids):
+        genrun.run(m)  # makes the loaders of its indexed files, which the jobs below share
+    with ProcessPoolExecutor(6) as jobs:
+        for line in jobs.map(report, mids, [others] * len(mids)):
             print(line, flush=True)

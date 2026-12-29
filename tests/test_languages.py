@@ -2,7 +2,7 @@
 import pytest
 
 from engine.fresh import fresh_cases
-from runner import languages
+from runner import languages, polyglot
 from runner.parity import check, full_inputs
 from runner.paths import MISSING
 from runner.run import run_test
@@ -50,7 +50,54 @@ def test_each_bug_is_one_changed_line_and_the_list_says_where():
     for item in languages.listing("CBACT04C"):
         good, bad = (languages.source_of(item["id"], w).splitlines() for w in ("correct", "bug"))
         assert [n for n, (a, b) in enumerate(zip(good, bad, strict=True), 1) if a != b] == [item["bug"]["line"]]
-    assert languages.listing("CBTRN02C") == []
+    assert languages.listing("CBSTM03B") == [] and languages.reasons("CBSTM03B") == {}
+
+
+@pytest.mark.parametrize("mid", ["CBTRN02C", "CBIMPORT", "COCRDLIC", "COSGN00C"])
+def test_the_list_shows_the_change_in_the_programs_written_by_rule(mid):
+    for item in languages.listing(mid):
+        good, bad = (languages.source_of(item["id"], w, mid) for w in ("correct", "bug"))
+        bug = item["bug"]
+        assert item["source"] == good != bad and bug["original"] != bug["changed"]
+        assert good.splitlines()[bug["line"] - 1].strip() == bug["original"].splitlines()[0]
+        assert item["file"].startswith(f"build/lang/{item['id']}/programs/src/") and mid.lower() in item["file"].lower()
+
+
+def test_what_the_rules_do_not_cover_is_refused():
+    with pytest.raises(polyglot.Unknown):
+        polyglot.Lower("t", '"""T."""\nDATA = "WORKING:\\n01 A PIC X"\n\ndef p(w):\n    del w\n\nPROGRAM = Program("T", DATA, [p])\n').text()
+
+
+def test_every_program_has_a_source_in_every_language():
+    names = polyglot.names()
+    assert len(polyglot.modules()) == 42 and len(names) == 85 and all(polyglot.python_of(n).exists() for n in names)
+    assert polyglot.path("java", "cosgn00c") == "Cosgn00c.java" and polyglot.path("go", "cosgn00c") == "cosgn00c/cosgn00c.go"
+
+
+def test_a_build_is_used_only_while_it_is_up_to_date(monkeypatch, tmp_path):
+    monkeypatch.setattr(languages, "BUILD", tmp_path)
+    names = ("cobswait",)
+    out = languages.build_programs("typescript", names)  # nothing to compile
+    assert languages._built("typescript", names) == out and (out / "src/cobswait.ts").exists()
+    (out / "source").write_text("older")
+    languages._READY.discard((out, names))
+    assert languages._built("typescript", names) is None
+
+
+@pytest.mark.skipif(bool(languages.missing_tool("c", "COBSWAIT")), reason="no C compiler")
+def test_a_failure_on_one_input_does_not_hide_the_others(monkeypatch):
+    real, seen = languages._serve, []
+
+    def serve(p, name, files):
+        seen.append(files)
+        if len(seen) == 2:
+            raise ValueError("a command the stand-in does not take")
+        return real(p, name, files)
+
+    monkeypatch.setattr(languages, "_serve", serve)
+    got = languages.translation("COBSWAIT", "c", "correct").run_all([{"SYSIN": ["00000001"]}] * 3)
+    assert [type(g) for g in got] == [dict, ValueError, dict] and got[2]["rc"] == 0
+    assert languages.translation("COBSWAIT", "perl", "correct") is None and languages.translation("CBSTM03B", "c", "correct") is None
 
 
 def test_the_programs_do_not_see_the_servers_keys(monkeypatch, tmp_path):

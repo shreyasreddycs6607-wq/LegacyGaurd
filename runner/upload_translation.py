@@ -17,7 +17,7 @@ NODES = (ast.Module, ast.Expr, ast.Constant, ast.ImportFrom, ast.alias, ast.Assi
          ast.BoolOp, ast.And, ast.Or, ast.UnaryOp, ast.Not, ast.USub, ast.UAdd, ast.BinOp, ast.Add, ast.Sub, ast.Mult,
          ast.Div, ast.Pow, ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE)
 METHODS = {"accept", "call", "close", "display", "exec", "is_alphabetic", "is_numeric", "on", "open", "part", "perform",
-           "read", "set", "write"}
+           "read", "set", "write", "abend", "find", "rewrite"}
 BUILTINS = {"range", "dict"}
 
 
