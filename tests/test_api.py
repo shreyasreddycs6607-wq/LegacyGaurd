@@ -362,7 +362,10 @@ def test_the_other_languages_are_listed_and_only_known_ones_run(client):
     from runner import languages
     listed = client.get("/api/modules/CBACT04C/languages").json()["languages"]
     assert [i["name"] for i in listed] == ["Java", "TypeScript", "Go", "Rust", "C", "C++", "C#"]
-    assert client.get("/api/modules/CBTRN02C/languages").json() == {"languages": []}
+    assert [i["id"] for i in client.get("/api/modules/COSGN00C/languages").json()["languages"]] == list(languages.LANGS)
+    traced = client.get("/api/modules/COSGN00C/trace?translation=correct&language=rust")
+    if not languages.missing_tool("rust", "COSGN00C"):
+        assert traced.json()["translation"]["file"].endswith("cosgn00c.rs") and len(traced.json()["translation"]["mappings"]) > 5
     r = client.post("/api/modules/CBACT04C/parity", json={"translation": "bug", "language": "perl"})
     assert r.status_code == 400 and "python, java" in r.json()["message"]
     t = client.post("/api/modules/CBACT04C/tests", json={"inputs": {"TCATBALF": [

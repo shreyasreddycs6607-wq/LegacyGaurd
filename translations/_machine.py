@@ -70,6 +70,16 @@ class Item:
     def numeric(self) -> bool:
         return self.kind in "9BNP"
 
+    @property
+    def tail(self) -> "Item | None":
+        """The table at the end of this group whose number of rows, and so the size of the group, depends on a field."""
+        last = self
+        while last.kind == "G" and last.children:
+            last = last.children[-1]
+            if last.depends:
+                return last
+        return None
+
 
 TOKEN = re.compile(r"""[XxGg]?'(?:[^']|'')*'|[Xx]?"(?:[^"]|"")*"|[^\s'"]+""")
 USAGES = {"COMP": "B", "BINARY": "B", "COMP-4": "B", "COMP-5": "N", "COMP-3": "P", "PACKED-DECIMAL": "P", "DISPLAY": "", "POINTER": "N"}
@@ -98,7 +108,13 @@ def _picture(item: Item, pic: str) -> None:
         item.kind, item.size = "X", len(full)
     else:
         item.kind, item.size = "E", len(full.replace("V", ""))
-        item.scale = len(re.sub(r"[^9Z*+\-]", "", re.split(r"[.V]", full)[1])) if re.search(r"[.V]", full) else 0
+        body = full[:-1] if _trailing_sign(full) else full
+        item.scale = len(re.sub(r"[^9Z*+\-]", "", re.split(r"[.V]", body)[1])) if re.search(r"[.V]", body) else 0
+
+
+def _trailing_sign(pic: str) -> bool:
+    """One sign, at the end of the picture."""
+    return pic[-1] in "+-" and len(re.findall(r"[+-]", pic)) == 1
 
 
 class Layout:
@@ -176,6 +192,9 @@ class Layout:
             elif t == "DEPENDING":
                 i = nxt(("ON",))
                 it.depends = toks[i].upper()
+                while i + 2 < len(toks) and toks[i + 1].upper() in ("OF", "IN"):
+                    it.depends += f" OF {toks[i + 2].upper()}"
+                    i += 2
             elif t == "INDEXED":
                 i = nxt(("BY",))
                 self.indexes[toks[i].upper()] = it.name
@@ -488,6 +507,8 @@ def _edit(value, item: Item) -> bytes:
     """A number through an edited picture: Z, 9, floating + and -, a fixed sign, comma and point."""
     pic, scale = item.pic, item.scale
     signs = [c for c in pic if c in "+-"]
+    trailing = _trailing_sign(pic)
+    pic = pic[:-1] if trailing else pic
     floating = len(signs) > 1
     places = sum(c in "9Z*+-" for c in pic)  # the place of the sign takes a digit too, which is not shown
     if isinstance(value, Ref) and value.numeric and value.kind in "9P":  # character by character, whatever the bytes are
@@ -522,6 +543,8 @@ def _edit(value, item: Item) -> bytes:
         out[point:] = ["0" if c in " ." or c > "9" else c for c in out[point:]]
     if floating:
         out[max(i for i, c in enumerate(out) if c == " ")] = sign
+    if trailing:
+        out.append(sign)
     return "".join(out).encode("latin-1")
 
 
@@ -730,6 +753,15 @@ def lower(x) -> str:
     return re.sub("[A-Z]+", lambda m: m[0].lower(), _bytes(x).decode("latin-1"))
 
 
+def part(text: str, start, length) -> str:
+    """Reference modification of what a function gives."""
+    return text[int(number(start)) - 1:][:int(number(length))]
+
+
+def mod(a, b) -> int:
+    return int(number(a)) % int(number(b))
+
+
 def length(x) -> int:
     return x.size if isinstance(x, Ref) else len(_bytes(x))
 
@@ -771,9 +803,10 @@ def date_of_integer(n) -> int:
 
 class Program:
     def __init__(self, name: str, data: str, paragraphs: list, using: tuple = (), files: dict | None = None):
-        """using: the records its caller hands over. files: FD name -> (DD name, record, status field)."""
+        """using: the records its caller hands over. files: FD name -> (DD name, record, status field, the key it is read by
+        when it is not read in order, the field with a record's length when that varies)."""
         self.name, self.data, self.paragraphs, self.using = name, data, paragraphs, using
-        self.files = files or {}
+        self.files = {fd: (*f, "", "")[:5] for fd, f in (files or {}).items()}
         self.order = {p: i for i, p in enumerate(paragraphs)}
 
 
@@ -796,7 +829,7 @@ class Machine:
                 self.records[id(r)] = self.records[id(base)]
                 continue
             shared = session.external.get(r.name) if r.external else None
-            buf = shared if shared is not None else bytearray(b" " * max(r.size * r.times, 1))
+            buf = shared if shared is not None else bytearray((b"\0" if r.section == "FILE" else b" ") * max(r.size * r.times, 1))
             if r.external:
                 session.external[r.name] = buf
             self.records[id(r)] = (buf, 0)
@@ -829,8 +862,7 @@ class Machine:
         for s, table in zip(subs, it.strides):
             at += (int(number(s)) - 1) * table.size
         size = it.size
-        if it.kind == "G" and it.children and it.children[-1].depends:
-            last = it.children[-1]
+        if last := it.tail:
             size = last.offset - it.offset + last.size * int(number(self[last.depends]))
         return Ref(buf, at, size, it)
 
@@ -887,9 +919,15 @@ class Machine:
         if source == "SYSIN":
             move(self.session.sysin.pop(0) if self.session.sysin else "", target)
         else:
-            move(f"{TODAY:%y%m%d}" if source == "DATE" else f"{TODAY:%y%j}", target)
+            move(today(source), target)
 
-    # sequential files
+    def abend(self, *code) -> None:
+        """CEE3ABD, as runner/harness/CEE3ABD.cob stands in for it. The program ends."""
+        self.display("CEE3ABD: ABEND CODE " + f"{code[0].unscaled:+010}" if code else "CEE3ABD: ABEND (NO CODE GIVEN)")
+        move(16, self["RETURN-CODE"])
+        raise GoBack
+
+    # files
     def _file(self, fd: str, status: str) -> None:
         name = self.program.files[fd][2]
         if name:
@@ -900,8 +938,15 @@ class Machine:
 
     def read(self, fd: str, into: Ref | None = None) -> bool:
         """True when there was a record."""
-        dd, record, _ = self.program.files[fd]
-        status, row = self.session.read(dd)
+        return self._got(fd, *self.session.read(self.program.files[fd][0]), into)
+
+    def find(self, fd: str, into: Ref | None = None) -> bool:
+        """READ by key. True when there was such a record."""
+        dd, _, _, key, _ = self.program.files[fd]
+        return self._got(fd, *self.session.find(dd, self[key].raw), into)
+
+    def _got(self, fd: str, status: str, row, into: Ref | None) -> bool:
+        record = self.program.files[fd][1]
         if row is not None:
             self[record].raw = row
             if into is not None:
@@ -909,9 +954,17 @@ class Machine:
         self._file(fd, status)
         return row is not None
 
-    def write(self, fd: str) -> None:
-        dd, record, _ = self.program.files[fd]
-        self._file(fd, self.session.write(dd, self[record].raw))
+    def write(self, fd: str) -> bool:
+        dd, record, _, _, size = self.program.files[fd]
+        status = self.session.write(dd, self[record].raw[:int(number(self[size]))] if size else self[record].raw)
+        self._file(fd, status)
+        return status == "00"
+
+    def rewrite(self, fd: str) -> bool:
+        dd, record, _, _, _ = self.program.files[fd]
+        status = self.session.rewrite(dd, self[record].raw)
+        self._file(fd, status)
+        return status == "00"
 
     def close(self, fd: str) -> None:
         self._file(fd, self.session.close(self.program.files[fd][0]))
@@ -950,18 +1003,26 @@ class Session:
         from runner import programs, region
         from runner.paths import MISSING
         self.program, self.p = program, programs.spec(program.name)
-        files = files or {}
+        files, self.MISSING = files or {}, MISSING
         given = lambda k: files[k] if files.get(k) is not None else programs.sample_records(program.name, k)
         held = [f for f in self.p.files if f.org in region.ORGS]
         keys = [f.key for f in held if f.is_input or files.get(f.key) == MISSING] + [x for x in self.p.extras if x != "SYSIN"]
-        self.region = region.Region(self.p, {k: given(k) for k in keys})
+        self.region = region.Region(self.p, {k: given(k) for k in keys}) if self.p.entry == "region" else None
         self.external = {"RETURN-CODE": bytearray(4)}
         self.steps, self.lines, self.loaded = 0, [], {}
         sysin = given("SYSIN") if "SYSIN" in self.p.extras else []
         self.sysin = [] if sysin == MISSING else list(sysin)
-        self.data = {f.key: given(f.key) for f in self.p.files if f not in held and f.is_input}
         self.absent = {f.key for f in self.p.files if files.get(f.key) == MISSING}
-        self.written = {f.key: [] for f in self.p.files if f not in held and f.is_output and f.key not in self.absent}
+        ours = [f for f in self.p.files if f not in held and f.key not in self.absent]
+        self.data = {f.key: [r.ljust(f.reclen)[:f.reclen].encode("latin-1") for r in given(f.key)] for f in ours if f.is_input}
+        self.keys = {f.key: slice(f.key_span[0], sum(f.key_span)) for f in ours if f.org == "INDEXED" and f.key_span}
+        self.indexed: dict[str, dict] = {dd: {} for dd in self.keys}  # key -> record; the first record with a key counts
+        for dd, rows in self.indexed.items():
+            for r in self.data.get(dd, []):
+                rows.setdefault(r[self.keys[dd]], r)
+        self.written = {f.key: [] for f in ours if f.is_output}
+        self.calls = given("CALLS") if "CALLS" in self.p.extras else []
+        self.results: list[str] = []
         self.reading: dict[str, list | None] = {}
 
     def step(self) -> None:
@@ -972,9 +1033,16 @@ class Session:
     # files
     def open(self, dd: str, mode: str) -> str:
         if dd in self.absent:
-            return "35" if mode == "INPUT" else "30"
-        self.reading[dd] = [r.ljust(self.p.reclen(dd)).encode("latin-1") for r in self.data[dd]] if mode == "INPUT" else None
+            return "30" if mode == "OUTPUT" else "35"
+        rows = self.indexed.get(dd)
+        self.reading[dd] = None if mode == "OUTPUT" else [rows[k] for k in sorted(rows)] if rows is not None else list(self.data[dd])
         return "00"
+
+    def find(self, dd: str, key: bytes):
+        if dd not in self.reading:
+            return "47", None
+        row = self.indexed[dd].get(key)
+        return ("23", None) if row is None else ("00", row)
 
     def read(self, dd: str):
         if dd not in self.reading:
@@ -985,8 +1053,38 @@ class Session:
     def write(self, dd: str, raw: bytes) -> str:
         if dd not in self.reading:
             return "48"
-        self.written[dd].append(raw.decode("latin-1"))
+        if dd in self.keys:
+            if raw[self.keys[dd]] in self.indexed[dd]:
+                return "22"
+            self.indexed[dd][raw[self.keys[dd]]] = raw
+        else:
+            self.written[dd].append(raw.decode("latin-1"))
         return "00"
+
+    def rewrite(self, dd: str, raw: bytes) -> str:
+        if dd not in self.reading:
+            return "49"
+        if raw[self.keys[dd]] not in self.indexed[dd]:
+            return "23"
+        self.indexed[dd][raw[self.keys[dd]]] = raw
+        return "00"
+
+    def called(self, code: int, result: str) -> None:
+        """One call of a program that is called for each line of CALLS (runner/harness/DRVDTC.cob)."""
+        self.lines.append(f"{self.program.name} RC {code:+010}: {result}")
+        self.results.append(result)
+
+    def result(self, code: int) -> dict:
+        """What the test gives, when the run ended with this return code."""
+        if self.p.entry == "call":
+            missing = self.calls == self.MISSING
+            return {"rc": 12, "stdout": "DRVDTC: CANNOT OPEN CALLS, STATUS 35", "RESULTS": []} if missing else \
+                {"rc": 0, "stdout": "\n".join(self.lines), "RESULTS": self.results}
+        return {"rc": code & 255, "stdout": "\n".join(self.lines), **self.outputs()}
+
+    def outputs(self) -> dict[str, list[str]]:
+        rows = {dd: [self.indexed[dd][k].decode("latin-1") for k in sorted(self.indexed[dd])] for dd in self.keys if dd in self.written}
+        return {**self.written, **rows, **(self.region.outputs() if self.region else {})}
 
     def close(self, dd: str) -> str:
         return "00" if self.reading.pop(dd, 0) != 0 else "42"
@@ -995,12 +1093,18 @@ class Session:
     def machine(self, name: str) -> Machine:
         """A called program keeps its storage from one call to the next."""
         if name not in self.loaded:
-            self.loaded[name] = Machine(importlib.import_module(f"translations.{name.lower()}").PROGRAM, self)
+            from runner.programs import SUBROUTINE_OF
+            folder = "by_rule." if name in SUBROUTINE_OF else ""
+            self.loaded[name] = Machine(importlib.import_module(f"translations.{folder}{name.lower()}").PROGRAM, self)
         return self.loaded[name]
 
     def call(self, name: str, args: list, returning: Ref | None) -> None:
         if name == "CSUTLDTC":
             return self._date_check(*args)
+        if name in SERVICES:
+            for n, raw in SERVICES[name](*[a.raw for a in args]).items():
+                args[n - 1].buf[args[n - 1].at:args[n - 1].at + len(raw)] = raw
+            return None
         if name not in ("LGEXEC", "CBLTDLI", "DSNTIAC", "MQOPEN", "MQGET", "MQPUT", "MQPUT1", "MQCLOSE"):
             return self.machine(name).start(args)
         act, put = self.region.answer(name, [_param(a) for a in args])
@@ -1023,6 +1127,32 @@ class Session:
         self.external["RETURN-CODE"][:] = int(r["RESULTS"][0][:4]).to_bytes(4, "little")
 
 
+def today(source: str) -> str:
+    """ACCEPT FROM DATE, DAY, DATE YYYYMMDD and TIME. The run starts at midnight of the pinned day."""
+    return {"DATE": f"{TODAY:%y%m%d}", "DATE YYYYMMDD": f"{TODAY:%Y%m%d}", "TIME": "00000000"}.get(source, f"{TODAY:%y%j}")
+
+
+def _reformat_date(record: bytes) -> dict[int, bytes]:
+    """COBDATFT, as runner/harness/COBDATFT.cob stands in for it."""
+    kind, date, wanted = record[:1], record[1:21], record[21:22]
+    if kind not in b"12" or not kind.strip():
+        return {1: record[:22] + b" " * 20 + b"INVALID INPUT DATE TYPE".ljust(38)}
+    y, m, d = (date[:4], date[4:6], date[6:8]) if kind == b"1" else (date[:4], date[5:7], date[8:10])
+    out = {b"1": b"-".join((y, m, d)), b"2": y + m + d}.get(wanted)
+    return {1: record[:22] + (out or b"").ljust(20) + (b"" if out else b"INVALID OUTPUT DATE TYPE").ljust(38)}
+
+
+def _check_date(date: bytes, picture: bytes, _day: bytes, _code: bytes) -> dict[int, bytes]:
+    """CEEDAYS, as runner/harness/CEEDAYS.c stands in for it. CSUTLDTC does not use the day number."""
+    from translations.csutldtc import ceedays
+    text = lambda v: v[2:2 + int.from_bytes(v[:2], "big")].decode("latin-1")
+    n = ceedays(text(date), text(picture))
+    return {4: (b"\0\3" + n.to_bytes(2, "big") + b"\x59\xc3\xc5\xc5" if n else bytes(8)) + bytes(4)}
+
+
+SERVICES = {"COBDATFT": _reformat_date, "CEEDAYS": _check_date}
+
+
 def _param(a):
     from runner.region import Param
     if not isinstance(a, Ref):
@@ -1035,6 +1165,8 @@ def play(program: Program, files: dict) -> dict:
     with localcontext() as ctx:
         ctx.prec = 60
         s = Session(program, files)
+        if s.p.entry != "region":
+            return _batch(program, s)
         d = Machine(Program("LGDRV", DRIVER, []), s)
         ask = ["LG-VERB", "LG-PGM", "LG-AREA", "EIBCALEN", "EIBAID", "EIBTRNID", "EIBDATE", "EIBTIME", "LG-RC", "LG-PCB1", "LG-PCB2", "LG-PCB3"]
         next_call = lambda: s.call("LGEXEC", [d[n] for n in ask], d["LG-NEXT"])
@@ -1048,4 +1180,16 @@ def play(program: Program, files: dict) -> dict:
                 w.start([d["LG-AREA"]])
             move("NEXT", d["LG-VERB"])
             next_call()
-        return {"rc": int(number(d["LG-RC"])) & 255, "stdout": "\n".join(s.lines), **s.written, **s.region.outputs()}
+        return s.result(int(number(d["LG-RC"])))
+
+
+def _batch(program: Program, s: Session) -> dict:
+    """A program that runs on its own, or one that is called once for each line of CALLS."""
+    w = Machine(program, s)
+    if s.p.entry != "call":
+        w.start([])
+    for c in s.calls if s.calls != s.MISSING else []:
+        buf = bytearray(c.ljust(20)[:20].encode("latin-1") + b" " * 80)
+        w.start([Ref(buf, at, size, None) for at, size in ((0, 10), (10, 10), (20, 80))])
+        s.called(int(number(w["RETURN-CODE"])), buf[20:].decode("latin-1"))
+    return s.result(int(number(w["RETURN-CODE"])))

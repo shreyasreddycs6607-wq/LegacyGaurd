@@ -48,7 +48,9 @@ All 44 COBOL programs of AWS CardDemo are in `samples/`, and the Home screen lis
   (`translations/<language>/`). Each is an ordinary program that reads the input files from a folder and writes its
   output files there, so the same accepted tests check it (`runner/languages.py`). Each has a second version with one
   line changed to round the interest. On 26 Dec all seven matched GnuCOBOL on 301 inputs (the starter records and 300
-  random ones), and the changed version of each was caught. Suggested fixes, the mutation score and the test pack
+  random ones), and the changed version of each was caught. The other 42 programs have the same seven languages, written
+  by rule and without AI (`runner/polyglot.py`), each also with a planted bug. They compute everything themselves, and ask
+  LegacyGuard only for what files, CICS, DB2, IMS and MQ answer: the same stand-in the original runs on. Suggested fixes, the mutation score and the test pack
   still work on the Python translation only.
 - **Convert old code to a new language.** On Convert code, upload a program. LegacyGuard recognises the CardDemo programs
   by their code, also when a copy was changed or renamed, and names the batch job that runs them. Then choose the new
@@ -249,7 +251,8 @@ cd web && npm run dev -- --mode fixtures
 
 They need their own tools; a language whose tool is missing is greyed out in the app. On Ubuntu 24.04:
 `sudo apt-get install -y openjdk-21-jdk-headless golang-go rustc g++ dotnet-sdk-10.0`, and Node 22.18 or later for
-TypeScript. `python -m runner.languages` compiles them all; otherwise each is compiled the first time it is used. The
+TypeScript. `python -m runner.languages` compiles them all, which takes a minute or two; otherwise each is compiled the
+first time it is used. The sources written by rule are then in `build/lang/<language>/programs/src/`. The
 Docker image has them ready.
 
 ### Converting your own code
@@ -357,7 +360,9 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and on pull reque
 - The 30 online, DB2, IMS and MQ translations follow the COBOL paragraph by paragraph and call the same stand-in as the
   original, so a mistake in the stand-in would not show in parity. They are not idiomatic Python. On some fields that
   hold no valid number, random probes still found moves and comparisons where our Python rules differ from GnuCOBOL.
-- Only the interest calculator has translations in other languages, and we wrote those too.
+- We made the translations in other languages too. Those of the interest calculator are by hand. The others are written by
+  rule from one source, so they read like COBOL, and a mistake in those rules would be in all seven. Files are read and
+  written by LegacyGuard on their behalf.
 - Convert code takes one source file in its language's standard library. COBOL can bring copybooks, and works on files or
   on what is typed and printed; the 31 CardDemo programs that use CICS, DB2, IMS or MQ, or run only inside another
   program, are recognised but not converted. Missing files and failing file operations are not part of its tests.

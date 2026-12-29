@@ -15,19 +15,19 @@ from pathlib import Path
 
 from runner import mainframe, programs
 from runner.build import cobc
-from runner.paths import BUILD, ROOT
+from runner.paths import BUILD, CPY, ROOT
 
 WORD = re.compile(r"""\s*(?:([XxGg]?'(?:[^']|'')*'|[Xx]?"(?:[^"]|"")*")|(\d*\.\d+|\d+(?![\w-]))|([A-Za-z0-9][\w-]*)|(>=|<=|<>|\*\*|[=<>+\-*/():.,;]))""")
-VERBS = set("""ACCEPT ADD CALL CLOSE COMPUTE CONTINUE DISPLAY DIVIDE ENTRY EVALUATE EXIT GO GOBACK IF INITIALIZE INSPECT MOVE OPEN
-PERFORM READ SEARCH SET STOP STRING SUBTRACT UNSTRING WRITE""".split())
+VERBS = set("""ACCEPT ADD ALTER CALL CLOSE COMPUTE CONTINUE DISPLAY DIVIDE ENTRY EVALUATE EXIT GO GOBACK IF INITIALIZE INSPECT MOVE NEXT OPEN
+PERFORM READ REWRITE SEARCH SET STOP STRING SUBTRACT UNSTRING WRITE""".split())
 STOPS = {"ELSE", "WHEN", "."}
 FIG = {"SPACE": "SPACES", "SPACES": "SPACES", "ZERO": "ZEROS", "ZEROS": "ZEROS", "ZEROES": "ZEROS", "LOW-VALUE": "LOW_VALUES",
        "LOW-VALUES": "LOW_VALUES", "HIGH-VALUE": "HIGH_VALUES", "HIGH-VALUES": "HIGH_VALUES", "QUOTE": "QUOTES", "QUOTES": "QUOTES"}
 FUNCTIONS = {"TRIM": "trim", "UPPER-CASE": "upper", "LOWER-CASE": "lower", "LENGTH": "length", "CURRENT-DATE": "current_date",
              "NUMVAL": "numval", "NUMVAL-C": "numval_c", "TEST-NUMVAL": "test_numval", "TEST-NUMVAL-C": "test_numval_c",
-             "INTEGER-OF-DATE": "integer_of_date", "DATE-OF-INTEGER": "date_of_integer"}
+             "INTEGER-OF-DATE": "integer_of_date", "DATE-OF-INTEGER": "date_of_integer", "MOD": "mod"}
 TAKEN = {"run", "move", "add", "subtract", "store", "divide", "initialize", "replace", "convert", "tally", "trim", "upper", "lower",
-         "length", "numval", "layout", "w", "play", "string_into", "unstring", "current_date"}
+         "length", "mod", "part", "numval", "layout", "w", "play", "string_into", "unstring", "current_date"}
 WIDTH = 128
 
 
@@ -39,9 +39,11 @@ def expanded(mid: str) -> str:
     """The program as cobc sees it, copybooks in place, with #line marks."""
     mainframe.write_copybooks()
     BUILD.mkdir(exist_ok=True)
-    src = BUILD / f"{mid}.pre.cbl"
-    src.write_text(mainframe.translate(mid, programs.patched_source(mid))[0], encoding="latin-1", newline="\n")
-    p = cobc(["-E", "-std=ibm", f"-ftext-column={mainframe.WIDTH + 20}", "-I", str(mainframe.SCREEN_CPY), "-o", f"{mid}.pre.i", src.name], cwd=BUILD)
+    src, batch = BUILD / f"{mid}.pre.cbl", programs.BATCH.get(mid) != "region"
+    text = programs.patched_source(mid)
+    src.write_text(text if batch else mainframe.translate(mid, text)[0], encoding="latin-1", newline="\n")
+    how = ["-I", str(CPY)] if batch else [f"-ftext-column={mainframe.WIDTH + 20}", "-I", str(mainframe.SCREEN_CPY)]
+    p = cobc(["-E", "-std=ibm", *how, "-o", f"{mid}.pre.i", src.name], cwd=BUILD)
     if p.returncode:
         raise Unknown(p.stderr[:500])
     return (BUILD / f"{mid}.pre.i").read_text(encoding="latin-1")
@@ -131,12 +133,15 @@ class Converter:
         code = [l for l, _, _ in all_lines]
         at = next(i for i, l in enumerate(code) if re.match(r"\s*PROCEDURE\s+DIVISION\b", l, re.I))
         start = next(i for i, l in enumerate(code) if re.match(r"\s*DATA\s+DIVISION\b", l, re.I))
-        self.data = data_of(all_lines[start + 1:at])
+        self.toks = tokens(all_lines[at:])
+        self.altered = self._altered()
+        self.data = "\n".join([data_of(all_lines[start + 1:at]), *(["WORKING:"] if self.altered else []),
+                               *(f"01 {field} PIC S9(4) COMP VALUE 0" for field, _ in self.altered.values())])
         self.layout = Layout(self.data)
         self.ends = self._exec_ends()
         self.files = self._files(" ".join(code[:start]), code[start:at])
-        self.toks = tokens(all_lines[at:])
-        self.i = 0
+        self.i, self.loops, self.leaves = 0, 0, False
+        self.here = ""  # the paragraph being translated
         self.used: set[str] = set()
         self.commands = dict(mainframe.copybooks()[1]) | mainframe.translate(mid, programs.patched_source(mid))[1]
         # A paragraph name stands alone at the start of a sentence
@@ -144,6 +149,16 @@ class Converter:
                       if self.toks[k - 1] == "." and self.toks[k + 1] == "." and re.fullmatch(r"[A-Z0-9][A-Z0-9-]*", self.toks[k])
                       and self.toks[k] not in VERBS and not self.toks[k].startswith("END-")}
         self.functions: dict[str, str] = {}
+
+    def _altered(self) -> dict[str, tuple[str, list[str]]]:
+        """ALTER changes where the GO TO in a paragraph goes: paragraph -> (a field added for it, where it can go)."""
+        out: dict[str, tuple[str, list[str]]] = {}
+        for i, t in enumerate(self.toks):
+            if t == "ALTER":
+                _, name, *_, to = self.toks[i:i + 6]
+                goes = out.setdefault(str(name), (f"LG-ALTER-{len(out) + 1}", []))[1]
+                goes += [str(to)] if to not in goes else []
+        return out
 
     def _exec_ends(self) -> dict[int, int]:
         """The line each EXEC block ends on, by the line it starts on: the call in its place is on the first line alone."""
@@ -160,8 +175,11 @@ class Converter:
         out, text = {}, " ".join(data)
         for m in re.finditer(r"\bSELECT\s+([\w-]+)\s+ASSIGN\s+(?:TO\s+)?([\w-]+)(.*?)\.(?=\s|$)", head, re.I):
             status = re.search(r"STATUS\s+(?:IS\s+)?([\w-]+)", m[3], re.I)
-            record = re.search(rf"\bFD\s+{m[1]}\b.*?\b01\s+([\w-]+)", text, re.I)
-            out[m[1].upper()] = (m[2].upper(), record[1].upper(), status[1].upper() if status else "")
+            record = re.search(rf"\bFD\s+{m[1]}\b(.*?)\b01\s+([\w-]+)", text, re.I | re.S)
+            key = re.search(r"RECORD\s+KEY\s+(?:IS\s+)?([\w-]+)", m[3], re.I) if re.search(r"ACCESS\s+(MODE\s+)?(IS\s+)?RANDOM", m[3], re.I) else None
+            size = re.search(r"DEPENDING\s+(?:ON\s+)?([\w-]+)", record[1], re.I)
+            found = (m[2].upper(), record[2].upper(), *(x[1].upper() if x else "" for x in (status, key, size)))
+            out[m[1].upper()] = found if key or size else found[:3]
         return out
 
     # tokens
@@ -265,6 +283,13 @@ class Converter:
             if name not in FUNCTIONS:
                 self.stop(f"no function {name}")
             args = []
+            if name == "CURRENT-DATE" and self.tok == "(":
+                self.i += 1
+                start = self.expression()
+                self.need(":")
+                size = self.expression()
+                self.need(")")
+                return f"{self.f('part')}({self.f('current_date')}(), {start}, {size})"
             if self.tok == "(":
                 self.i += 1
                 while self.tok != ")":
@@ -405,8 +430,25 @@ class Converter:
     def do_continue(self):
         return ["pass"]
 
+    def do_next(self):
+        """NEXT SENTENCE inside a loop: on to the period after END-PERFORM, so out of the loop."""
+        self.need("SENTENCE")
+        if self.loops != 1:
+            self.stop("NEXT SENTENCE")
+        self.leaves = True
+        return ["break"]
+
+    def do_alter(self):
+        field, goes = self.altered[self.next()]
+        self.need("TO")
+        self.need("PROCEED")
+        self.need("TO")
+        return [call(self.f("move"), [str(goes.index(self.next()) + 1), f'w["{field}"]'])]
+
     def do_exit(self):
-        if self.tok in ("PROGRAM", "PERFORM", "PARAGRAPH", "SECTION"):
+        if self.take("PROGRAM"):
+            return self.do_goback()
+        if self.tok in ( "PERFORM", "PARAGRAPH", "SECTION"):
             self.stop("EXIT with a word")
         return ["pass"]
 
@@ -419,7 +461,11 @@ class Converter:
 
     def do_go(self):
         self.skip("TO")
-        return [f"raise {self.f('GoTo')}({self.paragraph()})"]
+        out = [f"raise {self.f('GoTo')}({self.paragraph()})"]
+        if self.here in self.altered:
+            field, goes = self.altered[self.here]
+            return [l for n, to in enumerate(goes, 1) for l in (f'if w["{field}"] == {n}:', f"    raise GoTo({function_name(to)})")] + out
+        return out
 
     def do_entry(self):
         self.next()
@@ -470,7 +516,12 @@ class Converter:
     def do_add(self):
         value = self.expression()
         self.need("TO")
-        out = [call(self.f("add"), [value, *self.fields()])]
+        if self.tok in FIG or self.toks[self.i + 1] == "GIVING":
+            other = "0" if self.tok in FIG and self.next() else self.expression()
+            self.need("GIVING")
+            out = [call(self.f("store"), [f"{other} + {value}", *self.fields()])]
+        else:
+            out = [call(self.f("add"), [value, *self.fields()])]
         self.take("END-ADD")
         return out
 
@@ -518,7 +569,8 @@ class Converter:
     def do_accept(self):
         target = self.field()
         self.need("FROM")
-        return [f'w.accept({target}, "{self.next()}")']
+        source = self.next() + (" YYYYMMDD" if self.take("YYYYMMDD") else "")
+        return [f'w.accept({target}, "{source}")']
 
     def do_if(self):
         out = [f"if {self.condition()}:"]
@@ -606,8 +658,13 @@ class Converter:
         else:
             self.stop("PERFORM")
         if body is None:
+            self.loops += 1
             body = self.block()
+            self.loops -= 1
             self.need("END-PERFORM")
+            if self.leaves and not self.loops and self.tok != ".":
+                self.stop("more in the sentence NEXT SENTENCE leaves")
+            self.leaves = self.leaves and self.loops > 0
         if after:
             return [*before, "while True:", *indented([*body, f"if {test}:", "    break", *step])]
         return [*before, f"while {negated(test)}:", *indented([*body, *step])]
@@ -615,7 +672,9 @@ class Converter:
     def do_call(self):
         name = self.literal(self.next()) if self.tok[0] in "'\"" else self.field()
         args = []
-        self.need("USING")
+        if name == "'CEE3ABD'" and not self.take("USING"):
+            return ["w.abend()"]
+        self.skip("USING")
         while self.tok != "RETURNING" and (self.is_operand() or self.tok in ("BY", "REFERENCE", "CONTENT")):
             if self.tok in ("BY", "REFERENCE", "CONTENT"):
                 self.i += 1
@@ -624,6 +683,10 @@ class Converter:
         if self.take("RETURNING"):
             self.need("LG-ACT")
         self.take("END-CALL")
+        if name == "'CEE3ABD'":
+            return [call("w.abend", args[:1])]
+        if name == "'MVSWAIT'":
+            return ["pass  # CALL MVSWAIT: off the mainframe there is nothing to wait for"]
         if name == "'LGEXEC'":
             c = self.commands[args[0][1:-1]]
             return [f"# EXEC {c.kind} {c.verb}", call("w.exec", args)]
@@ -704,7 +767,7 @@ class Converter:
 
     def do_open(self):
         out = []
-        while self.tok in ("INPUT", "OUTPUT"):
+        while self.tok in ("INPUT", "OUTPUT", "I-O"):
             mode = self.next()
             while self.tok in self.files:
                 out.append(f'w.open("{self.next()}", "{mode}")')
@@ -720,18 +783,38 @@ class Converter:
         fd = self.next()
         self.skip("NEXT", "RECORD")
         into = f", {self.field()}" if self.take("INTO") else ""
-        out = [f'w.read("{fd}"{into})']
-        if self.take("AT", "END"):
-            out = [f"if not {out[0]}:", *indented(self.block())]
+        if self.take("KEY"):
+            self.skip("IS")
+            self.field()  # the key it is read by anyway
+        out = self.outcome(f'w.{"find" if len(self.files[fd]) > 3 and self.files[fd][3] else "read"}("{fd}"{into})')
         self.take("END-READ")
         return out
 
-    def do_write(self):
+    def outcome(self, call_: str) -> list[str]:
+        """A file statement with what to do when it worked and when it did not."""
+        good, bad = [], []
+        while True:
+            if self.take("NOT", "INVALID", "KEY") or self.take("NOT", "AT", "END"):
+                good = self.block({"INVALID", "AT", "NOT"})
+            elif self.take("INVALID", "KEY") or self.take("AT", "END"):
+                bad = self.block({"INVALID", "AT", "NOT"})
+            else:
+                break
+        good = [] if good == ["pass"] else good
+        if good:
+            return [f"if {call_}:", *indented(good), *(["else:", *indented(bad)] if bad else [])]
+        return [f"if not {call_}:", *indented(bad)] if bad else [call_]
+
+    def do_write(self, verb: str = "write"):
         record = self.next()
-        if self.tok == "FROM":
-            self.stop("WRITE FROM")
-        self.take("END-WRITE")
-        return [f'w.write("{next(fd for fd, (_, r, _) in self.files.items() if r == record)}")']
+        fd = next(fd for fd, f in self.files.items() if f[1] == record)
+        out = [call(self.f("move"), [self.expression(), f'w["{record}"]'])] if self.take("FROM") else []
+        out += self.outcome(f'w.{verb}("{fd}")')
+        self.take(f"END-{verb.upper()}")
+        return out
+
+    def do_rewrite(self):
+        return self.do_write("rewrite")
 
     # the program
     def convert(self) -> str:
@@ -752,6 +835,7 @@ class Converter:
                 name.line, name.copybook = self.tok.line, self.tok.copybook
             else:
                 self.stop("no paragraph")
+            self.here = str(name)
             paragraphs.append((name, self.sentences(name)))
         outline = {p["name"]: p for p in _outline(self.mid)}
         body, listed = [], []
@@ -797,8 +881,10 @@ class Converter:
         imports = sorted(self.used - {"Decimal"} | {"Program", "play"}, key=str.lower)
         head = [f'"""Python translation of {self.mid}{title}.', "",
                 "Written by rule by runner/cobol2py.py, not by hand and not by an AI: one function per paragraph, one statement per",
-                "statement. translations/_machine.py holds what the statements do. The commands to CICS, DB2, IMS and MQ go to",
-                'LegacyGuard\'s stand-in for them (runner/region.py), the same one the original runs on."""']
+                *(["statement. translations/_machine.py holds what the statements do, and the files. The translations in other",
+                   'languages are made from this one (runner/polyglot.py)."""'] if self.mid in batch() else
+                  ["statement. translations/_machine.py holds what the statements do. The commands to CICS, DB2, IMS and MQ go to",
+                   'LegacyGuard\'s stand-in for them (runner/region.py), the same one the original runs on."""'])]
         if "Decimal" in self.used:
             head += ["from decimal import Decimal", ""]
         head += wrap("from translations._machine import (", imports, ")")
@@ -907,12 +993,22 @@ def convert(mid: str) -> str:
 
 
 def converted() -> list[str]:
-    """The programs this converter is for: those that run on the stand-in."""
+    """The programs that run on the stand-in. Their Python translation is the one written here."""
     return [m for m, k in programs.BATCH.items() if k == "region"]
 
 
+def batch() -> list[str]:
+    """The others have a shorter Python translation by hand. What is written here, in translations/by_rule, is what their
+    translations in other languages start from (runner/polyglot.py). CBACT04C has its own of those too."""
+    return [*(m for m, k in programs.BATCH.items() if k != "region" and m != "CBACT04C"), *programs.SUBROUTINE_OF]
+
+
+def path_of(mid: str) -> Path:
+    return ROOT / "translations" / ("by_rule" if mid in batch() else "") / f"{mid.lower()}.py"
+
+
 if __name__ == "__main__":
-    for m in sys.argv[1:] or converted():
-        out = ROOT / "translations" / f"{m.lower()}.py"
+    for m in sys.argv[1:] or [*converted(), *batch()]:
+        out = path_of(m)
         out.write_text(convert(m), encoding="utf-8", newline="\n")
         print(m, len(out.read_text(encoding="utf-8").split("\n")), "lines")

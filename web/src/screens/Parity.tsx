@@ -51,6 +51,20 @@ export const BUGS: Record<string, [string, string]> = {
   PAUDBUNL: ['lost-key bug', 'Writes the details without the account they belong to.'],
 }
 
+/** The planted bug in the languages other than Python, where it is not the one in the Python copy. */
+const OTHER_BUGS: Record<string, string> = {
+  CBACT04C: 'It rounds the interest.',
+  CBACT01C: 'It writes the credit limit in the place of the cash credit limit.',
+  CBACT02C: 'It shows each card from its second character, as if counting started at 0.',
+  CBACT03C: 'It shows each record from its second character when it reads it, as if counting started at 0.',
+  CBCUS01C: 'It shows each customer in upper case when it reads the record.',
+  CBEXPORT: 'It turns the sign of the transaction amounts round, so refunds become charges.',
+  CBSTM03A: 'It never looks at the last card in the table, so the transactions of that card are missing from the statement.',
+  CBTRN01C: 'It loses the last digit of the card number before it looks the card up.',
+  COBSWAIT: 'It puts the wait time in the return code.',
+  CSUTLDTC: 'It always ends with return code 0, so a caller takes every date for a valid one.',
+}
+
 export default function Parity() {
   const s = useStore()
   const nav = useNavigate()
@@ -120,7 +134,7 @@ export default function Parity() {
             {(['correct', 'bug'] as const).map((k) => (
               <button key={k} onClick={() => { setTr(k); run(k) }}
                 className={`px-3 py-1.5 text-sm ${tr === k ? 'bg-accent text-page' : 'bg-surface hover:bg-elevated'}`}>
-                {k === 'correct' ? 'Correct translation' : `Translation with planted ${bug[0]}`}
+                {k === 'correct' ? 'Correct translation' : `Translation with planted ${other && OTHER_BUGS[mid] ? 'bug' : bug[0]}`}
               </button>
             ))}
           </div>
@@ -128,15 +142,15 @@ export default function Parity() {
           <Button variant="secondary" onClick={() => run()} disabled={busy}>{busy ? 'Running…' : 'Re-run'}</Button>
         </div>
         <p className="px-3 pb-3 text-sm text-muted">
-          {other ? (tr === 'bug' ? `The same program with line ${other.bug.line} changed, so that it rounds the interest. It still compiles and runs.` : 'A separate program that reads the same input files and writes its own output files. It works in whole cents and cuts off the rest, like COBOL COMPUTE without ROUNDED.') : tr === 'bug' ? bug[1] : mid === 'CBACT04C' ? 'Uses Decimal with ROUND_DOWN, like COBOL COMPUTE without ROUNDED.' : 'Matches GnuCOBOL on the sample data; the accepted tests check it further.'}
+          {other ? (tr === 'bug' ? `The same program with line ${other.bug.line} changed. ${OTHER_BUGS[mid] ?? bug[1]} It still compiles and runs.` : mid !== 'CBACT04C' ? `Written from the COBOL by rule, paragraph by paragraph. No AI wrote it. The ${name} program works out every value itself. Only for files and for CICS, DB2, IMS and MQ does it ask the stand-in the original also runs on.` : 'A separate program that reads the same input files and writes its own output files. It works in whole cents and cuts off the rest, like COBOL COMPUTE without ROUNDED.') : tr === 'bug' ? bug[1] : mid === 'CBACT04C' ? 'Uses Decimal with ROUND_DOWN, like COBOL COMPUTE without ROUNDED.' : 'Matches GnuCOBOL on the sample data; the accepted tests check it further.'}
         </p>
         {other && tr === 'bug' && (
           <div className="px-3 pb-3 space-y-1">
             <pre className="font-mono text-[13px] bg-pass-bg border-l-4 border-pass p-2 overflow-x-auto">{other.bug.original}</pre>
-            <pre className="font-mono text-[13px] bg-fail-bg border-l-4 border-fail p-2 overflow-x-auto">{other.bug.changed}</pre>
+            <pre className="font-mono text-[13px] bg-fail-bg border-l-4 border-fail p-2 overflow-x-auto">{other.bug.changed || '(this line is left out)'}</pre>
           </div>
         )}
-        {other && <details className="border-t border-line"><summary className="cursor-pointer px-3 py-2 text-sm font-medium">Show the {name} code</summary>
+        {other && <details key={lang} className="border-t border-line"><summary className="cursor-pointer px-3 py-2 text-sm font-medium">Show the {name} code</summary>
           <pre className="font-mono text-[13px] px-3 pb-3 overflow-auto max-h-[420px]">{other.source}</pre></details>}
       </Panel>
       <ErrorPanel error={err} onRetry={() => run()} />

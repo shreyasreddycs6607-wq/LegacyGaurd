@@ -13,7 +13,8 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     python3 openjdk-21-jdk-headless golang-go rustc gcc g++ libc6-dev dotnet-sdk-10.0 ca-certificates
 COPY --from=web /usr/local/bin/node /usr/local/bin/node
 WORKDIR /w
-COPY runner/__init__.py runner/paths.py runner/languages.py ./runner/
+COPY runner/ ./runner/
+COPY samples/ ./samples/
 COPY translations/ ./translations/
 RUN python3 -m runner.languages && rm -rf build/lang/home
 

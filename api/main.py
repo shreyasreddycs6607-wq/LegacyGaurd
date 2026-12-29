@@ -357,7 +357,7 @@ def module_trace(mid: str, translation: str = "correct", language: str = "python
         if language == "python":
             file, text = translation_text(mid, translation)
         else:
-            file, text = f"translations/{languages.LANGS[language].source}", languages.source_of(language, translation)
+            file, text = languages.file_of(language, mid), languages.source_of(language, translation, mid)
         found = trace.anchors(text)
         code = {"translation": translation, "language": language, "file": file, "source": text, "mappings": [
             {**a, "covered_by_tests": [t["id"] for t in tests if any(a["cobol_lines"][0] <= n <= a["cobol_lines"][1] for n in t["lines_hit"])]}
@@ -441,12 +441,12 @@ def _translation(body: dict, mid: str = "") -> str:
         raise ApiError(400, "invalid_input", 'translation must be "correct" or "bug".')
     if lang == "python":
         return tr
-    known = {i["id"]: i for i in languages.listing(mid)}
+    known = languages.reasons(mid)
     if lang not in known:
         raise ApiError(400, "invalid_input", f"There is no translation in {str(lang)[:20]!r} to check here."
                        + (f" Choose python, {', '.join(known)}." if known else " Choose python."))
-    if not known[lang]["ready"]:
-        raise ApiError(400, "invalid_input", f"The {known[lang]['name']} translation cannot run: {known[lang]['reason']}")
+    if known[lang]:
+        raise ApiError(400, "invalid_input", f"The {languages.LANGS[lang].name} translation cannot run: {known[lang]}")
     return f"{lang}:{tr}"
 
 

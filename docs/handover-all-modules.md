@@ -27,8 +27,8 @@ The rest of this page is the plan as it was on 28 December.
 | CBSTM03B | Tested through CBSTM03A | A subroutine. It has no run of its own, so leave it |
 | The 30 online, DB2, IMS and MQ programs | Load, analysis, generate, review, coverage, bugs planted in the COBOL | **No translation in the product.** So these do nothing: parity, planted Python bug, line by line on the Python side, suggested fix, mutation score, the parity part of report and portfolio. No evaluation row |
 
-The other languages and z/OS jobs exist only for CBACT04C (`runner/languages.py`, `MODULE`; `runner/zos.py`). They are not
-part of this job.
+Update, 29 Dec: every program that runs on its own now has the seven other languages (`runner/polyglot.py`). z/OS jobs exist
+only for CBACT04C (`runner/zos.py`).
 
 ## Done so far for the 30
 - `runner/cobol2py.py`: turns the COBOL into Python by rule. No AI. All 30 programs convert.

@@ -209,8 +209,7 @@ def check(translation: str, cases: list[dict], mod: str = "CBACT04C", pymod=None
     lang, _, translation = translation.rpartition(":")
     if lang:
         from runner import languages
-        if mod == languages.MODULE and lang in languages.LANGS and translation in ("correct", "bug"):
-            pymod = languages.Program(lang, translation)
+        pymod = languages.translation(mod, lang, translation)
     module_path = None if lang else TRANSLATIONS.get(mod, {}).get(translation)
     if module_path is None and pymod is None:
         return {
